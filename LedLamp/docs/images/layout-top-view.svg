@@ -14,37 +14,37 @@
   <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
   <circle r="232" fill="url(#grid20)" stroke="#c7cfd7" stroke-width="1.2" stroke-dasharray="5 4"/>
 
-  <!-- 24 matte-black radial sunburst rays (SVG Y is down -> svg_angle = -assy_angle):
-       12 full (100.3 mm): 8x 6-fin (34.1 mm) + 4x 5-fin (29.7 mm)
-       12 short (49.5 mm): 8x 6-fin (34.1 mm) + 4x 5-fin (29.7 mm) -->
+  <!-- 24 matte-black radial sunburst rays (16-fin tiles split 5+6+5, svg_angle = -assy_angle):
+       12 full (100.3 mm): 4x 6-fin (38.3 mm) + 8x 5-fin (29.8 mm)
+       12 short (49.5 mm): 4x 6-fin (38.3 mm) + 8x 5-fin (29.8 mm) -->
   <g stroke="#111315" stroke-width="1.2" fill="#22262b">
     <!-- 12 FULL RAYS (100.3 mm) -->
-    <g transform="rotate(-90)"><rect x="130" y="-17.05" width="100.3" height="34.1"/><rect x="131.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(90)"><rect x="124" y="-17.05" width="100.3" height="34.1"/><rect x="125.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(110)"><rect x="129" y="-14.85" width="100.3" height="29.7"/><rect x="130.5" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(70)"><rect x="129" y="-14.85" width="100.3" height="29.7"/><rect x="130.5" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(0)"><rect x="128" y="-17.05" width="100.3" height="34.1"/><rect x="129.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-20)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(20)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(180)"><rect x="128" y="-17.05" width="100.3" height="34.1"/><rect x="129.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-160)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(160)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(137.5)"><rect x="82.5" y="-14.85" width="100.3" height="29.7"/><rect x="84" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(42.5)"><rect x="82.5" y="-14.85" width="100.3" height="29.7"/><rect x="84" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-90)"><rect x="130" y="-19.15" width="100.3" height="38.3"/><rect x="131.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(90)"><rect x="124" y="-19.15" width="100.3" height="38.3"/><rect x="125.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(110)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(70)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="128" y="-19.15" width="100.3" height="38.3"/><rect x="129.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-20)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(20)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="128" y="-19.15" width="100.3" height="38.3"/><rect x="129.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-160)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(160)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(137.5)"><rect x="82.5" y="-14.9" width="100.3" height="29.8"/><rect x="84" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(42.5)"><rect x="82.5" y="-14.9" width="100.3" height="29.8"/><rect x="84" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
 
     <!-- 12 SHORT RAYS (49.5 mm) -->
-    <g transform="rotate(-90)"><rect x="12.5" y="-14.85" width="49.5" height="29.7"/><rect x="14" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(90)"><rect x="12.5" y="-14.85" width="49.5" height="29.7"/><rect x="14" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(0)"><rect x="19.5" y="-17.05" width="49.5" height="34.1"/><rect x="21" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(180)"><rect x="19.5" y="-17.05" width="49.5" height="34.1"/><rect x="21" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-21)"><rect x="74" y="-14.85" width="49.5" height="29.7"/><rect x="75.5" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-159)"><rect x="74" y="-14.85" width="49.5" height="29.7"/><rect x="75.5" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(19)"><rect x="74" y="-17.05" width="49.5" height="34.1"/><rect x="75.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(161)"><rect x="74" y="-17.05" width="49.5" height="34.1"/><rect x="75.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-71.5)"><rect x="147" y="-17.05" width="49.5" height="34.1"/><rect x="148.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-108.5)"><rect x="147" y="-17.05" width="49.5" height="34.1"/><rect x="148.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-56.5)"><rect x="168" y="-17.05" width="49.5" height="34.1"/><rect x="169.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
-    <g transform="rotate(-123.5)"><rect x="168" y="-17.05" width="49.5" height="34.1"/><rect x="169.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-90)"><rect x="12.5" y="-14.9" width="49.5" height="29.8"/><rect x="14" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(90)"><rect x="12.5" y="-14.9" width="49.5" height="29.8"/><rect x="14" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="19.5" y="-19.15" width="49.5" height="38.3"/><rect x="21" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="19.5" y="-19.15" width="49.5" height="38.3"/><rect x="21" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-21)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-159)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(19.5)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(160.5)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-71.5)"><rect x="147" y="-14.9" width="49.5" height="29.8"/><rect x="148.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-108.5)"><rect x="147" y="-14.9" width="49.5" height="29.8"/><rect x="148.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-56)"><rect x="168" y="-19.15" width="49.5" height="38.3"/><rect x="169.5" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-124)"><rect x="168" y="-19.15" width="49.5" height="38.3"/><rect x="169.5" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
   </g>
 
   <!-- 4 PETG standoffs at R = 200 mm -->

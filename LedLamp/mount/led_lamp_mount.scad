@@ -4,13 +4,13 @@
 //   - Goal: keep total lamp drop at 90.0 mm (36.0 mm standoffs + 54.0 mm straight-walled pan)
 //     while covering all regions of the steel pan (center hotspot, N behind PSU, S behind Moes,
 //     E/W, and all 4 quadrants) uniformly using only the 6 existing heatsink tiles (0 % scrap).
-//   - Why 24-ray 360-deg radial sunburst from 6 tiles:
-//       * 4 tiles ripped lengthwise twice along empty fin valleys (6+5+6 fins) -> 12 full
-//         100.3 mm outer rays (8x 6-fin @ 34.08 mm + 4x 5-fin @ 29.71 mm).
-//       * 2 tiles cut crosswise once in half (49.5 mm) then ripped lengthwise twice (6+5+6)
-//         -> 12 short 49.5 mm inner/mid/corner rays (8x 6-fin + 4x 5-fin).
-//       * Every narrow ray takes 1 centered 20 mm thermal tape strip (~59-67 % base contact),
-//         orients all fins radially from (0, 0), and keeps every bare spot <= 49 mm (< 59 mm L_c).
+//   - Why 24-ray 360-deg radial sunburst from 6 tiles (16 fins each, 5+6+5 split):
+//       * 4 tiles ripped lengthwise twice along empty fin valleys (5+6+5 fins) -> 12 full
+//         100.3 mm outer rays (8x 5-fin @ 29.76 mm + 4x 6-fin @ 38.33 mm).
+//       * 2 tiles cut crosswise once in half (49.5 mm) then ripped lengthwise twice (5+6+5)
+//         -> 12 short 49.5 mm inner/mid/corner rays (8x 5-fin + 4x 6-fin).
+//       * Every narrow ray takes 1 centered 20 mm thermal tape strip (~52-67 % base contact),
+//         orients all fins radially from (0, 0), and keeps every bare spot <= 46.3 mm (< 59 mm L_c).
 //   - Monolithic 1-piece PETG ceiling carrier + 100%-printed snap-fit retention (zero M3 hardware):
 //       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
 //         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
@@ -60,18 +60,18 @@ moes_len = 91.0;           // 90 mm + 1.0 mm clearance
 moes_w   = 40.8;           // 40 mm + 0.8 mm clearance
 moes_h   = 24.0;           // 24 mm measured height
 
-/* [6x Heatsink tiles -> 24 radial sunburst rays (100.3 x 100.1 x 18.2 mm, 17 fins)] */
-hs_w          = 100.1;     // original width across 17 fins
+/* [6x Heatsink tiles -> 24 radial sunburst rays (100.3 x 100.1 x 18.2 mm, 16 fins)] */
+hs_w          = 100.1;     // original width across 16 fins
 hs_l          = 100.3;     // original extrusion length (full ray)
 hs_half_l     = 49.5;      // half length after 1 crosswise saw kerf
 hs_h          = 18.2;      // total heatsink height
 hs_base_t     = 2.73;      // base plate thickness
-hs_fin_n      = 17;        // fin count across 100.1 mm width
+hs_fin_n      = 16;        // fin count across 100.1 mm width
 hs_fin_t      = 1.45;      // single fin thickness
-hs_fin_pitch  = (hs_w - hs_fin_t) / (hs_fin_n - 1);  // 6.1656 mm center-to-center
-hs_cut_margin = 1.8;       // half-valley saw flange left per cut edge (~4.72 mm valley / 2 - kerf)
-hs_w6         = 5 * hs_fin_pitch + hs_fin_t + 1 * hs_cut_margin;  // 34.08 mm (6-fin outer segment)
-hs_w5         = 4 * hs_fin_pitch + hs_fin_t + 2 * hs_cut_margin;  // 29.71 mm (5-fin middle segment)
+hs_fin_pitch  = (hs_w - hs_fin_t) / (hs_fin_n - 1);  // 6.5767 mm center-to-center
+hs_cut_margin = 2.0;       // half-valley saw flange left per cut edge (~5.13 mm valley / 2 - kerf)
+hs_w5         = 4 * hs_fin_pitch + hs_fin_t + 1 * hs_cut_margin;  // 29.76 mm (5-fin outer segment)
+hs_w6         = 5 * hs_fin_pitch + hs_fin_t + 2 * hs_cut_margin;  // 38.33 mm (6-fin middle segment)
 hs_tape_t     = 0.3;       // 20 mm blue thermal tape thickness
 
 /* [Monolithic PETG carrier & side-printed snap-fit U-clips] */
@@ -396,7 +396,7 @@ module plate_all_part() {
 module heatsink_tile_geom(lx, fin_n, cut_edges = 1) {
   wy = (fin_n - 1) * hs_fin_pitch + hs_fin_t + cut_edges * hs_cut_margin;
   y0 = -wy / 2;
-  // 6-fin outer cuts keep one factory flush edge; 5-fin middle cuts have margins on both sides
+  // 5-fin outer cuts keep one factory flush edge; 6-fin middle cuts have margins on both sides
   fin_y0 = cut_edges == 1 ? y0 : (y0 + hs_cut_margin);
   translate([-lx / 2, y0, 0])
     cube([lx, wy, hs_base_t]);
@@ -408,7 +408,7 @@ module heatsink_tile_geom(lx, fin_n, cut_edges = 1) {
 }
 
 module thermal_tape_strip(lx) {
-  // Single centered 20 mm blue thermal tape strip covers ~59-67 % of every 34.1 / 29.7 mm strip!
+  // Centered 20 mm blue thermal tape strip (~52-67 % single-strip coverage across 38.3 / 29.8 mm rays)
   color("#2e90e8")
     translate([-(lx - 3.0) / 2, -10.0, 0])
       cube([lx - 3.0, 20.0, hs_tape_t]);
@@ -425,37 +425,37 @@ module place_ray(r_in, lx, fin_n, cut_edges, ang_deg) {
 }
 
 module heatsink_array_geom() {
-  // Exact 6 tiles -> 24 radial rays (12 full 100.3 mm + 12 half 49.5 mm, zero scrap):
-  //   - 4 tiles ripped lengthwise twice (6+5+6 fins) -> 8x 6-fin + 4x 5-fin full rays
-  //   - 2 tiles halved crosswise (49.5 mm) + ripped twice -> 8x 6-fin + 4x 5-fin short rays
+  // Exact 6x 16-fin tiles -> 24 radial rays (5+6+5 split, 0 % scrap):
+  //   - 4 tiles ripped lengthwise twice (5+6+5 fins) -> 8x 5-fin + 4x 6-fin full (100.3 mm) rays
+  //   - 2 tiles halved crosswise (49.5 mm) + ripped twice -> 8x 5-fin + 4x 6-fin short (49.5 mm) rays
 
   // === OUTER 360-DEG RING: 12 FULL-LENGTH (100.3 mm) RAYS ===
-  place_ray(130.0, hs_l, 6, 1,  90.0);   // N center (behind PSU)
-  place_ray(124.0, hs_l, 6, 1, 270.0);   // S center (behind Moes)
-  place_ray(129.0, hs_l, 5, 2, 250.0);   // SSW (behind Moes left)
-  place_ray(129.0, hs_l, 5, 2, 290.0);   // SSE (behind Moes right)
-  place_ray(128.0, hs_l, 6, 1,   0.0);   // E
-  place_ray(129.0, hs_l, 6, 1,  20.0);   // ENE
-  place_ray(129.0, hs_l, 6, 1, -20.0);   // ESE
-  place_ray(128.0, hs_l, 6, 1, 180.0);   // W
-  place_ray(129.0, hs_l, 6, 1, 160.0);   // WNW
-  place_ray(129.0, hs_l, 6, 1, 200.0);   // WSW
-  place_ray( 82.5, hs_l, 5, 2, 222.5);   // SW diagonal (flanks Moes toward 225 standoff)
-  place_ray( 82.5, hs_l, 5, 2, 317.5);   // SE diagonal (flanks Moes toward 315 standoff)
+  place_ray(130.0, hs_l, 6, 2,  90.0);   // N center (6-fin, behind PSU)
+  place_ray(124.0, hs_l, 6, 2, 270.0);   // S center (6-fin, behind Moes)
+  place_ray(128.0, hs_l, 6, 2,   0.0);   // E center (6-fin)
+  place_ray(128.0, hs_l, 6, 2, 180.0);   // W center (6-fin)
+  place_ray(129.0, hs_l, 5, 1, 250.0);   // SSW (5-fin, behind Moes left)
+  place_ray(129.0, hs_l, 5, 1, 290.0);   // SSE (5-fin, behind Moes right)
+  place_ray(129.0, hs_l, 5, 1,  20.0);   // ENE (5-fin)
+  place_ray(129.0, hs_l, 5, 1, -20.0);   // ESE (5-fin)
+  place_ray(129.0, hs_l, 5, 1, 160.0);   // WNW (5-fin)
+  place_ray(129.0, hs_l, 5, 1, 200.0);   // WSW (5-fin)
+  place_ray( 82.5, hs_l, 5, 1, 222.5);   // SW diagonal (5-fin, flanks Moes toward 225 standoff)
+  place_ray( 82.5, hs_l, 5, 1, 317.5);   // SE diagonal (5-fin, flanks Moes toward 315 standoff)
 
   // === INNER HOTSPOT + NORTH CORNERS: 12 SHORT (49.5 mm) RAYS ===
-  place_ray( 12.5, hs_half_l, 5, 2,  90.0);  // Inner N (cools center-north toward PSU)
-  place_ray( 12.5, hs_half_l, 5, 2, 270.0);  // Inner S (cools center-south toward Moes)
-  place_ray( 19.5, hs_half_l, 6, 1,   0.0);  // Inner E (right from center wire hole)
-  place_ray( 19.5, hs_half_l, 6, 1, 180.0);  // Inner W (left from center wire hole)
-  place_ray( 74.0, hs_half_l, 5, 2,  21.0);  // Mid ENE (under PSU E flank)
-  place_ray( 74.0, hs_half_l, 5, 2, 159.0);  // Mid WNW (under PSU W flank)
-  place_ray( 74.0, hs_half_l, 6, 1, -19.0);  // Mid ESE
-  place_ray( 74.0, hs_half_l, 6, 1, 199.0);  // Mid WSW
-  place_ray(147.0, hs_half_l, 6, 1,  71.5);  // NNE (behind PSU)
-  place_ray(147.0, hs_half_l, 6, 1, 108.5);  // NNW (behind PSU)
-  place_ray(168.0, hs_half_l, 6, 1,  56.5);  // NE outer corner
-  place_ray(168.0, hs_half_l, 6, 1, 123.5);  // NW outer corner
+  place_ray( 12.5, hs_half_l, 5, 1,  90.0);  // Inner N (5-fin, cools center-north toward PSU)
+  place_ray( 12.5, hs_half_l, 5, 1, 270.0);  // Inner S (5-fin, cools center-south toward Moes)
+  place_ray( 19.5, hs_half_l, 6, 2,   0.0);  // Inner E (6-fin, right from center wire hole)
+  place_ray( 19.5, hs_half_l, 6, 2, 180.0);  // Inner W (6-fin, left from center wire hole)
+  place_ray( 74.0, hs_half_l, 5, 1,  21.0);  // Mid ENE (5-fin, under PSU E flank)
+  place_ray( 74.0, hs_half_l, 5, 1, 159.0);  // Mid WNW (5-fin, under PSU W flank)
+  place_ray( 74.0, hs_half_l, 5, 1, -19.5);  // Mid ESE (5-fin)
+  place_ray( 74.0, hs_half_l, 5, 1, 199.5);  // Mid WSW (5-fin)
+  place_ray(147.0, hs_half_l, 5, 1,  71.5);  // NNE (5-fin, behind PSU)
+  place_ray(147.0, hs_half_l, 5, 1, 108.5);  // NNW (5-fin, behind PSU)
+  place_ray(168.0, hs_half_l, 6, 2,  56.0);  // NE outer corner (6-fin)
+  place_ray(168.0, hs_half_l, 6, 2, 124.0);  // NW outer corner (6-fin)
 }
 
 module lamp_pan_geom() {

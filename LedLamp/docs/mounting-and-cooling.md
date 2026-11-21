@@ -10,11 +10,11 @@ Because the `500 × 54 mm` pan is packed wall-to-wall with COB strip (`~37–40`
 
 At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–520 W/m²`), plus `~18 W` from the **Eurolamp PS-150W**:
 
-1. **Thin steel (`0.7 mm`) cannot move heat across large bare zones:** its lateral thermal spreading length is `L_c = sqrt(k·t/h) ≈ 59 mm`. Any uncooled zone wider than `~60 mm` runs noticeably hotter than cooled zones. Splitting the **6 tiles (`100.3 × 100.1 mm`, 17 fins)** into **24 narrow radial rays (`12× 100.3 mm` + `12× 49.5 mm`)** brings the **mean distance from any COB-heated point (`R ≤ 215 mm`) to an aluminum fin down to `8.7 mm`** (`p95 = 31.2 mm`, worst bare spot `47.0 mm < L_c`), compared to `21.2 mm` mean / `127.4 mm` worst spot in a clustered layout.
+1. **Thin steel (`0.7 mm`) cannot move heat across large bare zones:** its lateral thermal spreading length is `L_c = sqrt(k·t/h) ≈ 59 mm`. Any uncooled zone wider than `~60 mm` runs noticeably hotter than cooled zones. Splitting the **6 tiles (`100.3 × 100.1 mm`, 16 fins)** into **24 narrow radial rays (`12× 100.3 mm` + `12× 49.5 mm`)** brings the **mean distance from any COB-heated point (`R ≤ 215 mm`) to an aluminum fin down to `8.7 mm`** (`p95 = 31.5 mm`, worst bare spot `46.3 mm < L_c`), compared to `21.2 mm` mean / `127.4 mm` worst spot in a clustered layout.
 2. **IR radiation dominates in a `36 mm` gap:** matte-black painted aluminum (`ε ≈ 0.92`) facing a `~22 °C` concrete ceiling radiates `~190 W/m²` directly upward — over half of total cooling.
-3. **Balanced off-center placement (`+96 / −92 mm`) with open center & north rim:** pushing **Eurolamp PS-150W** to `y = +96.0 mm` and **Moes ZLD-RCW** to `y = −92.0 mm` opens the **center wire hole (`R = 10..69 mm`)** for 4 inner hotspot rays AND leaves `~102–115 mm` behind PSU (`y = +130..+230 mm`) and Moes (`y = −224..−124 mm`) so full-width North (`90°`, `71.5°`, `108.5°`), NE/NW (`56.5°`, `123.5°`), and South rays surround both components completely.
+3. **Balanced off-center placement (`+96 / −92 mm`) with open center & north rim:** pushing **Eurolamp PS-150W** to `y = +96.0 mm` and **Moes ZLD-RCW** to `y = −92.0 mm` opens the **center wire hole (`R = 10..69 mm`)** for 4 inner hotspot rays AND leaves `~102–115 mm` behind PSU (`y = +130..+230 mm`) and Moes (`y = −224..−124 mm`) so full-width North (`90°`, `71.5°`, `108.5°`), NE/NW (`56°`, `124°`), and South rays surround both components completely.
 4. **360° radial fins & X-truss clearance:** every ray's fins align **radially from `(0, 0)`** so warm air convects cleanly outward along ceiling streamlines without dead cross-flow pockets. An open **PETG X-truss** ties both bays to the single central ceiling bolt `(0, 0)`, leaving `x = 0` above the inner N/S heatsink fins unobstructed to radiate straight up.
-5. **Single `20 mm` thermal tape strip per ray:** narrowing each strip to `34.08 mm` (6 fins) or `29.71 mm` (5 fins) lets **one centered `20.0 mm` thermal tape strip** cover **59–67 %** of the contact base, improving thermal interface conductance over an uncut `100 × 100 mm` block (`40 %` with two strips) and removing wide-plate warp sensitivity.
+5. **Thermal tape contact:** narrowing each strip to `29.76 mm` (`5-fin` outer segments, `67 %` single-strip coverage with `20.0 mm` tape) or `38.33 mm` (`6-fin` center segments, `52 %` single-strip or trimmed `2×` strips) improves thermal interface conductance over an uncut `100 × 100 mm` block and eliminates wide-plate warp sensitivity.
 
 ---
 
@@ -25,30 +25,30 @@ At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–5
 | **Lamp (Luxel CLRR-72)** | **Ø 500 × 54 mm** straight-walled cylinder · **Ø 464 mm** flat back · **4 holes at 50 mm from edge** (`R = 200 mm`) | `18 mm` steel skirt, vertical `54 mm` diffuser sides, `Ø 20 mm` center wire hole |
 | **PSU: Eurolamp PS-150W** | **214.0 × 50.53 × 27.30 mm** | Bought. Recessed to `1.2 mm` from ceiling (`31.6 mm` bottom incl. `3.0 mm` U-clip → `4.4 mm` clear of pan) |
 | **Controller: Moes ZLD-RCW** | **90 × 40 × 24 mm** | On hand. Recessed to `1.2 mm` (`28.2 mm` bottom incl. `3.0 mm` U-clip → `7.8 mm` clear of pan) |
-| **Heatsink tiles (6 pcs total)** | **100.3 × 100.1 × 18.2 mm**, **17 fins** (`1.45 mm` fin, `4.63 mm` gap, `2.73 mm` base) | On hand. Split into **24 radial rays** (`0 %` scrap), `17.5 mm` open air above fins |
-| **Thermal tape** | **20.0 mm** wide | On hand. **1 centered strip** along every radial ray (`59–67 %` base contact) |
+| **Heatsink tiles (6 pcs total)** | **100.3 × 100.1 × 18.2 mm**, **16 fins** (`1.45 mm` fin, `~5.1 mm` pitch gap, `2.73 mm` base) | On hand. Split `5+6+5` into **24 radial rays** (`0 %` scrap), `17.5 mm` open air above fins |
+| **Thermal tape** | **20.0 mm** wide | On hand. Centered along every radial ray (`52–67 %` single-strip contact) |
 
 ---
 
 ## 3. Hacksaw cutting & 24-ray "Sunburst" layout (all 6 tiles, zero waste)
 
-All **6 tiles** are ripped lengthwise **twice** along empty `4.7 mm` fin valleys — after **fin 6** and after **fin 11** (`6 + 5 + 6` fins per tile, only the `2.73 mm` flat aluminum base is cut; neighboring fins guide the blade, **zero fins are sawn**):
+All **6 tiles** are ripped lengthwise **twice** along empty `~5.1 mm` fin valleys — after **fin 5** and after **fin 11** (`5 + 6 + 5` fins per tile, only the `2.73 mm` flat aluminum base is cut; neighboring fins guide the blade, **zero fins are sawn**):
 
-- **4 full-length tiles (`4 × 3 = 12` full rays, `100.3 mm` long):** rip lengthwise into `8× 6-fin` (`34.08 × 100.3 mm`) + `4× 5-fin` (`29.71 × 100.3 mm`).
-- **2 halved tiles (`2 × 2 × 3 = 12` short rays, `49.5 mm` long):** first make **1 crosswise cut at midpoint (`49.5 mm`)** on 2 tiles, then rip each half lengthwise twice (`6 + 5 + 6`) into `8× 6-fin` (`34.08 × 49.5 mm`) + `4× 5-fin` (`29.71 × 49.5 mm`).
+- **4 full-length tiles (`4 × 3 = 12` full rays, `100.3 mm` long):** rip lengthwise into `8× 5-fin` (`29.76 × 100.3 mm`) + `4× 6-fin` (`38.33 × 100.3 mm`).
+- **2 halved tiles (`2 × 2 × 3 = 12` short rays, `49.5 mm` long):** first make **1 crosswise cut at midpoint (`49.5 mm`)** on 2 tiles, then rip each half lengthwise twice (`5 + 6 + 5`) into `8× 5-fin` (`29.76 × 49.5 mm`) + `4× 6-fin` (`38.33 × 49.5 mm`).
 
 Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`−X`), `270°` South (`−Y`, Moes side). Orient all fin channels **radially** away from `(0, 0)`:
 
 | Group | Qty & size | Angles (`deg`) | Radial span `r_in..r_out` (mm) | Notes |
 |---|---|---|---|---|
-| **Outer E / W + flanks** | **6× 6-fin full** (`34.1 × 100.3`) | `0°, ±20°, 180°, 160°, 200°` | `128..228.3` (`0°/180°`), `129..229.3` (flanks) | Clear of standoffs and `R_flat = 232 mm` |
-| **Outer N & S cardinals** | **2× 6-fin full** (`34.1 × 100.3`) | `90° (N)`, `270° (S)` | `130..230.3` (N), `124..224.3` (S) | Directly behind PSU (`+4.9 mm`) & Moes |
-| **Outer SSE / SSW & SE / SW** | **4× 5-fin full** (`29.7 × 100.3`) | `250°, 290°, 222.5°, 317.5°` | `129..229.3` (`250°/290°`), `82.5..182.8` (diag) | Flanks Moes cleanly (`+2.4 mm`) & stops `≥4 mm` from standoffs |
-| **Inner N & S hotspot** | **2× 5-fin short** (`29.7 × 49.5`) | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
-| **Inner E & W hotspot** | **2× 6-fin short** (`34.1 × 49.5`) | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
-| **Mid E/W flanks** | **2× 5-fin + 2× 6-fin short** | `21°, 159°` (`5-fin`), `-19°, 199°` (`6-fin`) | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
-| **North NNE / NNW (behind PSU)** | **2× 6-fin short** (`34.1 × 49.5`) | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
-| **NE & NW outer corners** | **2× 6-fin short** (`34.1 × 49.5`) | `56.5°, 123.5°` | `168.0..217.5` | Fills outer corners between PSU & `45°/135°` standoffs |
+| **Outer N, S, E, W cardinals** | **4× 6-fin full** (`38.3 × 100.3`) | `90° (N)`, `270° (S)`, `0° (E)`, `180° (W)` | `130..230.3` (N), `124..224.3` (S), `128..228.3` (E/W) | Directly behind PSU, behind Moes, and E/W |
+| **Outer E / W flanks & SSE / SSW** | **6× 5-fin full** (`29.8 × 100.3`) | `±20°, 160°, 200°, 250°, 290°` | `129..229.3` | Clear of standoffs and `R_flat = 232 mm` |
+| **SE / SW diagonals** | **2× 5-fin full** (`29.8 × 100.3`) | `222.5°, 317.5°` | `82.5..182.8` | Flanks Moes cleanly (`+2.4 mm`) & stops `4 mm` from standoffs |
+| **Inner N & S hotspot** | **2× 5-fin short** (`29.8 × 49.5`) | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
+| **Inner E & W hotspot** | **2× 6-fin short** (`38.3 × 49.5`) | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
+| **Mid E/W flanks** | **4× 5-fin short** (`29.8 × 49.5`) | `21°, 159°, -19.5°, 199.5°` | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
+| **North NNE / NNW (behind PSU)** | **2× 5-fin short** (`29.8 × 49.5`) | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
+| **NE & NW outer corners** | **2× 6-fin short** (`38.3 × 49.5`) | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+3.5 mm`) & standoffs |
 
 - **Mask before painting matte black:** deburr cut edges, **cover every flat bottom face completely with painter's tape**, and spray the fin sides matte black (`ε ≈ 0.92`). Peel tape and bond to IPA-cleaned steel using **one centered `20 mm` thermal tape strip** under every ray.
 
