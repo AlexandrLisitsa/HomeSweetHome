@@ -24,16 +24,27 @@
 | Gledopto GL-C-203P (= GL-C-006P) | [prom.ua](https://prom.ua/ua/p2362622820-led-kontroler-gledopto.html) | 780 | Pro+ CCT | [GL-C-006P](https://www.zigbee2mqtt.io/devices/GL-C-006P.html). **Out of stock** |
 | Sunricher SR-ZG9101CS (single channel) | [svl.ua](https://svl.ua/kontroleri-prijmachi-zigbee/1475-sr-zg9101cs-dimmer.html) | 1578 | 12–36 V, 8 A | [SR-ZG9101CS](https://www.zigbee2mqtt.io/devices/SR-ZG9101CS.html); only for the two-dimmer route |
 
-## 24 V metal stick power supplies, 100–120 W (dense layout, pick)
+## 24 V power supplies (bought & superseded candidates)
 
-Searched on prom.ua, Epicentr and led-story.ua on **2026-10-11**. The supply has to be a **metal stick**, because one
-stripe is stuck on top of it, and prom.ua Smart delivery was preferred. Rozetka refused automated lookups (HTTP 403);
+### Ceiling-layer open-frame PSU (bought — final pick)
+
+Because the full `500 mm` pan holds ~37–40 COB stripes (`~13.5–14.5 m`, drawing **~95–102 W** at full single-channel output), a 100 W supply would run near 100 % load. Moving electronics onto the ceiling removed the slim stick height constraint inside the diffuser, allowing a larger open-frame perforated PSU with ~30–35 % thermal headroom:
+
+| Product | Status | Specs | Measured size, mm | Notes |
+|---|---|---|---|---|
+| **Eurolamp PS-150W** | **Bought** | 24 V, 6.25 A, 150 W, IP20 perforated metal, `η = 85%`, `ta = 45 °C`, `tc = 85 °C`, 3-year warranty | **214.0 × 50.53 × 27.30** | ~65–70 % load at full output. No bottom mounting threads; held on ceiling PETG carrier by two bolted straps across solid end zones |
+
+### Superseded 100 W stick power supplies (tried inside diffuser)
+
+Previously tested or evaluated while electronics still sat inside the lamp pan (retired because `~14 m` of strip reaches `~100 W` and sticking electronics inside the diffuser blocks light and traps heat):
+
+Searched on prom.ua, Epicentr and led-story.ua on **2026-10-11**. Rozetka refused automated lookups (HTTP 403);
 its [Diasha 24V 100W listing](https://build.rozetka.com.ua/compensators-diasha-155325695/p557758671/) is probably the
 same stick as below, with compound filling and soft start, but its size and case couldn't be checked.
 
 | Product | Shop | UAH | Size, mm | Notes |
 |---|---|---|---|---|
-| **Diasha PPF-SL-C-24V-120W** "pencil" | [prom.ua (EcoLed, 98 %)](https://prom.ua/ua/p2638245727-ultratonkij-blok-pitaniya.html), Smart | 320 | 340×17×18 | **Pick**: metal, IP20, 63–70 % load. Spec table says 150 W / 6.25 A, title 120 W / 5 A; no protections or warranty listed, so ask the seller |
+| Diasha PPF-SL-C-24V-120W "pencil" | [prom.ua (EcoLed, 98 %)](https://prom.ua/ua/p2638245727-ultratonkij-blok-pitaniya.html), Smart | 320 | 340×17×18 | Previous 28-stripe pick before full-pan upgrade and ceiling-mount move |
 | Diasha PPF-SL-C-24V-100W "pencil" | [prom.ua (Art-Studio, 97 %)](https://prom.ua/ua/p2608848531-ultratonkij-blok-zhivlennya.html) · [prom.ua (EcoLed)](https://prom.ua/ua/p2638245725-ultratonkij-blok-pitaniya.html), Smart | 240 | 340×17×18 | Same stick at 100 W, 1-year warranty (Art-Studio); 76–83 % load, too tight with a stripe heating it |
 | PROLUM Series-UTF 100W 24V 4.17 A | [Epicentr](https://epicentrk.ua/shop/mplc-blok-zivlenna-prolum-series-utf-100w-24v-4-17a-28542068-1f0868ae-9ece-6d06-8086-1948ee52c82a.html) (free to Epicentr lockers) · [prom.ua (ІНФОЛАЙТ), 564](https://prom.ua/ua/p2722187405-blok-pitaniya-ultratonkij.html) | 512 | 264×21.5×20 | **Swap**: sealed aluminium, IP67, short-circuit/overload/overheat/overvoltage, 24 months. No Smart |
 | LED STORY Profi 24V 4.1A 100W | [led-story.ua](https://led-story.ua/blok-zhivlennja-24v-41a-100w-ip20-ultratonkij-dovgij-korpus-led-story-profi/) | 390 | 317×17×17 | Metal, overload/short-circuit/overheat, 2 years; not on prom.ua or Epicentr; stock unclear |

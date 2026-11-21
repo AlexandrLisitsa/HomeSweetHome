@@ -22,8 +22,8 @@ from pathlib import Path
 import markdown
 
 PROJECT = Path(__file__).resolve().parent.parent
-ORDER = ["README.md", "docs/brightness.md", "docs/parts-candidates.md",
-         "docs/wall-switch.md", "docs/option-b-mains-driver.md"]
+ORDER = ["README.md", "docs/mounting-and-cooling.md", "docs/brightness.md",
+         "docs/parts-candidates.md", "docs/wall-switch.md", "docs/option-b-mains-driver.md"]
 
 CSS = """
 @page { size: A4; margin: 14mm 14mm 16mm; }

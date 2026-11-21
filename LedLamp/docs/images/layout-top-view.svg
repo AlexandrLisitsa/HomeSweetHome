@@ -1,81 +1,166 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="560" height="560" viewBox="-280 -275 560 560" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}</style>
-<defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse" x="-240" y="-240"><path d="M50 0 H0 V50" fill="none" stroke="#e3e7eb" stroke-width="1"/></pattern></defs>
-<circle r="240" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/><circle r="240" fill="url(#grid)"/>
-<rect x="6.2" y="-170.0" width="17.0" height="340.0" rx="2" fill="#8f9aa5" stroke="#5d6772"/>
-<g fill="#f0b35e" stroke="#d9a454" stroke-width=".6">
-<rect x="-152.00" y="-162.5" width="10.0" height="325.0"/>
-<rect x="-141.50" y="-175.0" width="10.0" height="350.0"/>
-<rect x="-131.00" y="-175.0" width="10.0" height="350.0"/>
-<rect x="-120.50" y="-187.5" width="10.0" height="375.0"/>
-<rect x="-110.00" y="-187.5" width="10.0" height="375.0"/>
-<rect x="-99.50" y="-200.0" width="10.0" height="400.0"/>
-<rect x="-89.00" y="-200.0" width="10.0" height="400.0"/>
-<rect x="-78.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-68.00" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-57.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-47.00" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-36.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-26.00" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-15.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="-5.00" y="10.0" width="10.0" height="200.0"/>
-<rect x="9.75" y="-162.5" width="10.0" height="325.0"/>
-<rect x="24.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="35.00" y="-212.5" width="10.0" height="425.0"/>
-<rect x="45.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="56.00" y="-212.5" width="10.0" height="425.0"/>
-<rect x="66.50" y="-212.5" width="10.0" height="425.0"/>
-<rect x="77.00" y="-200.0" width="10.0" height="400.0"/>
-<rect x="87.50" y="-200.0" width="10.0" height="400.0"/>
-<rect x="98.00" y="-200.0" width="10.0" height="400.0"/>
-<rect x="108.50" y="-187.5" width="10.0" height="375.0"/>
-<rect x="119.00" y="-187.5" width="10.0" height="375.0"/>
-<rect x="129.50" y="-175.0" width="10.0" height="350.0"/>
-<rect x="140.00" y="-162.5" width="10.0" height="325.0"/>
+<svg width="840" height="470" viewBox="0 0 840 470" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}</style>
+<defs>
+  <pattern id="grid20" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0 H0 V36" fill="none" stroke="#e6eaee" stroke-width="0.8"/></pattern>
+  <pattern id="finsH" width="4.4" height="10" patternUnits="userSpaceOnUse"><line x1="2.2" y1="0" x2="2.2" y2="10" stroke="#3d434a" stroke-width="1"/></pattern>
+  <pattern id="finsV" width="10" height="4.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.2" x2="10" y2="2.2" stroke="#3d434a" stroke-width="1"/></pattern>
+</defs>
+
+<!-- Title row -->
+<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan + ceiling layer (scale 0.72:1)</text>
+<text x="630" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Inside the pan (COB strips + buses only)</text>
+
+<!-- ==================== LEFT PANEL: TOP VIEW + CEILING CARRIER ==================== -->
+<g transform="translate(210,225) scale(0.72)">
+  <!-- 500 mm pan & 464 mm flat back -->
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
+  <circle r="232" fill="url(#grid20)" stroke="#c7cfd7" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+  <!-- 12 matte-black cut heatsink tiles (Swiss cross) -->
+  <!-- 4 inner uncut 100x100 tiles chamfered 14 mm at (0,0) -->
+  <g stroke="#111315" stroke-width="1.4">
+    <polygon points="16.5,2.5 102.5,2.5 102.5,102.5 2.5,102.5 2.5,16.5" fill="#22262b"/>
+    <polygon points="-16.5,2.5 -102.5,2.5 -102.5,102.5 -2.5,102.5 -2.5,16.5" fill="#22262b"/>
+    <polygon points="-16.5,-2.5 -102.5,-2.5 -102.5,-102.5 -2.5,-102.5 -2.5,-16.5" fill="#22262b"/>
+    <polygon points="16.5,-2.5 102.5,-2.5 102.5,-102.5 2.5,-102.5 2.5,-16.5" fill="#22262b"/>
+    <!-- Top & bottom outer 95x100 tiles -->
+    <rect x="-102.5" y="-202.5" width="100" height="95" fill="#22262b"/>
+    <rect x="2.5" y="-202.5" width="100" height="95" fill="#22262b"/>
+    <rect x="-102.5" y="107.5" width="100" height="95" fill="#22262b"/>
+    <rect x="2.5" y="107.5" width="100" height="95" fill="#22262b"/>
+    <!-- Left & right outer 95x100 tiles -->
+    <rect x="-202.5" y="-102.5" width="95" height="100" fill="#22262b"/>
+    <rect x="-202.5" y="2.5" width="95" height="100" fill="#22262b"/>
+    <rect x="107.5" y="-102.5" width="95" height="100" fill="#22262b"/>
+    <rect x="107.5" y="2.5" width="95" height="100" fill="#22262b"/>
+  </g>
+  <!-- Fin texture hints -->
+  <g opacity=".55">
+    <rect x="-101" y="-201" width="97" height="92" fill="url(#finsH)"/>
+    <rect x="4" y="-201" width="97" height="92" fill="url(#finsH)"/>
+    <rect x="-101" y="109" width="97" height="92" fill="url(#finsH)"/>
+    <rect x="4" y="109" width="97" height="92" fill="url(#finsH)"/>
+    <rect x="-201" y="-101" width="92" height="97" fill="url(#finsV)"/>
+    <rect x="-201" y="4" width="92" height="97" fill="url(#finsV)"/>
+    <rect x="109" y="-101" width="92" height="97" fill="url(#finsV)"/>
+    <rect x="109" y="4" width="92" height="97" fill="url(#finsV)"/>
+  </g>
+
+  <!-- 4 PETG standoffs at R = 200 mm (45/135/225/315 deg -> +-141.4, +-141.4) -->
+  <g>
+    <circle cx="-141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
+    <circle cx="141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
+    <circle cx="-141.4" cy="141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
+    <circle cx="141.4" cy="141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
+    <circle cx="-141.4" cy="-141.4" r="3" fill="#fff"/>
+    <circle cx="141.4" cy="-141.4" r="3" fill="#fff"/>
+    <circle cx="-141.4" cy="141.4" r="3" fill="#fff"/>
+    <circle cx="141.4" cy="141.4" r="3" fill="#fff"/>
+  </g>
+
+  <!-- Ceiling PETG carrier footprint (overlay, semi-transparent) -->
+  <path d="M-114.5 -74.7 A8 8 0 0 1 -106.5 -82.7 H106.5 A8 8 0 0 1 114.5 -74.7 V10 A8 8 0 0 1 106.5 18 H64 V72.4 A8 8 0 0 1 56 80.4 H-56 A8 8 0 0 1 -64 72.4 V18 H-106.5 A8 8 0 0 1 -114.5 10 Z"
+        fill="#3d7ea6" fill-opacity=".86" stroke="#1b435d" stroke-width="2.2"/>
+
+  <!-- Eurolamp PS-150W in -Y (top in SVG y-down) -->
+  <rect x="-107" y="-69.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
+  <rect x="-85.5" y="-81" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <rect x="72.5" y="-81" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <text x="0" y="-41" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">Eurolamp PS-150W (214 x 50.5 mm)</text>
+  <text x="-97" y="-41" font-size="10" fill="#e8ecef">230V</text>
+  <text x="95" y="-41" text-anchor="end" font-size="10" fill="#e8ecef">24V</text>
+
+  <!-- Moes ZLD-RCW in +Y (bottom in SVG) -->
+  <rect x="-45" y="27" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
+  <rect x="-6.5" y="15" width="13" height="64" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <text x="0" y="51" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Moes ZLD-RCW</text>
+
+  <!-- Spine slots, central ceiling bolt, anti-rotation ears -->
+  <rect x="-47" y="-6" width="26" height="12" rx="6" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
+  <rect x="21" y="-6" width="26" height="12" rx="6" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="13" fill="#c8ced6" stroke="#1b435d" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="4" fill="#1d2126"/>
+  <circle cx="-105" cy="0" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.2"/>
+  <circle cx="105" cy="0" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.2"/>
+
+  <!-- Wiring routes in ceiling layer -->
+  <path d="M-34 0 H-125 V-48 H-107" fill="none" stroke="#8b5a2b" stroke-width="2.6" stroke-dasharray="5 3"/>
+  <path d="M107 -44 H122 V47 H45" fill="none" stroke="#d23b3b" stroke-width="2.6"/>
+  <path d="M-45 47 H-58 V12 H0" fill="none" stroke="#e08a2c" stroke-width="2.6"/>
+
+  <!-- Dimension callouts -->
+  <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="12" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
+  <text class="halo" x="0" y="-212" text-anchor="middle" font-size="12" fill="#1d2126">12x black heatsinks (R max 227 &lt; 232 mm flat)</text>
 </g>
-<g fill="none" stroke="#6b4a2b" stroke-width="1.3">
-<path d="M-147.0 162.5 V178.0 H-136.5 V175.0"/>
-<path d="M-136.5 -175.0 V-178.0 H-126.0 V-175.0"/>
-<path d="M-126.0 175.0 V190.5 H-115.5 V187.5"/>
-<path d="M-105.0 187.5 V203.0 H-94.5 V200.0"/>
-<path d="M-94.5 -200.0 V-203.0 H-84.0 V-200.0"/>
-<path d="M-84.0 200.0 V215.5 H-73.5 V212.5"/>
-<path d="M-63.0 212.5 V215.5 H-52.5 V212.5"/>
-<path d="M-52.5 -212.5 V-215.5 H-42.0 V-212.5"/>
-<path d="M-42.0 212.5 V215.5 H-31.5 V212.5"/>
-<path d="M-21.0 212.5 V215.5 H-10.5 V212.5"/>
-<path d="M-10.5 -212.5 V-215.5 H0.0 V10.0"/>
-<path d="M0.0 210.0 V213.0 H14.8 V162.5"/>
-<path d="M29.5 212.5 V215.5 H40.0 V212.5"/>
-<path d="M40.0 -212.5 V-215.5 H50.5 V-212.5"/>
-<path d="M50.5 212.5 V215.5 H61.0 V212.5"/>
-<path d="M71.5 212.5 V215.5 H82.0 V200.0"/>
-<path d="M82.0 -200.0 V-203.0 H92.5 V-200.0"/>
-<path d="M92.5 200.0 V203.0 H103.0 V200.0"/>
-<path d="M113.5 187.5 V190.5 H124.0 V187.5"/>
-<path d="M124.0 -187.5 V-190.5 H134.5 V-175.0"/>
-<path d="M134.5 175.0 V178.0 H145.0 V162.5"/>
+
+<!-- ==================== RIGHT PANEL: CLEAN LAMP PAN INTERIOR ==================== -->
+<g transform="translate(630,225) scale(0.72)">
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
+  <circle r="232" fill="#f9fbfd" stroke="#c7cfd7" stroke-width="1.2"/>
+
+  <!-- 37 dense COB stripes filling the pan (no PSU, no controller, no terminal block inside!) -->
+  <g fill="#f0b35e" stroke="#d9a454" stroke-width=".7">
+    <!-- x from -198 to +198 step 11, length clipped to R=216 in 25 mm steps -->
+    <rect x="-203" y="-62.5" width="10" height="125"/>
+    <rect x="-192" y="-87.5" width="10" height="175"/>
+    <rect x="-181" y="-112.5" width="10" height="225"/>
+    <rect x="-170" y="-125" width="10" height="250"/>
+    <rect x="-159" y="-137.5" width="10" height="275"/>
+    <rect x="-148" y="-150" width="10" height="300"/>
+    <rect x="-137" y="-162.5" width="10" height="325"/>
+    <rect x="-126" y="-175" width="10" height="350"/>
+    <rect x="-115" y="-175" width="10" height="350"/>
+    <rect x="-104" y="-187.5" width="10" height="375"/>
+    <rect x="-93"  y="-187.5" width="10" height="375"/>
+    <rect x="-82"  y="-200" width="10" height="400"/>
+    <rect x="-71"  y="-200" width="10" height="400"/>
+    <rect x="-60"  y="-200" width="10" height="400"/>
+    <rect x="-49"  y="-200" width="10" height="400"/>
+    <rect x="-38"  y="-212.5" width="10" height="425"/>
+    <rect x="-27"  y="-212.5" width="10" height="425"/>
+    <rect x="-16"  y="-212.5" width="10" height="425"/>
+    <!-- Center stripe split around (0,0) wire hole -->
+    <rect x="-5" y="-212.5" width="10" height="187.5"/>
+    <rect x="-5" y="25" width="10" height="187.5"/>
+    <rect x="6"   y="-212.5" width="10" height="425"/>
+    <rect x="17"  y="-212.5" width="10" height="425"/>
+    <rect x="28"  y="-212.5" width="10" height="425"/>
+    <rect x="39"  y="-200" width="10" height="400"/>
+    <rect x="50"  y="-200" width="10" height="400"/>
+    <rect x="61"  y="-200" width="10" height="400"/>
+    <rect x="72"  y="-200" width="10" height="400"/>
+    <rect x="83"  y="-187.5" width="10" height="375"/>
+    <rect x="94"  y="-187.5" width="10" height="375"/>
+    <rect x="105" y="-175" width="10" height="350"/>
+    <rect x="116" y="-175" width="10" height="350"/>
+    <rect x="127" y="-162.5" width="10" height="325"/>
+    <rect x="138" y="-150" width="10" height="300"/>
+    <rect x="149" y="-137.5" width="10" height="275"/>
+    <rect x="160" y="-125" width="10" height="250"/>
+    <rect x="171" y="-112.5" width="10" height="225"/>
+    <rect x="182" y="-87.5" width="10" height="175"/>
+    <rect x="193" y="-62.5" width="10" height="125"/>
+  </g>
+
+  <!-- Perimeter 3-wire power bus around top/side rim -->
+  <path d="M0 -18 C0 -140 0 -219 0 -219 M-198 -68 A215 215 0 0 1 198 -68" fill="none" stroke="#d23b3b" stroke-width="2.4"/>
+  <path d="M-198 -74 A220 220 0 0 1 198 -74" fill="none" stroke="#e08a2c" stroke-width="2.4"/>
+  <path d="M-198 -80 A225 225 0 0 1 198 -80" fill="none" stroke="#4f8fd6" stroke-width="2.4"/>
+
+  <!-- Center pass-through + PE screw + 4 mounting holes -->
+  <circle cx="0" cy="0" r="10" fill="#fff" stroke="#1d2126" stroke-width="2"/>
+  <circle cx="-141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="-141.4" cy="141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="141.4" cy="141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+
+  <text class="halo" x="0" y="14" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2126">24 V + PE from ceiling</text>
+  <text class="halo" x="0" y="180" text-anchor="middle" font-size="13" font-weight="600" fill="#1d2126">~37–40 COB stripes (≈ 13.5–14.5 m)</text>
+  <text class="halo" x="141.4" y="165" text-anchor="middle" font-size="12" fill="#2c5d7c">50 mm from edge</text>
 </g>
-<polyline points="-180.0,-45.0 -147.0,-168.5 -105.0,-193.5 -63.0,-218.5 -21.0,-218.5 29.5,-218.5 71.5,-218.5 113.5,-193.5" fill="none" stroke="#d23b3b" stroke-width="2"/>
-<polyline points="-180.0,-49.0 -147.0,-172.5 -105.0,-197.5 -63.0,-222.5 -21.0,-222.5 29.5,-222.5 71.5,-222.5 113.5,-197.5" fill="none" stroke="#e08a2c" stroke-width="2"/>
-<polyline points="-180.0,-53.0 -147.0,-176.5 -105.0,-201.5 -63.0,-226.5 -21.0,-226.5 29.5,-226.5 71.5,-226.5 113.5,-201.5" fill="none" stroke="#4f8fd6" stroke-width="2"/>
-<g fill="#1d2126"><circle cx="-147.0" cy="-168.5" r="2.4"/><circle cx="-105.0" cy="-193.5" r="2.4"/><circle cx="-63.0" cy="-218.5" r="2.4"/><circle cx="-21.0" cy="-218.5" r="2.4"/><circle cx="29.5" cy="-218.5" r="2.4"/><circle cx="71.5" cy="-218.5" r="2.4"/><circle cx="113.5" cy="-193.5" r="2.4"/></g>
-<rect x="-200.0" y="-45.0" width="40.0" height="90.0" rx="3" fill="#34495c" stroke="#23303b"/>
-<text x="-184.0" y="0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" transform="rotate(-90 -184.0 0)">Moes ZLD-RCW</text>
-<text x="-172.0" y="0" text-anchor="middle" font-size="7" fill="#cfd8e0" transform="rotate(-90 -172.0 0)">antenna → diffuser</text>
-<path d="M0.0 -7.0 V-184.0 H14.8 V-170.0" fill="none" stroke="#8b5a2b" stroke-width="2.4" stroke-dasharray="6 3"/>
-<rect x="5.8" y="-192.0" width="14" height="10" rx="1.5" fill="#f4a521" stroke="#9a6a10"/>
-<circle cx="0.0" cy="0" r="7.0" fill="#fff" stroke="#8b5a2b" stroke-width="2"/>
-<path d="M11.8 170.0 V225.7 A226 226 0 0 1 -190.0 122.4 V45.0" fill="none" stroke="#d23b3b" stroke-width="2"/>
-<path d="M17.8 170.0 V229.3 A230 230 0 0 1 -186.0 135.3 V45.0" fill="none" stroke="#2b2b2b" stroke-width="2"/>
-<g fill="#fff" stroke="#1d2126" stroke-width="1.5"><circle cx="0" cy="-205" r="4"/><circle cx="0" cy="205" r="4"/><circle cx="200" cy="0" r="4"/></g>
-<text class="halo" x="28.8" y="-120" font-size="9" fill="#1d2126">PSU stick 340 × 17 × 18</text>
-<text class="halo" x="28.8" y="-108" font-size="9" fill="#1d2126">under a 32.5 cm stripe</text>
-<text class="halo" x="-4.0" y="-60" font-size="8.5" fill="#8b5a2b" text-anchor="end">230 V up the</text>
-<text class="halo" x="-4.0" y="-50" font-size="8.5" fill="#8b5a2b" text-anchor="end">centre channel</text>
-<text class="halo" x="26.8" y="-194.0" font-size="8" fill="#9a6a10">Wago</text>
-<text class="halo" x="0" y="-262" text-anchor="middle" font-size="9" fill="#4a525c">bus: +24 V, WW, CW to the first stripe of each group of 4</text>
-<text class="halo" x="0" y="252" text-anchor="middle" font-size="9" fill="#4a525c">24 V from the PSU runs round the bottom rim · brown: jumpers inside a group</text>
-<text class="halo" x="-30" y="150" font-size="9" fill="#1d2126" text-anchor="middle">28 stripes ≈ 10.8 m</text>
-<path d="M -240 262 H 240" stroke="#4a525c"/><path d="M -240 256 V 268 M 240 256 V 268" stroke="#4a525c"/>
-<text x="0" y="280" text-anchor="middle" font-size="11" fill="#4a525c">480 mm</text></svg>
+
+<!-- Scale & bottom legend -->
+<path d="M30 432 H390" stroke="#4a525c"/><path d="M30 426 V438 M390 426 V438" stroke="#4a525c"/>
+<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Ø 500 mm pan · 4 mounting holes on Ø 400 mm circle (50 mm from edge)</text>
+<text x="630" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Zero PSU / controller / mains inside the diffuser</text>
+</svg>

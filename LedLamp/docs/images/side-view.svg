@@ -1,42 +1,82 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="330" height="150" viewBox="0 0 330 150" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}</style>
-<rect x="0" y="0" width="330" height="12" fill="#eceff2"/><text x="4" y="10" font-size="8" fill="#7a838e">ceiling</text>
-<path d="M10 14 H320 V22 H10 Z" fill="#aab2bb"/><path d="M10 14 V60 M320 14 V60" stroke="#aab2bb" stroke-width="5"/>
-<rect x="169.0" y="22" width="11.0" height="11" fill="#8f9aa5"/>
-<g fill="#f0b35e">
-<rect x="66.8" y="22" width="6.1" height="3"/>
-<rect x="73.6" y="22" width="6.1" height="3"/>
-<rect x="80.4" y="22" width="6.1" height="3"/>
-<rect x="87.2" y="22" width="6.1" height="3"/>
-<rect x="94.0" y="22" width="6.1" height="3"/>
-<rect x="100.7" y="22" width="6.1" height="3"/>
-<rect x="107.5" y="22" width="6.1" height="3"/>
-<rect x="114.3" y="22" width="6.1" height="3"/>
-<rect x="121.1" y="22" width="6.1" height="3"/>
-<rect x="127.9" y="22" width="6.1" height="3"/>
-<rect x="134.6" y="22" width="6.1" height="3"/>
-<rect x="141.4" y="22" width="6.1" height="3"/>
-<rect x="148.2" y="22" width="6.1" height="3"/>
-<rect x="155.0" y="22" width="6.1" height="3"/>
-<rect x="161.8" y="22" width="6.1" height="3"/>
-<rect x="171.3" y="33" width="6.1" height="3"/>
-<rect x="180.8" y="22" width="6.1" height="3"/>
-<rect x="187.6" y="22" width="6.1" height="3"/>
-<rect x="194.4" y="22" width="6.1" height="3"/>
-<rect x="201.2" y="22" width="6.1" height="3"/>
-<rect x="207.9" y="22" width="6.1" height="3"/>
-<rect x="214.7" y="22" width="6.1" height="3"/>
-<rect x="221.5" y="22" width="6.1" height="3"/>
-<rect x="228.3" y="22" width="6.1" height="3"/>
-<rect x="235.1" y="22" width="6.1" height="3"/>
-<rect x="241.9" y="22" width="6.1" height="3"/>
-<rect x="248.6" y="22" width="6.1" height="3"/>
-<rect x="255.4" y="22" width="6.1" height="3"/>
+<svg width="620" height="230" viewBox="0 0 620 230" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}</style>
+
+<!-- Ceiling slab (1 px = 1 mm centered at x = 290, ceiling bottom at y = 24) -->
+<rect x="20" y="6" width="560" height="18" fill="#eceff2"/>
+<line x1="20" y1="24" x2="580" y2="24" stroke="#9aa3ad" stroke-width="1.5"/>
+<text x="28" y="18" font-size="9" fill="#7a838e">ceiling (central bolt + 10 mm washer at x = 0; 4 standoff screws at R = 200 mm)</text>
+
+<!-- 2 PETG standoffs shown along diagonal R = +-200 mm (x = 90 and x = 490) -->
+<g fill="#3d7ea6" stroke="#2c5d7c" stroke-width="1">
+  <!-- Left standoff -->
+  <rect x="74" y="24" width="32" height="4.5"/><rect x="80.5" y="28.5" width="19" height="55.5"/>
+  <polygon points="80.5,84 99.5,84 103,88 77,88"/>
+  <!-- Right standoff -->
+  <rect x="474" y="24" width="32" height="4.5"/><rect x="480.5" y="28.5" width="19" height="55.5"/>
+  <polygon points="480.5,84 499.5,84 503,88 477,88"/>
 </g>
-<rect x="35.8" y="22" width="25.8" height="14" fill="#34495c"/>
-<path d="M10 60 Q165 110 320 60" fill="#f7f9fb" stroke="#c3cad2" stroke-width="2"/>
-<path d="M 326 14 V 86" stroke="#4a525c"/><text x="322" y="100" font-size="9" fill="#4a525c" text-anchor="end">≈ 50 mm</text>
-<text x="174.5" y="48" font-size="7.5" fill="#4a525c" text-anchor="middle">PSU 18 mm, stripe on top</text>
-<text x="31.8" y="46" font-size="7.5" fill="#34495c">controller 24 mm</text>
-<text x="30" y="130" font-size="9" fill="#4a525c">Strip faces down onto the diffuser. COB needs only</text>
-<text x="30" y="142" font-size="9" fill="#4a525c">15–20 mm of distance to look dot-free. Height not to scale.</text></svg>
+<line x1="90" y1="16" x2="90" y2="94" stroke="#4a525c" stroke-dasharray="3 2"/>
+<line x1="490" y1="16" x2="490" y2="94" stroke="#4a525c" stroke-dasharray="3 2"/>
+
+<!-- Layer 1: PETG ceiling carrier (229 mm wide centered at x = 290, floor 4 mm: y = 24..28) -->
+<rect x="175.5" y="24" width="229" height="4" fill="#3d7ea6" stroke="#2c5d7c"/>
+<!-- Eurolamp PS-150W (214 mm long, 27.3 mm tall: y = 28..55.3) -->
+<rect x="183" y="28" width="214" height="27.3" fill="#6d7176" stroke="#464a4f"/>
+<text x="290" y="45" text-anchor="middle" font-size="9" font-weight="600" fill="#fff">Eurolamp PS-150W (214 x 50.5 x 27.3 mm) · Moes behind (24 mm)</text>
+<!-- Bolted straps (4.5 mm: y = 55.3..59.8) -->
+<rect x="204.5" y="55.3" width="13" height="4.5" fill="#2c5d7c"/>
+<rect x="362.5" y="55.3" width="13" height="4.5" fill="#2c5d7c"/>
+<!-- Central bolt hub + washer + bolt head -->
+<rect x="277" y="24" width="26" height="7" fill="#2c5d7c" opacity=".6"/>
+<circle cx="290" cy="34" r="3.5" fill="#c8ced6" stroke="#4a525c"/>
+
+<!-- 10 mm air gap between lowest strap (59.8) and radiator tips (69.5) -->
+<text x="290" y="67.5" text-anchor="middle" font-size="8.5" fill="#2f6f8f">≈ 9.7 mm open air gap (14.2 mm to PSU)</text>
+
+<!-- Matte-black 18.2 mm heatsinks + 0.3 mm thermal tape (y = 69.5..88) -->
+<g fill="#22262b">
+  <rect x="108" y="69.5" width="76" height="18.2"/>
+  <rect x="188" y="69.5" width="99" height="18.2"/>
+  <rect x="293" y="69.5" width="99" height="18.2"/>
+  <rect x="396" y="69.5" width="76" height="18.2"/>
+</g>
+<!-- Thermal tape line -->
+<rect x="108" y="87.4" width="364" height="1.2" fill="#2e90e8"/>
+
+<!-- Ø 500 mm steel lamp pan (x = 40..540, y = 88..89, rim down to y = 104) -->
+<rect x="40" y="88" width="500" height="3" fill="#b9c0c8" stroke="#8e97a1"/>
+<rect x="40" y="88" width="18" height="16" fill="#aab2bb"/>
+<rect x="522" y="88" width="18" height="16" fill="#aab2bb"/>
+
+<!-- Dense COB strips on underside of pan -->
+<g fill="#f0b35e">
+  <rect x="85" y="91" width="9" height="2"/><rect x="97" y="91" width="9" height="2"/><rect x="109" y="91" width="9" height="2"/>
+  <rect x="121" y="91" width="9" height="2"/><rect x="133" y="91" width="9" height="2"/><rect x="145" y="91" width="9" height="2"/>
+  <rect x="157" y="91" width="9" height="2"/><rect x="169" y="91" width="9" height="2"/><rect x="181" y="91" width="9" height="2"/>
+  <rect x="193" y="91" width="9" height="2"/><rect x="205" y="91" width="9" height="2"/><rect x="217" y="91" width="9" height="2"/>
+  <rect x="229" y="91" width="9" height="2"/><rect x="241" y="91" width="9" height="2"/><rect x="253" y="91" width="9" height="2"/>
+  <rect x="265" y="91" width="9" height="2"/><rect x="277" y="91" width="9" height="2"/>
+  <rect x="294" y="91" width="9" height="2"/><rect x="306" y="91" width="9" height="2"/><rect x="318" y="91" width="9" height="2"/>
+  <rect x="330" y="91" width="9" height="2"/><rect x="342" y="91" width="9" height="2"/><rect x="354" y="91" height="2" width="9"/>
+  <rect x="366" y="91" width="9" height="2"/><rect x="378" y="91" width="9" height="2"/><rect x="390" y="91" width="9" height="2"/>
+  <rect x="402" y="91" width="9" height="2"/><rect x="414" y="91" width="9" height="2"/><rect x="426" y="91" width="9" height="2"/>
+  <rect x="438" y="91" width="9" height="2"/><rect x="450" y="91" width="9" height="2"/>
+</g>
+
+<!-- Opal diffuser dome down to y = 138 (50 mm below pan top) -->
+<path d="M40 104 Q290 172 540 104" fill="#f7f9fb" fill-opacity=".65" stroke="#c3cad2" stroke-width="2"/>
+
+<!-- Right-side height dimensions -->
+<g stroke="#4a525c" font-size="8.5" fill="#4a525c">
+  <line x1="554" y1="24" x2="554" y2="88"/><line x1="549" y1="24" x2="559" y2="24"/><line x1="549" y1="88" x2="559" y2="88"/>
+  <text x="562" y="59" stroke="none">64 mm standoff</text>
+  <line x1="554" y1="88" x2="554" y2="138"/><line x1="549" y1="138" x2="559" y2="138"/>
+  <text x="562" y="116" stroke="none">≈ 50 mm lamp</text>
+</g>
+
+<!-- Edge-to-hole dimension on bottom -->
+<path d="M40 178 H90" stroke="#4a525c"/><path d="M40 173 V183 M90 173 V183" stroke="#4a525c"/>
+<text x="65" y="195" text-anchor="middle" font-size="8.5" fill="#4a525c">50 mm</text>
+<path d="M40 206 H540" stroke="#4a525c"/><path d="M40 201 V211 M540 201 V211" stroke="#4a525c"/>
+<text x="290" y="221" text-anchor="middle" font-size="9.5" fill="#1d2126">500 mm outer diameter · 18.2 mm heatsinks + 0.3 mm tape on top · zero electronics inside diffuser</text>
+</svg>
