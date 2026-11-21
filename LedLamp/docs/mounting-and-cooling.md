@@ -54,21 +54,26 @@ Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`�
 | **Outer N, S, E, W cardinals** | **Pile B (`4×` full 6-fin)** | `38.33 × 100.3` | `90° (N)`, `270° (S)`, `0° (E)`, `180° (W)` | `130..230.3` (N), `124..224.3` (S), `128..228.3` (E/W) | Directly behind PSU, behind Moes, and E/W |
 | **Outer E / W flanks & SSE / SSW** | **Pile A (`6×` full 5-fin)** | `29.76 × 100.3` | `±20°, 160°, 200°, 250°, 290°` | `129..229.3` | Clear of standoffs and `R_flat = 232 mm` |
 | **SE / SW diagonals** | **Pile A (`2×` full 5-fin)** | `29.76 × 100.3` | `222.5°, 317.5°` | `82.5..182.8` | Flanks Moes cleanly (`+2.4 mm`) & stops `4 mm` from standoffs |
-| **Inner N & S hotspot** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
+| **Inner N & S hotspot** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | **Horizontal (`0°`)** at `(0, ±48.0)` | `y = ±33.1..±62.9`, `x = ±24.8` | Leaves a **39 × 66 mm** center window (`±23 mm` Y hole offset OK!) |
 | **Inner E & W hotspot** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
 | **Mid E/W flanks** | **Pile C (`4×` short 5-fin)** | `29.76 × 49.5` | `21°, 159°, -19.5°, 199.5°` | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
 | **North NNE / NNW (behind PSU)** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
 | **NE & NW outer corners** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+3.5 mm`) & standoffs |
 
 - **Mask before painting matte black:** double-check bare undersides are clean before sticking thermal tape, and press every ray against the IPA-cleaned steel pan for ~30 seconds.
+- **Off-center lamp wire hole (`±1–2 cm`):** orient the 4-hole pan so the offset runs toward `±Y` (the N/S axis) and it fits right inside the open **`39 × 66 mm` central window** with zero changes (`±23 mm` max Y offset clear). If an offset also leans toward `±X`, simply slide that side's `Inner E/W` (`Pile D`) ray outward or slightly tilt it by eye before sticking.
 
 ---
 
-## 4. Monolithic 1-piece PETG mount & snap-fit clips (`mount/led_lamp_mount.scad`)
+## 4. Monolithic 1-piece PETG mount, snap-fit clips & cable buses (`mount/led_lamp_mount.scad`)
 
-The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** — **zero M3 screws, zero brass inserts, and zero supports**. Every component (**all 8 parts**) nests simultaneously onto **one single Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**:
+The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. Every component (**all 8 parts**) nests simultaneously onto **one single Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**:
 
 - **Zero-creep side-printed U-clips:** instead of vertical snap hooks loaded across Z-layers, each U-clip prints **flat on its side in the XY plane** so continuous PETG perimeter loops wrap around the U-arch and legs. When snapped upward into the carrier's bridged tower windows (`psu_tower_h = 23.0 mm`, `moes_tower_h = 20.0 mm`), the `90°` catch shelves rest solidly on the lower tower bridges in pure compression (`0 %` resting bending creep), while twin vertical guide cheeks constrain any lateral tilt.
+- **12 integrated snap-in cable channels (`6.4 mm` wide, `45°` support-free retention barbs, `4.5 mm` clear above heatsink fins):**
+  - **230 V AC mains (`−X` North-Left arm):** 3 saddles route mains cables away from `24 V` cleanly into PSU `INPUT`.
+  - **24 V DC PSU → Moes (`+X` East arms + Hub-Right bypass):** 6 saddles lead `+24 V / 0 V` from PSU `OUTPUT` down the North-Right arm, around the central bolt wrench via the Hub-Right bridge saddle (`(+19.5, 0)`), and down the South-Right arm into Moes `INPUT`.
+  - **3-wire LED output → Pan hole (`−X` South-Left arm):** 3 saddles run `+24 V / WW − / CW −` down the South-Left arm to the Hub-Left center-drop saddle (`(−19.5, −4)`), dropping cleanly straight into the open `39 × 66 mm` center-hole window.
 
 ### Printable parts (single `plate_all` job on Bambu Lab P2S)
 

@@ -15,6 +15,11 @@
 //       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
 //         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
 //         1.2 mm from the ceiling so pan clearance stays 4.4 mm at 36.0 mm standoff height.
+//       * 12 integrated snap-in PETG cable channels ("bus saddles") molded on the X-truss arms
+//         separate 230 V AC (North-Left), 24 V DC PSU->Moes (East arms + Hub-Right bypass), and
+//         3-wire LED output -> center wire hole (South-Left arm) cleanly above all heatsinks.
+//       * Horizontal Inner N/S rays (y = +-48 mm) leave a 39 x 66 mm central hole window so an
+//         off-center lamp wire hole (+-2 cm) fits cleanly with no rework.
 //       * Side-printed PETG U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
 //         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
 //       * All 8 printed parts (carrier + 2x clip_psu + clip_moes + 4x standoff) fit on a single
@@ -175,6 +180,32 @@ module snap_tower_body(cx, cy_wall, dir_y, th) {
   }
 }
 
+// Support-free snap-in PETG cable saddle fused into top of hub_h = 7.0 mm truss/tabs.
+// Rises to z = 13.0 mm (4.5 mm air clearance above 18.5 mm heatsink fins at 36.0 mm standoffs).
+module cable_saddle(pos, ang_deg, len_s = 11.0, slot_w = 6.4, wall_s = 1.8, h_s = 6.0, lip = 1.0) {
+  u_in  = slot_w / 2.0;
+  u_out = u_in + wall_s;
+  u_lip = u_in - lip;
+  z0    = hub_h - 0.2;
+  z_top = hub_h + h_s;
+
+  translate([pos[0], pos[1], 0])
+    rotate([0, 0, ang_deg])
+      rotate([90, 0, 90])
+        linear_extrude(height = len_s, center = true)
+          for (sx_m = [0, 1]) mirror([sx_m, 0, 0])
+            polygon([
+              [u_in,  z0],
+              [u_out, z0],
+              [u_out, z_top - 0.5],
+              [u_out - 0.5, z_top],
+              [u_lip + 0.4, z_top],
+              [u_lip, z_top - 0.4],
+              [u_lip, z_top - 0.4 - lip],
+              [u_in,  z_top - 0.4 - 2.0 * lip]
+            ]);
+}
+
 // Through-window punch for snap catch tooth.
 module snap_tower_cut(cx, cy_wall, z0, z1) {
   cut_d = wall_t + 2 * cheek_d + 2.0;
@@ -263,14 +294,31 @@ module carrier_part() {
       // 3) Open X-truss & central bolt hub (h = 7.0 mm, keeps x = 0 center clear for IR)
       linear_extrude(height = hub_h) {
         circle(d = hub_d, $fn = 48);
+        // Cable-saddle support tabs (Hub-Right 24 V bypass, Hub-Left center drop, PSU corners)
+        translate([ 19.5,   0.0]) rounded_rect_2d(12.0, 15.0, 3.0);
+        translate([-19.5,   4.0]) rounded_rect_2d(12.0, 14.0, 3.0);
         for (sx = [-1, 1]) {
           // Twin North arms tying hub to PSU bay (+ optional anti-rotation dowel bosses)
           bar_2d([sx * 6.0, -8.0], [sx * 54.0, psu_cy + psu_w / 2 + wall_t / 2], 12.0);
           translate([sx * aux_dowel_x, aux_dowel_y]) circle(d = 14.0, $fn = 32);
+          translate([sx * 100.0, -63.5]) rounded_rect_2d(14.0, 11.0, 2.5);
           // Twin South arms tying hub to Moes bay
           bar_2d([sx * 5.0,  8.0], [sx * 28.0, moes_cy - moes_w / 2 - wall_t / 2], 10.0);
         }
       }
+
+      // 3b) 12 integrated snap-in PETG cable saddles (230 V, 24 V PSU->Moes, 3-wire LED->center)
+      for (sx = [-1, 1]) {
+        ang_n = sx > 0 ? atan2(-68.6 + 8.0, 54.0 - 6.0) : atan2(-68.6 + 8.0, -54.0 + 6.0);
+        ang_s = sx > 0 ? atan2( 69.9 - 8.0, 28.0 - 5.0) : atan2( 69.9 - 8.0, -28.0 + 5.0);
+        cable_saddle([sx * 18.5, -23.8], ang_n);
+        cable_saddle([sx * 45.4, -57.7], ang_n);
+        cable_saddle([sx * 100.0, -63.0], 0.0);
+        cable_saddle([sx * 12.4,  27.8], ang_s);
+        cable_saddle([sx * 22.9,  56.3], ang_s);
+      }
+      cable_saddle([ 19.5, 0.0], 90.0, len_s = 12.0);  // Hub-Right 24 V bypass saddle
+      cable_saddle([-19.5, 4.0], 90.0, len_s = 11.0);  // Hub-Left center-drop saddle
 
       // 4) Corner locating L-guides around PSU & Moes pockets (clear of snap clip zones)
       pocket_corner_guides(0, psu_cy,  psu_len,  psu_w,  arm_x = 22.0, arm_y = 10.0);
@@ -424,8 +472,18 @@ module place_ray(r_in, lx, fin_n, cut_edges, ang_deg) {
     }
 }
 
+module place_strip_xy(cx, cy, lx, fin_n, cut_edges, ang_deg = 0) {
+  translate([cx, cy, 0])
+    rotate([0, 0, ang_deg]) {
+      thermal_tape_strip(lx);
+      color("#22262b")
+        translate([0, 0, hs_tape_t])
+          heatsink_tile_geom(lx, fin_n, cut_edges = cut_edges);
+    }
+}
+
 module heatsink_array_geom() {
-  // Exact 6x 16-fin tiles -> 24 radial rays (5+6+5 split, 0 % scrap):
+  // Exact 6x 16-fin tiles -> 24 rays (5+6+5 split, 0 % scrap):
   //   - 4 tiles ripped lengthwise twice (5+6+5 fins) -> 8x 5-fin + 4x 6-fin full (100.3 mm) rays
   //   - 2 tiles halved crosswise (49.5 mm) + ripped twice -> 8x 5-fin + 4x 6-fin short (49.5 mm) rays
 
@@ -443,11 +501,11 @@ module heatsink_array_geom() {
   place_ray( 82.5, hs_l, 5, 1, 222.5);   // SW diagonal (5-fin, flanks Moes toward 225 standoff)
   place_ray( 82.5, hs_l, 5, 1, 317.5);   // SE diagonal (5-fin, flanks Moes toward 315 standoff)
 
-  // === INNER HOTSPOT + NORTH CORNERS: 12 SHORT (49.5 mm) RAYS ===
-  place_ray( 12.5, hs_half_l, 5, 1,  90.0);  // Inner N (5-fin, cools center-north toward PSU)
-  place_ray( 12.5, hs_half_l, 5, 1, 270.0);  // Inner S (5-fin, cools center-south toward Moes)
-  place_ray( 19.5, hs_half_l, 6, 2,   0.0);  // Inner E (6-fin, right from center wire hole)
-  place_ray( 19.5, hs_half_l, 6, 2, 180.0);  // Inner W (6-fin, left from center wire hole)
+  // === INNER HOTSPOT (39 x 66 mm center wire-hole window) + NORTH CORNERS: 12 SHORT (49.5 mm) RAYS ===
+  place_strip_xy(0.0,  48.0, hs_half_l, 5, 1, 0.0);  // Inner N horizontal (clears +-23 mm Y hole offset)
+  place_strip_xy(0.0, -48.0, hs_half_l, 5, 1, 0.0);  // Inner S horizontal (clears +-23 mm Y hole offset)
+  place_ray( 19.5, hs_half_l, 6, 2,   0.0);  // Inner E (6-fin)
+  place_ray( 19.5, hs_half_l, 6, 2, 180.0);  // Inner W (6-fin)
   place_ray( 74.0, hs_half_l, 5, 1,  21.0);  // Mid ENE (5-fin, under PSU E flank)
   place_ray( 74.0, hs_half_l, 5, 1, 159.0);  // Mid WNW (5-fin, under PSU W flank)
   place_ray( 74.0, hs_half_l, 5, 1, -19.5);  // Mid ESE (5-fin)

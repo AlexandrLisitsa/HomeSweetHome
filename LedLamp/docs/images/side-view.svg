@@ -14,22 +14,26 @@
   <polygon points="480.5,56.5 499.5,56.5 503,60 477,60"/>
 </g>
 
-<!-- 4 Y-axis sunburst heatsinks (S outer -224..-124, Inner S -62..-12.5, Inner N +12.5..+62, N outer +130..+230) -->
+<!-- 4 Y-axis sunburst heatsinks (S outer -224..-124, Inner S horiz -62.9..-33.1, Inner N horiz +33.1..+62.9, N outer +130..+230) -->
 <g fill="#22262b">
   <rect x="65.7"  y="41.5" width="100.3" height="18.2"/>
-  <rect x="228.0" y="41.5" width="49.5"  height="18.2"/>
-  <rect x="302.5" y="41.5" width="49.5"  height="18.2"/>
+  <rect x="227.1" y="41.5" width="29.8"  height="18.2"/>
+  <rect x="323.1" y="41.5" width="29.8"  height="18.2"/>
   <rect x="420.0" y="41.5" width="100.3" height="18.2"/>
 </g>
 <g fill="#2e90e8">
   <rect x="65.7"  y="59.4" width="100.3" height="1"/>
-  <rect x="228.0" y="59.4" width="49.5"  height="1"/>
-  <rect x="302.5" y="59.4" width="49.5"  height="1"/>
+  <rect x="227.1" y="59.4" width="29.8"  height="1"/>
+  <rect x="323.1" y="59.4" width="29.8"  height="1"/>
   <rect x="420.0" y="59.4" width="100.3" height="1"/>
 </g>
 
-<!-- Monolithic X-truss carrier + central bolt at (0, 0) (projected arms run diagonal in X/Y, open at x=0 above inner heatsinks) -->
+<!-- Monolithic X-truss carrier + cable saddles (z=31..37) + central bolt at (0, 0) -->
 <rect x="221" y="24" width="136" height="5" fill="#3d7ea6" fill-opacity=".35" stroke="#3d7ea6" stroke-dasharray="3 2"/>
+<rect x="234" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
+<rect x="262" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
+<rect x="310" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
+<rect x="336" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
 <rect x="275" y="24" width="30" height="7" fill="#3d7ea6" stroke="#2c5d7c"/>
 <rect x="283" y="31" width="14" height="1.5" fill="#c8ced6" stroke="#4a525c"/>
 <rect x="285" y="32.5" width="10" height="4" fill="#c8ced6" stroke="#4a525c"/>
