@@ -30,27 +30,37 @@ At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–5
 
 ---
 
-## 3. Hacksaw cutting & 24-ray "Sunburst" layout (all 6 tiles, zero waste)
+## 3. Step-by-step hacksaw cutting & 24-ray "Sunburst" layout (all 6 tiles, zero waste)
 
-All **6 tiles** are ripped lengthwise **twice** along empty `~5.1 mm` fin valleys — after **fin 5** and after **fin 11** (`5 + 6 + 5` fins per tile, only the `2.73 mm` flat aluminum base is cut; neighboring fins guide the blade, **zero fins are sawn**):
+![Visual step-by-step hacksaw cutting blueprint: 16-fin valley guide cuts (5+6+5), Group 1 full tiles to Piles A/B, Group 2 halved tiles to Piles C/D, deburring, base masking, painting and thermal tape](images/heatsink-cutting-guide.svg)
 
-- **4 full-length tiles (`4 × 3 = 12` full rays, `100.3 mm` long):** rip lengthwise into `8× 5-fin` (`29.76 × 100.3 mm`) + `4× 6-fin` (`38.33 × 100.3 mm`).
-- **2 halved tiles (`2 × 2 × 3 = 12` short rays, `49.5 mm` long):** first make **1 crosswise cut at midpoint (`49.5 mm`)** on 2 tiles, then rip each half lengthwise twice (`5 + 6 + 5`) into `8× 5-fin` (`29.76 × 49.5 mm`) + `4× 6-fin` (`38.33 × 49.5 mm`).
+All **6 tiles** (`100.3 × 100.1 × 18.2 mm`, **16 fins**) are ripped lengthwise **twice** along empty `~5.1 mm` fin valleys — after **fin 5** and after **fin 11** (`5 + 6 + 5` fins per tile). Only the flat `2.73 mm` aluminum base is cut; neighboring fins guide the blade naturally, **zero fins are sawn**, and there is **0 % scrap**:
+
+1. **Tools needed:** standard hacksaw with a fine **`24–32 TPI` bi-metal blade**, C-clamp + scrap wood board, flat metal file, painter's masking tape (`≥ 38 mm` wide), matte-black spray paint, isopropyl alcohol (IPA), and your `20 mm` blue thermal tape roll.
+2. **Group 1 — 4 full tiles (`×4`) → Piles A & B (`8` base-only rip cuts):**
+   - Clamp each whole tile **fins UP** onto scrap wood. Add a drop of soapy water or WD-40 along valleys **`5|6`** (`~30 mm` from left edge) and **`11|12`** (`~70 mm`), keep the blade shallow (`~15°`), and rip along the base.
+   - Sort into **Pile A (`8×` full 5-fin: `29.76 × 100.3 mm`)** and **Pile B (`4×` full 6-fin: `38.33 × 100.3 mm`)**.
+3. **Group 2 — 2 halved tiles (`×2`) → Cross-cut FIRST, then rip → Piles C & D (`2 + 8` cuts):**
+   - Wrap painter's tape across the fins to damp vibration and saw **2 whole tiles once crosswise at midpoint (`50.15 mm`)** while they are still rigid (`4` halves of `49.5 × 100.1 mm`).
+   - Rip each of the 4 halves twice down valleys `5|6` and `11|12` into **Pile C (`8×` short 5-fin: `29.76 × 49.5 mm`)** and **Pile D (`4×` short 6-fin: `38.33 × 49.5 mm`)**.
+4. **Deburr, mask base, paint & tape:** file every sawn bottom edge completely flat, **cover 100 % of every flat underside with painter's tape**, spray the fins matte black (`ε ≈ 0.92`, two light passes), let cure, peel masking, degrease with IPA, and apply **one centered `20.0 mm` thermal tape strip** down every ray (`67 %` contact on Piles `A`/`C`, `52 %` single-strip on `B`/`D`).
+
+![Color-coded 24-ray bonding map (Piles A, B, C, D) and 5-step zero-protractor marking guide using the pan mounting holes and printed carrier](images/sunburst-placement-map.svg)
 
 Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`−X`), `270°` South (`−Y`, Moes side). Orient all fin channels **radially** away from `(0, 0)`:
 
-| Group | Qty & size | Angles (`deg`) | Radial span `r_in..r_out` (mm) | Notes |
-|---|---|---|---|---|
-| **Outer N, S, E, W cardinals** | **4× 6-fin full** (`38.3 × 100.3`) | `90° (N)`, `270° (S)`, `0° (E)`, `180° (W)` | `130..230.3` (N), `124..224.3` (S), `128..228.3` (E/W) | Directly behind PSU, behind Moes, and E/W |
-| **Outer E / W flanks & SSE / SSW** | **6× 5-fin full** (`29.8 × 100.3`) | `±20°, 160°, 200°, 250°, 290°` | `129..229.3` | Clear of standoffs and `R_flat = 232 mm` |
-| **SE / SW diagonals** | **2× 5-fin full** (`29.8 × 100.3`) | `222.5°, 317.5°` | `82.5..182.8` | Flanks Moes cleanly (`+2.4 mm`) & stops `4 mm` from standoffs |
-| **Inner N & S hotspot** | **2× 5-fin short** (`29.8 × 49.5`) | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
-| **Inner E & W hotspot** | **2× 6-fin short** (`38.3 × 49.5`) | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
-| **Mid E/W flanks** | **4× 5-fin short** (`29.8 × 49.5`) | `21°, 159°, -19.5°, 199.5°` | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
-| **North NNE / NNW (behind PSU)** | **2× 5-fin short** (`29.8 × 49.5`) | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
-| **NE & NW outer corners** | **2× 6-fin short** (`38.3 × 49.5`) | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+3.5 mm`) & standoffs |
+| Group | Pile & qty | Size (mm) | Angles (`deg`) | Radial span `r_in..r_out` (mm) | Notes |
+|---|---|---|---|---|---|
+| **Outer N, S, E, W cardinals** | **Pile B (`4×` full 6-fin)** | `38.33 × 100.3` | `90° (N)`, `270° (S)`, `0° (E)`, `180° (W)` | `130..230.3` (N), `124..224.3` (S), `128..228.3` (E/W) | Directly behind PSU, behind Moes, and E/W |
+| **Outer E / W flanks & SSE / SSW** | **Pile A (`6×` full 5-fin)** | `29.76 × 100.3` | `±20°, 160°, 200°, 250°, 290°` | `129..229.3` | Clear of standoffs and `R_flat = 232 mm` |
+| **SE / SW diagonals** | **Pile A (`2×` full 5-fin)** | `29.76 × 100.3` | `222.5°, 317.5°` | `82.5..182.8` | Flanks Moes cleanly (`+2.4 mm`) & stops `4 mm` from standoffs |
+| **Inner N & S hotspot** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
+| **Inner E & W hotspot** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
+| **Mid E/W flanks** | **Pile C (`4×` short 5-fin)** | `29.76 × 49.5` | `21°, 159°, -19.5°, 199.5°` | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
+| **North NNE / NNW (behind PSU)** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
+| **NE & NW outer corners** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+3.5 mm`) & standoffs |
 
-- **Mask before painting matte black:** deburr cut edges, **cover every flat bottom face completely with painter's tape**, and spray the fin sides matte black (`ε ≈ 0.92`). Peel tape and bond to IPA-cleaned steel using **one centered `20 mm` thermal tape strip** under every ray.
+- **Mask before painting matte black:** double-check bare undersides are clean before sticking thermal tape, and press every ray against the IPA-cleaned steel pan for ~30 seconds.
 
 ---
 
