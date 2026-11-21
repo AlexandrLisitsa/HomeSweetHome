@@ -2,45 +2,58 @@
 <svg width="840" height="470" viewBox="0 0 840 470" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}</style>
 <defs>
   <pattern id="grid20" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0 H0 V36" fill="none" stroke="#e6eaee" stroke-width="0.8"/></pattern>
-  <pattern id="finsH" width="4.4" height="10" patternUnits="userSpaceOnUse"><line x1="2.2" y1="0" x2="2.2" y2="10" stroke="#3d434a" stroke-width="1"/></pattern>
+  <pattern id="finsX" width="10" height="4.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.2" x2="10" y2="2.2" stroke="#3d434a" stroke-width="1"/></pattern>
+  <pattern id="finsY" width="4.4" height="10" patternUnits="userSpaceOnUse"><line x1="2.2" y1="0" x2="2.2" y2="10" stroke="#3d434a" stroke-width="1"/></pattern>
 </defs>
 
-<!-- Title row -->
-<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan + ceiling layer (scale 0.72:1)</text>
+<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan + off-center ceiling layer (scale 0.72:1)</text>
 <text x="630" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Inside the pan (COB strips + buses only)</text>
 
-<!-- ==================== LEFT PANEL: 6-TILE ZERO-WASTE RING + COMPACT CARRIER ==================== -->
+<!-- ==================== LEFT PANEL: 12-STRIP HEATSINKS + 2-PIECE CARRIER ==================== -->
 <g transform="translate(210,225) scale(0.72)">
   <!-- 500 mm pan & 464 mm flat back -->
   <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
   <circle r="232" fill="url(#grid20)" stroke="#c7cfd7" stroke-width="1.2" stroke-dasharray="5 4"/>
 
-  <!-- Exact 6 matte-black heatsinks (zero vertical overlap with carrier, zero waste):
-       - 4 FULL UNCUT 100.1 x 100.3 tiles at top (-Y in SVG) and bottom (+Y in SVG)
-       - 2 tiles cut lengthwise ONCE down middle fin gap -> 2x 8-fin (46 mm) + 2x 9-fin (52.2 mm) wings -->
-  <g stroke="#111315" stroke-width="1.4" fill="#22262b">
-    <!-- Top pair (assembly +Y -> SVG -Y): y = -186.3 .. -86.0 -->
-    <rect x="-102.6" y="-186.3" width="100.1" height="100.3"/>
-    <rect x="2.5"    y="-186.3" width="100.1" height="100.3"/>
-    <!-- Bottom pair (assembly -Y -> SVG +Y): y = +85.0 .. +185.3 -->
-    <rect x="-102.6" y="85.0" width="100.1" height="100.3"/>
-    <rect x="2.5"    y="85.0" width="100.1" height="100.3"/>
-    <!-- Left wings: upper 8-fin (46.0 mm), lower 9-fin (52.2 mm) -->
-    <rect x="-184.0" y="-102.8" width="46.0" height="100.3"/>
-    <rect x="-190.2" y="2.5"    width="52.2" height="100.3"/>
-    <!-- Right wings: upper 8-fin (46.0 mm), lower 9-fin (52.2 mm) -->
-    <rect x="138.0"  y="-102.8" width="46.0" height="100.3"/>
-    <rect x="138.0"  y="2.5"    width="52.2" height="100.3"/>
+  <!-- 12 matte-black split strips (from 6 tiles cut once along empty middle channel, 0 scrap):
+       Note SVG Y is down, so assembly +Y = SVG -Y, assembly -Y = SVG +Y -->
+  <g stroke="#111315" stroke-width="1.3" fill="#22262b">
+    <!-- Center hotspot: 3 rows x 2 strips (x = +-(10..110.3), fins along X!) -->
+    <!-- Row 1 (assembly +Y = +37..+83 -> SVG -83..-37): 2x 8-fin (46.0 mm) -->
+    <rect x="-110.3" y="-83.0" width="100.3" height="46.0"/>
+    <rect x="10.0"   y="-83.0" width="100.3" height="46.0"/>
+    <!-- Row 2 (dead center y = -26.1..+26.1): 2x 9-fin (52.2 mm) -->
+    <rect x="-110.3" y="-26.1" width="100.3" height="52.2"/>
+    <rect x="10.0"   y="-26.1" width="100.3" height="52.2"/>
+    <!-- Row 3 (assembly -Y = -85..-39 -> SVG +39..+85): 2x 8-fin (46.0 mm) -->
+    <rect x="-110.3" y="39.0"  width="100.3" height="46.0"/>
+    <rect x="10.0"   y="39.0"  width="100.3" height="46.0"/>
+
+    <!-- Rim wings: |x| = 120.3..220.6 (10 mm reset plenum from center, fins along X) -->
+    <!-- Upper wings (assembly +Y = +8..+54 -> SVG -54..-8): 2x 8-fin (46.0 mm) -->
+    <rect x="-220.6" y="-54.0" width="100.3" height="46.0"/>
+    <rect x="120.3"  y="-54.0" width="100.3" height="46.0"/>
+    <!-- Lower wings (assembly -Y = -60.2..-8 -> SVG +8..+60.2): 2x 9-fin (52.2 mm) -->
+    <rect x="-220.6" y="8.0"   width="100.3" height="52.2"/>
+    <rect x="120.3"  y="8.0"   width="100.3" height="52.2"/>
+
+    <!-- Lower quadrants flanking Moes (assembly -Y = -196.3..-96 -> SVG +96..+196.3, fins along Y) -->
+    <rect x="-113.2" y="96.0"  width="52.2" height="100.3"/>
+    <rect x="61.0"   y="96.0"  width="52.2" height="100.3"/>
   </g>
-  <!-- Fin texture hints (all fins running vertically along Y for open outward convection) -->
-  <g opacity=".55" fill="url(#finsH)">
-    <rect x="-101" y="-185" width="97" height="97"/><rect x="4" y="-185" width="97" height="97"/>
-    <rect x="-101" y="86.5" width="97" height="97"/><rect x="4" y="86.5" width="97" height="97"/>
-    <rect x="-182.5" y="-101" width="43" height="97"/><rect x="-188.5" y="4" width="49" height="97"/>
-    <rect x="139.5" y="-101" width="43" height="97"/><rect x="139.5" y="4" width="49" height="97"/>
+  <!-- Fin textures showing exact airflow direction (X across center/wings, Y flanking Moes) -->
+  <g opacity=".55" fill="url(#finsX)">
+    <rect x="-109" y="-81.5" width="97" height="43"/><rect x="11.5" y="-81.5" width="97" height="43"/>
+    <rect x="-109" y="-24.5" width="97" height="49"/><rect x="11.5" y="-24.5" width="97" height="49"/>
+    <rect x="-109" y="40.5"  width="97" height="43"/><rect x="11.5" y="40.5"  width="97" height="43"/>
+    <rect x="-219" y="-52.5" width="97" height="43"/><rect x="121.5" y="-52.5" width="97" height="43"/>
+    <rect x="-219" y="9.5"   width="97" height="49"/><rect x="121.5" y="9.5"   width="97" height="49"/>
+  </g>
+  <g opacity=".55" fill="url(#finsY)">
+    <rect x="-111.5" y="97.5" width="49" height="97"/><rect x="62.5" y="97.5" width="49" height="97"/>
   </g>
 
-  <!-- 4 PETG standoffs at R = 200 mm (45/135/225/315 deg -> +-141.4, +-141.4) -->
+  <!-- 4 PETG standoffs at R = 200 mm -->
   <g>
     <circle cx="-141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
     <circle cx="141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
@@ -52,39 +65,41 @@
     <circle cx="141.4" cy="141.4" r="3" fill="#fff"/>
   </g>
 
-  <!-- Compact ceiling PETG carrier (229 x 159 mm, non-overlapping inside the 6-tile ring) -->
-  <path d="M-114.5 -72 A8 8 0 0 1 -106.5 -80 H106.5 A8 8 0 0 1 114.5 -72 V10 A8 8 0 0 1 106.5 18 H64 V71 A8 8 0 0 1 56 79 H-56 A8 8 0 0 1 -64 71 V18 H-106.5 A8 8 0 0 1 -114.5 10 Z"
-        fill="#3d7ea6" fill-opacity=".9" stroke="#1b435d" stroke-width="2.2"/>
+  <!-- Two-piece PETG ceiling carrier: V-truss at y_assy>0 (SVG y<0) + spine at y_assy<0 (SVG y>0) -->
+  <!-- PSU bay at SVG y = -164.5..-89.3 -->
+  <rect x="-114.5" y="-164.5" width="229.0" height="75.2" rx="8" fill="#3d7ea6" fill-opacity=".88" stroke="#1b435d" stroke-width="2"/>
+  <!-- V-truss arms & spine (pass 10.5 mm ABOVE center heatsink fins!) -->
+  <g stroke="#2c5d7c" stroke-linecap="round">
+    <line x1="0" y1="0" x2="0" y2="-95" stroke="#3d7ea6" stroke-width="16"/>
+    <line x1="-6" y1="-4" x2="-79" y2="-95" stroke="#3d7ea6" stroke-width="10"/>
+    <line x1="6" y1="-4" x2="79" y2="-95" stroke="#3d7ea6" stroke-width="10"/>
+    <line x1="0" y1="0" x2="0" y2="110" stroke="#4b90ba" stroke-width="16"/>
+  </g>
+  <!-- Moes bay at SVG y = +104.6..+169.0 -->
+  <rect x="-51.5" y="104.6" width="103.0" height="64.4" rx="7" fill="#4b90ba" fill-opacity=".88" stroke="#1b435d" stroke-width="2"/>
 
-  <!-- Eurolamp PS-150W in -Y (top in SVG y-down, center y = -42) -->
-  <rect x="-107" y="-67.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
-  <rect x="-85.5" y="-79" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <rect x="72.5" y="-79" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <text x="0" y="-39" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">Eurolamp PS-150W (214 x 50.5 mm)</text>
-  <text x="-97" y="-39" font-size="10" fill="#e8ecef">230V</text>
-  <text x="95" y="-39" text-anchor="end" font-size="10" fill="#e8ecef">24V</text>
+  <!-- Eurolamp PS-150W at +Y chord (SVG y = -126) -->
+  <rect x="-107" y="-151.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
+  <rect x="-85.5" y="-163" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <rect x="72.5" y="-163" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <text x="0" y="-122" text-anchor="middle" font-size="13.5" font-weight="700" fill="#fff">Eurolamp PS-150W (cold edge)</text>
 
-  <!-- Moes ZLD-RCW in +Y (bottom in SVG, center y = +46) -->
-  <rect x="-45" y="26" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
-  <rect x="-6.5" y="14" width="13" height="64" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <text x="0" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Moes ZLD-RCW</text>
+  <!-- Moes ZLD-RCW at -Y chord (SVG y = +136) -->
+  <rect x="-45" y="116" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
+  <rect x="-6.5" y="104" width="13" height="64" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
+  <text x="0" y="140" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">Moes ZLD-RCW</text>
 
-  <!-- Spine slots, central ceiling bolt, anti-rotation ears -->
-  <rect x="-47" y="-6" width="26" height="12" rx="6" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
-  <rect x="21" y="-6" width="26" height="12" rx="6" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
-  <circle cx="0" cy="0" r="13" fill="#c8ced6" stroke="#1b435d" stroke-width="1.5"/>
-  <circle cx="0" cy="0" r="4" fill="#1d2126"/>
-  <circle cx="-105" cy="0" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.2"/>
-  <circle cx="105" cy="0" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.2"/>
+  <!-- Interlocking central hub & collar at (0, 0) + optional outer ears -->
+  <circle cx="0" cy="0" r="15" fill="#2c5d7c" stroke="#fff" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="4" fill="#fff"/>
+  <circle cx="-79" cy="-173.5" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
+  <circle cx="79"  cy="-173.5" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
+  <circle cx="0"   cy="176.5"  r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
 
-  <!-- Wiring routes in ceiling layer -->
-  <path d="M-34 0 H-125 V-45 H-107" fill="none" stroke="#8b5a2b" stroke-width="2.6" stroke-dasharray="5 3"/>
-  <path d="M107 -42 H122 V46 H45" fill="none" stroke="#d23b3b" stroke-width="2.6"/>
-  <path d="M-45 46 H-58 V12 H0" fill="none" stroke="#e08a2c" stroke-width="2.6"/>
-
-  <!-- Dimension callouts -->
-  <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="12" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
-  <text class="halo" x="0" y="-205" text-anchor="middle" font-size="12" fill="#1d2126">6 heatsinks (4 uncut + 2 cut in half) · 0 overlap</text>
+  <!-- Airflow & radiation labels -->
+  <text class="halo" x="0" y="-18" text-anchor="middle" font-size="11.5" font-weight="700" fill="#d23b3b">Open center hotspot → ceiling IR</text>
+  <text class="halo" x="170" y="-68" text-anchor="middle" font-size="10.5" fill="#2f6f8f">X airflow</text>
+  <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="11" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
 </g>
 
 <!-- ==================== RIGHT PANEL: CLEAN LAMP PAN INTERIOR ==================== -->
@@ -134,12 +149,10 @@
     <rect x="193" y="-62.5" width="10" height="125"/>
   </g>
 
-  <!-- Perimeter 3-wire power bus around top/side rim -->
   <path d="M0 -18 C0 -140 0 -219 0 -219 M-198 -68 A215 215 0 0 1 198 -68" fill="none" stroke="#d23b3b" stroke-width="2.4"/>
   <path d="M-198 -74 A220 220 0 0 1 198 -74" fill="none" stroke="#e08a2c" stroke-width="2.4"/>
   <path d="M-198 -80 A225 225 0 0 1 198 -80" fill="none" stroke="#4f8fd6" stroke-width="2.4"/>
 
-  <!-- Center pass-through + PE screw + 4 mounting holes -->
   <circle cx="0" cy="0" r="10" fill="#fff" stroke="#1d2126" stroke-width="2"/>
   <circle cx="-141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
   <circle cx="141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
@@ -151,8 +164,7 @@
   <text class="halo" x="141.4" y="165" text-anchor="middle" font-size="12" fill="#2c5d7c">50 mm from edge</text>
 </g>
 
-<!-- Scale & bottom legend -->
 <path d="M30 432 H390" stroke="#4a525c"/><path d="M30 426 V438 M390 426 V438" stroke="#4a525c"/>
-<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Ø 500 mm pan · 4 mounting holes on Ø 400 mm circle (50 mm from edge)</text>
+<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">12 heatsink strips (6 tiles cut once) · center open to 22 °C ceiling</text>
 <text x="630" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Zero PSU / controller / mains inside the diffuser</text>
 </svg>
