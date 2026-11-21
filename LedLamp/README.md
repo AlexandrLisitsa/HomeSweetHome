@@ -9,11 +9,11 @@ Keep the lamp's **metal case** and diffuser; strip all electronics out of the in
 
 **Constraints:** living room (IP20 parts are fine), **Zigbee only**, clean shadow-free diffuser interior, and generous brightness & thermal margin.
 
-**The lamp:** Luxel **CLRR-72**, a round steel ceiling fitting, **500 mm outer diameter** (measured edge to edge; `~464 mm` flat back inside the rolled rim) and about `50 mm` deep with its opal diffuser. Four mounting holes sit **`50 mm` from the outer edge** (`Ø 400 mm` bolt circle, `R = 200 mm`). Previously tested inside with ~36–37 COB stripes (~13–14 m) and a 100 W stick PSU + Moes controller along the left edge; in the final build those internal electronics move out to the ceiling layer so the pan holds strips and buses only.
+**The lamp:** Luxel **CLRR-72**, a straight-walled round steel ceiling fitting, **500 × 54 mm** (measured edge to edge; `~464 mm` flat back inside the `18 mm` steel skirt, vertical diffuser walls down to `54 mm`). Four mounting holes sit **`50 mm` from the outer edge** (`Ø 400 mm` bolt circle, `R = 200 mm`). Previously tested inside with ~36–37 COB stripes (~13–14 m) and a 100 W stick PSU + Moes controller along the left edge; in the final build those internal electronics move out to the recessed ceiling layer so the pan holds strips and buses only and hangs just **`90 mm` below the ceiling** (`36 mm` standoffs + `54 mm` lamp).
 
 A printable guide with drawings, [`LedLamp.pdf`](LedLamp.pdf), is built from this README and [`docs/`](docs) by `tools/build_pdf.py`, and the 3D-printed PETG ceiling mount + cooling layout is modeled parametrically in [`mount/led_lamp_mount.scad`](mount/led_lamp_mount.scad).
 
-![Exploded view: Layer 1 PETG ceiling carrier holding Eurolamp PS-150W and Moes ZLD-RCW, Layer 2 four 64 mm PETG standoffs, 12 matte-black heatsinks on top of the 500 mm pan, COB strips only inside, and the opal diffuser](docs/images/exploded-view.svg)
+![Exploded view: Layer 1 recessed PETG ceiling carrier holding Eurolamp PS-150W and Moes ZLD-RCW, Layer 2 four 36 mm PETG standoffs, 6 matte-black heatsinks flanking center on the 500 mm pan, COB strips only inside, and the straight-walled 54 mm opal diffuser](docs/images/exploded-view.svg)
 
 ---
 
@@ -22,10 +22,10 @@ A printable guide with drawings, [`LedLamp.pdf`](LedLamp.pdf), is built from thi
 | # | Part | Pick & specs | Status | Notes |
 |---|---|---|---|---|
 | 1 | CCT COB strip (~13.5–14.5 m in pan + surplus) | **LEDTech 24V COB/FCOB CCT 2700–6500K Multi White**: 14 W/m (7+7), 1400 lm/m, 608 LED/m, Ra>90, **10 mm** wide | **Bought** (in excess) | ~36–37 stripes already installed; leftover strip saved for a loggia lamp rebuild later |
-| 2 | Power supply | **Eurolamp PS-150W**: 24 V / 6.25 A, **150 W**, IP20 perforated metal, `η = 85%`, `ta = 45 °C`, `tc = 85 °C`, measured **214.0 × 50.53 × 27.30 mm** | **Bought** | No bottom threaded holes; held by bolted PETG straps across solid `(INPUT)` / `(OUTPUT)` ends |
+| 2 | Power supply | **Eurolamp PS-150W**: 24 V / 6.25 A, **150 W**, IP20 perforated metal, `η = 85%`, `ta = 45 °C`, `tc = 85 °C`, measured **214.0 × 50.53 × 27.30 mm** | **Bought** | No bottom threaded holes; recessed to `1.2 mm` from ceiling with flush countersunk PETG straps across solid ends |
 | 3 | Zigbee controller | **Moes ZLD-RCW** RGB+CCT (R, G, B left empty): Zigbee 3.0 (Tuya), DC 12–24 V, 6 A/ch, 2700–6500 K, **90 × 40 × 24 mm** | **On hand** | Z2M [ZLD-RCW_1](https://www.zigbee2mqtt.io/devices/ZLD-RCW_1.html); sits in the open ceiling air gap (good Zigbee RF) |
-| 4 | Heatsink tiles & thermal tape | Extruded aluminum **100.3 × 100.1 × 18.2 mm**, 17 fins (`1.45 mm` fin, `4.63 mm` gap, `2.73 mm` base) + **20.0 mm** thermal tape | **On hand** | Cut to Swiss-cross layout, bottom masked bare aluminum, tops painted matte black ([`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md)) |
-| 5 | Ceiling mount & standoffs | 3D-printed **PETG** (`mount/led_lamp_mount.scad`, Bambu Lab P2S): 1× carrier, 3× straps, 4× `64 mm` standoffs | **To print** | Needs `6× M3×12` screws + `6× M3` hex nuts, `4×` long ceiling screws/dowels, central bolt + `10 mm` washer |
+| 4 | Heatsink tiles (**6 pcs**) & thermal tape | Extruded aluminum **100.3 × 100.1 × 18.2 mm**, 17 fins (`1.45 mm` fin, `4.63 mm` gap, `2.73 mm` base) + **20.0 mm** thermal tape | **On hand** | **4 uncut + 2 ripped once lengthwise** down an empty fin gap (0 scrap); bottom masked bare aluminum, tops matte black ([`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md)) |
+| 5 | Ceiling mount & standoffs | 3D-printed **PETG** (`mount/led_lamp_mount.scad`, Bambu Lab P2S): 1× carrier, 3× `3.0 mm` flush straps, 4× **`36 mm`** standoffs | **To print** | Needs `6× M3×10` 90° countersunk screws + `6× M3` hex nuts, `4×` `~80 mm` ceiling screws/dowels, central bolt + `10 mm` washer |
 | 6 | Wiring & wall switch | 0.75 / 0.5 mm² wire, heat-shrink, WAGO 221-412 + **Aqara E1 WXKG17LM** + **Schneider Asfora EPH5600121** blank | See [`docs/wall-switch.md`](docs/wall-switch.md) | 24 V disconnect at center hole makes the lamp pan detachable |
 
 **Why these choices work together:**
@@ -58,16 +58,16 @@ flowchart LR
 
 ![Strip end: cut only through the copper pads, three soldered tails, adhesive straight onto the metal](docs/images/strip-end.svg)
 
-### Two-layer mechanical layout (`500 mm` pan, `400 mm` bolt circle)
+### Two-layer mechanical layout (`500 × 54 mm` lamp, `90 mm` total drop from ceiling)
 
-![Layout to scale: top of the 500 mm pan with 12 matte-black heatsinks, 4 standoffs at R=200 mm and the overlaid ceiling carrier; next to the clean COB-only pan interior](docs/images/layout-top-view.svg)
+![Layout to scale: top of the 500 mm pan with 6 matte-black heatsinks around the compact ceiling carrier, 4 standoffs at R=200 mm; next to the clean COB-only pan interior](docs/images/layout-top-view.svg)
 
-![Side view: ceiling carrier with Eurolamp PS-150W and Moes, 64 mm standoffs, ~10 mm air gap, 18.2 mm matte-black heatsinks on thermal tape, 500 mm pan and opal diffuser](docs/images/side-view.svg)
+![Side view: recessed ceiling carrier with Eurolamp PS-150W and Moes, 36 mm standoffs, 6 matte-black heatsinks flanking center, straight-walled 500 x 54 mm lamp at 90 mm total drop](docs/images/side-view.svg)
 
-- **Ceiling carrier (Layer 1):** fits inside `229 × 163.1 mm` at the center (`0, 0`), anchored by the **central ceiling bolt + 10 mm washer** (`Ø 6.5 mm` bore in `Ø 26 mm` hub; change `ceiling_bolt_d` in `.scad` if M8) plus two optional anti-rotation screw/dowel ears at `x = ±105 mm`. All PSU and Moes dimensions, clamping straps, and print instructions are detailed in [`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md).
-- **Standoffs & mounting holes (Layer 2):** four `64 mm` PETG standoffs align with the pan's four mounting holes **`50 mm` from the outer edge** (`R = 200 mm`, `400 mm` diameter across opposite holes).
-- **12 matte-black heatsinks:** four uncut `100 × 100 mm` tiles (chamfered `14 mm` at the center wire hole) surrounded by eight `95 × 100 mm` tiles in a Swiss cross (`R_max = 227 mm` inside the `232 mm` flat back; `25.9 mm` clear of every standoff). Bottom contact faces stay bare aluminum under `20 mm` thermal tape; top fins are painted matte black. *(A `44 mm` slim 8-tile perimeter option is also built into the `.scad` via `radiators_under_electronics = false`.)*
-- **Clean pan interior:** once the old stick PSU and Moes are moved to the ceiling, fill the vacated left-edge lanes with leftover COB strip (~37–40 stripes total, ~13.5–14.5 m), leaving only COB strip and buses inside the diffuser.
+- **Ceiling carrier (Layer 1, `229 × 159 mm`):** recesses the PSU and Moes down to **`1.2 mm`** from the ceiling and clamps them with slim **`3.0 mm` flush countersunk straps**, keeping the lowest ceiling-side point at **`31.7 mm`**. Anchored at `(0, 0)` by the **central ceiling bolt + 10 mm washer** (`Ø 6.5 mm` bore in `Ø 26 mm` hub; change `ceiling_bolt_d` in `.scad` if M8) plus two optional anti-rotation ears at `x = ±105 mm`. All sizes and print settings are in [`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md).
+- **Standoffs & low drop (`36 mm` gap → `90 mm` total):** four **`36 mm`** PETG standoffs align with the pan's four mounting holes **`50 mm` from the outer edge** (`R = 200 mm`, `400 mm` diameter across opposite holes). That leaves `4.3 mm` clearance under the PSU straps (`7.5 mm` air gap to the PSU cover) and sets the straight-walled `54 mm` diffuser bottom at **`90.0 mm`** from the ceiling.
+- **6 matte-black heatsinks (zero vertical overlap, zero scrap):** four uncut `100.3 × 100.1 mm` tiles flank the carrier at top and bottom, and the remaining two tiles are ripped lengthwise once down the empty channel between fin 8 and fin 9 into four wing halves (`2× 8-fin ~46 mm` + `2× 9-fin ~52 mm`) left and right (`R_max = 216.2 mm < 232 mm` flat back; `25.6 mm` clear of every standoff; `17.5 mm` open air above fins). Bottom contact faces stay bare aluminum under `20 mm` thermal tape; top fins are painted matte black.
+- **Clean pan interior:** once the old stick PSU and Moes are moved to the ceiling, fill the vacated left-edge lanes with leftover COB strip (~37–40 stripes total, ~13.5–14.5 m), leaving only COB strip and buses inside the straight-walled `54 mm` diffuser.
 
 ---
 
@@ -75,14 +75,14 @@ flowchart LR
 
 1. **Before tearing down the old lamp** (or during bench comparison), record phone lux-meter readings under the fixture at warm, neutral and cool ([`docs/brightness.md`](docs/brightness.md)).
 2. **Inspect the central ceiling bolt** (measure thread M6/M8 and protruding length) and verify `ceiling_bolt_d` in [`mount/led_lamp_mount.scad`](mount/led_lamp_mount.scad) before slicing.
-3. **3D-print the PETG mount** (`-Part plate_all` on Bambu Lab P2S, zero supports, 4 walls, 25 % gyroid infill) and insert `6× M3` hex nuts into the horizontal pillar slots.
-4. **Prepare the heatsinks:** cut the 8 outer tiles to `95 × 100 mm` and chamfer `14 mm` off the inner corners of the 4 center tiles; deburr edges, **mask the flat bottom faces completely**, and spray the fin sides matte black.
+3. **3D-print the PETG mount** (`-Part plate_all` on Bambu Lab P2S, zero supports, 4 walls, 25 % gyroid infill) and slip `6× M3` hex nuts into the horizontal pillar slots.
+4. **Prepare the 6 heatsinks:** leave 4 tiles uncut and saw 2 tiles lengthwise once down the empty valley between fin 8 and fin 9 (`~46 mm` + `~52 mm` halves); deburr edges, **mask every flat bottom face completely**, and spray the fin sides matte black.
 5. **Rework the pan interior:** remove the temporary 100 W stick PSU, Moes controller, and center terminal block from inside the `500 mm` pan; fill the vacated left lanes with COB strip, bring the 3 bus tails (`+24 V`, `WW −`, `CW −`) + `PE` earth screw lead out through the center `Ø 20 mm` hole, and clean the top steel face with isopropyl alcohol.
-6. **Bond the heatsinks** onto the top of the steel pan using two strips of `20 mm` thermal tape per tile (bare aluminum to clean steel, keeping the `Ø 20 mm` center hole and the four `R = 200 mm` mounting holes clear).
+6. **Bond the 6 heatsink sets** onto the top of the steel pan around the central carrier zone using `20 mm` thermal tape (bare aluminum to clean steel, keeping the `Ø 20 mm` center hole and the four `R = 200 mm` mounting holes clear).
 7. **Bench test before ceiling install:** fix mains polarity (`brown → L`, `blue → N`) on the Eurolamp PS-150W, connect Moes ZLD-RCW + pan, verify both warm/cool channels and current draw (`~4.0–4.4 A` at 24 V full brightness), pair Moes in Zigbee2MQTT, and enable **`do_not_disturb`** so power outages keep an off lamp off.
-8. **Mount Layer 1 on the ceiling:** pass the 230 V ceiling feed through the carrier spine slot, tighten the central bolt + 10 mm washer (add optional anti-rotation dowels at `x = ±105 mm` if desired), bolt in the Eurolamp PSU and Moes with the 3 PETG straps (`6× M3×12`), and wire 230 V + PE.
-9. **Hang Layer 2 (the pan):** connect the detachable 24 V WAGO drop and PE lead through the center hole, align the 4 `64 mm` PETG standoffs over the `R = 200 mm` pan holes, drive the 4 ceiling screws, and snap on the opal diffuser.
-10. **One-hour thermal check:** run at full power for 1 hour with the diffuser closed; verify the heatsinks are evenly warm, the PSU housing stays well within `ta = 45 °C` / `tc = 85 °C`, and the PETG carrier/standoff seats stay below ~65 °C.
+8. **Mount Layer 1 on the ceiling:** pass the 230 V ceiling feed through the carrier spine slot, tighten the central bolt + 10 mm washer (add optional anti-rotation dowels at `x = ±105 mm` if desired), bolt in the Eurolamp PSU and Moes with the 3 slim `3.0 mm` PETG straps (`6× M3×10` 90° countersunk screws), and wire 230 V + PE.
+9. **Hang Layer 2 (the pan):** connect the detachable 24 V WAGO drop and PE lead through the center hole, align the 4 **`36 mm`** PETG standoffs over the `R = 200 mm` pan holes, drive the 4 ceiling screws (`~80 mm`), and snap on the `54 mm` straight-walled diffuser.
+10. **One-hour thermal check:** run at full power for 1 hour with the diffuser closed; verify the 6 heatsinks are evenly warm, the PSU housing stays within `ta = 45 °C` / `tc = 85 °C`, and the pan center & PETG carrier/standoff seats stay comfortably below ~65 °C.
 11. **Fit the wall switch** and HA automation ([`docs/wall-switch.md`](docs/wall-switch.md)), then repeat the floor lux-meter measurement.
 
 ---
