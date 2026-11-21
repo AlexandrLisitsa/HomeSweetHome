@@ -42,10 +42,10 @@
   <line x1="168" y1="152" x2="168" y2="245"/><line x1="532" y1="152" x2="532" y2="245"/>
 </g>
 <g fill="#3d7ea6" stroke="#2c5d7c">
-  <rect x="201" y="138" width="14" height="28" rx="2"/><rect x="197" y="134" width="22" height="5" rx="1"/><rect x="199" y="165" width="18" height="4" rx="1"/>
-  <rect x="485" y="138" width="14" height="28" rx="2"/><rect x="481" y="134" width="22" height="5" rx="1"/><rect x="483" y="165" width="18" height="4" rx="1"/>
-  <rect x="161" y="164" width="14" height="28" rx="2"/><rect x="157" y="160" width="22" height="5" rx="1"/><rect x="159" y="191" width="18" height="4" rx="1"/>
-  <rect x="525" y="164" width="14" height="28" rx="2"/><rect x="521" y="160" width="22" height="5" rx="1"/><rect x="523" y="191" width="18" height="4" rx="1"/>
+  <rect x="204" y="137" width="8" height="30" rx="1"/><rect x="201" y="134" width="14" height="3" rx="1"/><rect x="201" y="166" width="14" height="3" rx="1"/>
+  <rect x="488" y="137" width="8" height="30" rx="1"/><rect x="485" y="134" width="14" height="3" rx="1"/><rect x="485" y="166" width="14" height="3" rx="1"/>
+  <rect x="164" y="163" width="8" height="30" rx="1"/><rect x="161" y="160" width="14" height="3" rx="1"/><rect x="161" y="192" width="14" height="3" rx="1"/>
+  <rect x="528" y="163" width="8" height="30" rx="1"/><rect x="525" y="160" width="14" height="3" rx="1"/><rect x="525" y="192" width="14" height="3" rx="1"/>
 </g>
 <path d="M348 102 V238" fill="none" stroke="#d23b3b" stroke-width="2"/>
 <path d="M352 102 V238" fill="none" stroke="#e08a2c" stroke-width="2"/>

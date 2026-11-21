@@ -120,14 +120,14 @@ moes_assy_y    = -92.0;
 psu_cy         = -psu_assy_y;   // -96.0 in print frame (rotate([180,0,0]) -> +96.0)
 moes_cy        = -moes_assy_y;  // +92.0 in print frame (rotate([180,0,0]) -> -92.0)
 
-// 36.0 mm standoffs = 31.6 mm (1.2 recessed + 27.4 PSU + 3.0 U-clip) + 4.4 mm pan clearance
+// 36.0 mm slim compression-sleeve standoffs (Ø 12 mm shaft, Ø 16 mm beveled end seats)
 // Total ceiling-to-lamp-bottom drop = 36.0 + 54.0 = 90.0 mm.
 standoff_h         = 36.0;
-standoff_ceil_d    = 32.0;
-standoff_lamp_d    = 26.0;
-standoff_col_d     = 19.0;
+standoff_ceil_d    = 16.0;
+standoff_lamp_d    = 16.0;
+standoff_col_d     = 12.0;
 standoff_bore_d    = 5.4;  // passes 4.5-5.0 mm ceiling screws (~80 mm long) cleanly
-standoff_flange_h  = 4.0;
+standoff_flange_h  = 2.5;
 
 $fn = 48;
 eps = 0.02;
@@ -377,22 +377,23 @@ module standoff_part() {
   col_r    = standoff_col_d / 2;
   ceil_r   = standoff_ceil_d / 2;
   lamp_r   = standoff_lamp_d / 2;
-  flare_h  = 3.5;
-  z_flare  = standoff_h - flare_h;
+  taper_ce = ceil_r - col_r;   // 2.0 mm (45 deg support-free chamfer)
+  taper_la = lamp_r - col_r;   // 2.0 mm (45 deg support-free flare)
+  z_col0   = standoff_flange_h + taper_ce;
+  col_h    = standoff_h - standoff_flange_h - taper_ce - taper_la - standoff_flange_h;
+  z_flare  = standoff_h - standoff_flange_h - taper_la;
 
   difference() {
     union() {
       cylinder(r = ceil_r, h = standoff_flange_h, $fn = 48);
-      for (a = [0, 90, 180, 270]) {
-        rotate([0, 0, a])
-          translate([0, -1.75, standoff_flange_h - eps])
-            linear_extrude(height = ceil_r - col_r + eps, scale = [col_r / ceil_r, 1])
-              translate([col_r, 0])
-                square([ceil_r - col_r, 3.5]);
-      }
-      cylinder(r = col_r, h = z_flare + eps, $fn = 48);
-      translate([0, 0, z_flare])
-        cylinder(r1 = col_r, r2 = lamp_r, h = flare_h, $fn = 48);
+      translate([0, 0, standoff_flange_h - eps])
+        cylinder(r1 = ceil_r, r2 = col_r, h = taper_ce + eps, $fn = 48);
+      translate([0, 0, z_col0 - eps])
+        cylinder(r = col_r, h = col_h + 2 * eps, $fn = 48);
+      translate([0, 0, z_flare - eps])
+        cylinder(r1 = col_r, r2 = lamp_r, h = taper_la + eps, $fn = 48);
+      translate([0, 0, standoff_h - standoff_flange_h])
+        cylinder(r = lamp_r, h = standoff_flange_h, $fn = 48);
     }
 
     translate([0, 0, -eps])
@@ -402,13 +403,6 @@ module standoff_part() {
       translate([0, 0, standoff_h - 8.5])
         cylinder(d = 8.4, h = 4.5, $fn = 6);
     }
-
-    translate([0, 0, standoff_h - 0.8])
-      linear_extrude(height = 0.8 + eps)
-        difference() {
-          circle(r = lamp_r - 2.2, $fn = 48);
-          circle(r = lamp_r - 5.2, $fn = 48);
-        }
   }
 }
 

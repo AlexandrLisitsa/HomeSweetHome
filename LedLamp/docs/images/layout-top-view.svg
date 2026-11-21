@@ -47,16 +47,16 @@
     <g transform="rotate(-124)"><rect x="168" y="-19.15" width="49.5" height="38.3"/><rect x="169.5" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
   </g>
 
-  <!-- 4 PETG standoffs at R = 200 mm -->
+  <!-- 4 slim PETG screw-sleeve standoffs (Ø 16 mm ends, Ø 12 mm shaft) at R = 200 mm -->
   <g>
-    <circle cx="-141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
-    <circle cx="141.4" cy="-141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
-    <circle cx="-141.4" cy="141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
-    <circle cx="141.4" cy="141.4" r="16" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.5"/>
-    <circle cx="-141.4" cy="-141.4" r="3" fill="#fff"/>
-    <circle cx="141.4" cy="-141.4" r="3" fill="#fff"/>
-    <circle cx="-141.4" cy="141.4" r="3" fill="#fff"/>
-    <circle cx="141.4" cy="141.4" r="3" fill="#fff"/>
+    <circle cx="-141.4" cy="-141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="141.4" cy="-141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="-141.4" cy="141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="141.4" cy="141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="-141.4" cy="-141.4" r="2.7" fill="#fff"/>
+    <circle cx="141.4" cy="-141.4" r="2.7" fill="#fff"/>
+    <circle cx="-141.4" cy="141.4" r="2.7" fill="#fff"/>
+    <circle cx="141.4" cy="141.4" r="2.7" fill="#fff"/>
   </g>
 
   <!-- Monolithic 1-piece PETG X-truss carrier (PSU y_svg=-96, Moes y_svg=+92) -->

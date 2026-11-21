@@ -82,7 +82,7 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 | `carrier` | 1 | `222.4 × 244.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`+96 mm`) & Moes (`−92 mm`) bays, 6 snap-window towers |
 | `clip_psu` | 2 | `63.2 × 27.0 × 12.0` | Side-printed PETG snap U-clip across solid `(INPUT)` / `(OUTPUT)` PSU borders (`3.0 mm` bottom bridge) |
 | `clip_moes` | 1 | `52.2 × 24.4 × 12.0` | Side-printed PETG snap U-clip across Moes ZLD-RCW center (`3.0 mm` bottom bridge) |
-| `standoff` | 4 | `32.0 × 32.0 × 36.0` | Suspends `Ø 500 mm` pan at `R = 200 mm` (`Ø 32 mm` ceiling flange, `Ø 26 mm` pan seat) |
+| `standoff` | 4 | `16.0 × 16.0 × 36.0` | Sleek `Ø 12 mm` screw sleeve (`Ø 16 mm` beveled ends, `Ø 5.4 mm` bore) at `R = 200 mm` (`9 mm` clear on SE/SW) |
 | **`plate_all`** | **1** | **`222.4 × 244.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
 
 **Fasteners & print settings:**

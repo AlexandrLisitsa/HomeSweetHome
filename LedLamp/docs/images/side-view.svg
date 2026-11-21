@@ -6,12 +6,10 @@
 <line x1="20" y1="24" x2="580" y2="24" stroke="#9aa3ad" stroke-width="1.5"/>
 <text x="28" y="18" font-size="9" fill="#7a838e">cool ceiling (~22 °C): 1-pc PETG snap carrier + 24-ray sunburst + 36 mm standoffs</text>
 
-<!-- 2 PETG standoffs (projected at R = +-200 -> x = 90 and x = 490) -->
-<g fill="#3d7ea6" stroke="#2c5d7c" stroke-width="1" opacity=".45">
-  <rect x="74" y="24" width="32" height="4"/><rect x="80.5" y="28" width="19" height="28.5"/>
-  <polygon points="80.5,56.5 99.5,56.5 103,60 77,60"/>
-  <rect x="474" y="24" width="32" height="4"/><rect x="480.5" y="28" width="19" height="28.5"/>
-  <polygon points="480.5,56.5 499.5,56.5 503,60 477,60"/>
+<!-- 2 slim PETG screw sleeves (Ø 12 mm shaft, Ø 16 mm ends, projected at R = +-200 -> x = 90 and 490) -->
+<g fill="#3d7ea6" stroke="#2c5d7c" stroke-width="1" opacity=".65">
+  <polygon points="82,24 98,24 98,26.5 96,28.5 96,55.5 98,57.5 98,60 82,60 82,57.5 84,55.5 84,28.5 82,26.5"/>
+  <polygon points="482,24 498,24 498,26.5 496,28.5 496,55.5 498,57.5 498,60 482,60 482,57.5 484,55.5 484,28.5 482,26.5"/>
 </g>
 
 <!-- 4 Y-axis sunburst heatsinks (S outer -224..-124, Inner S horiz -62.9..-33.1, Inner N horiz +33.1..+62.9, N outer +130..+230) -->
