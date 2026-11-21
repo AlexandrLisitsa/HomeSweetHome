@@ -11,19 +11,20 @@
 //         -> 12 short 49.5 mm inner/mid/corner rays (8x 5-fin + 4x 6-fin).
 //       * Every narrow ray takes 1 centered 20 mm thermal tape strip (~52-67 % base contact),
 //         orients all fins radially from (0, 0), and keeps every bare spot <= 46.3 mm (< 59 mm L_c).
-//   - Monolithic 1-piece PETG ceiling carrier + 100%-printed snap-fit retention (zero M3 hardware):
+//   - Monolithic 1-piece black PETG ceiling carrier + 100%-printed snap-fit retention (zero M3 hardware):
 //       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
 //         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
 //         1.2 mm from the ceiling so pan clearance stays 4.4 mm at 36.0 mm standoff height.
-//       * 12 integrated snap-in PETG cable channels ("bus saddles") molded on the X-truss arms
+//       * 12 integrated snap-in black PETG cable channels ("bus saddles") molded on the X-truss arms
 //         separate 230 V AC (North-Left), 24 V DC PSU->Moes (East arms + Hub-Right bypass), and
 //         3-wire LED output -> center wire hole (South-Left arm) cleanly above all heatsinks.
 //       * Horizontal Inner N/S rays (y = +-48 mm) leave a 39 x 66 mm central hole window so an
 //         off-center lamp wire hole (+-2 cm) fits cleanly with no rework.
-//       * Side-printed PETG U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
+//       * Side-printed U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
 //         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
-//       * All 8 printed parts (carrier + 2x clip_psu + clip_moes + 4x standoff) fit on a single
-//         Bambu Lab P2S build plate (plate_all: 222.4 x 240.9 mm <= 256 x 256 mm, zero supports).
+//       * Single-color black PETG print (all 8 parts: carrier + 2x clip_psu + clip_moes + 4x standoff)
+//         on one Bambu Lab P2S build plate (plate_all: 222.4 x 244.1 mm <= 256 x 256 mm, zero supports).
+//         (Blue CAD color is used in renders solely for contrast against matte-black heatsinks.)
 //
 // Render any part or view:
 //   Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part <name>

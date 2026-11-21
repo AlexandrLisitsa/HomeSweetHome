@@ -65,9 +65,9 @@ Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`�
 
 ---
 
-## 4. Monolithic 1-piece PETG mount, snap-fit clips & cable buses (`mount/led_lamp_mount.scad`)
+## 4. Monolithic 1-piece black PETG mount, snap-fit clips & cable buses (`mount/led_lamp_mount.scad`)
 
-The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. Every component (**all 8 parts**) nests simultaneously onto **one single Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**:
+The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. All 8 parts print in **single-color black PETG** on **one Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**, hiding invisibly inside the shaded `36 mm` ceiling gap alongside the matte-black heatsinks (note: 3D/SVG drawings tint PETG blue solely for visual contrast against black aluminum):
 
 - **Zero-creep side-printed U-clips:** instead of vertical snap hooks loaded across Z-layers, each U-clip prints **flat on its side in the XY plane** so continuous PETG perimeter loops wrap around the U-arch and legs. When snapped upward into the carrier's bridged tower windows (`psu_tower_h = 23.0 mm`, `moes_tower_h = 20.0 mm`), the `90°` catch shelves rest solidly on the lower tower bridges in pure compression (`0 %` resting bending creep), while twin vertical guide cheeks constrain any lateral tilt.
 - **12 integrated snap-in cable channels (`6.4 mm` wide, `45°` support-free retention barbs, `4.5 mm` clear above heatsink fins):**
@@ -89,7 +89,7 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 - **Zero M3 hardware required** for PSU or Moes retention — snaps lock strictly by printed geometry.
 - **4× ceiling screws + anchors** (`Ø 4.5–5.0 mm`, length ~`75–85 mm` through pan and `36 mm` standoffs). *Optional:* `standoff_two_stage = true` adds captive M4 hex pockets for separate pan attachment.
 - **Central ceiling bolt + 10 mm washer** (`ceiling_bolt_d = 6.5 mm` for M6; use `8.5 mm` for M8), plus 2 optional anti-rotation ceiling dowel bores integrated into the North X-truss arms at `(±34, +40)` mm.
-- **Print in PETG** (`0.4 mm` nozzle, `0.20 mm` layers, **4 walls** so clip legs are solid perimeters, **25 % gyroid infill**, **supports off**). During the 1-hour closed full-power check, verify that all 24 rays warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
+- **Print in single-color black PETG** (`0.4 mm` nozzle, `0.20 mm` layers, **4 walls** so clip legs are solid perimeters, **25 % gyroid infill**, **supports off**). During the 1-hour closed full-power check, verify that all 24 rays warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
 
 ### Rendering STLs & previews
 
