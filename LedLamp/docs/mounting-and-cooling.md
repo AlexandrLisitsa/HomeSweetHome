@@ -84,6 +84,7 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 | `clip_moes` | 1 | `52.2 × 24.4 × 12.0` | Side-printed PETG snap U-clip across Moes ZLD-RCW center (`3.0 mm` bottom bridge) |
 | `standoff` | 4 | `16.0 × 16.0 × 36.0` | Sleek `Ø 12 mm` screw sleeve (`Ø 16 mm` beveled ends, `Ø 5.4 mm` bore) at `R = 200 mm` (`9 mm` clear on SE/SW) |
 | **`plate_all`** | **1** | **`222.4 × 244.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
+| **`fit_template`** | 1 | `222.4 × 244.1 × 1.6` | Optional thin test-fit & pan-marking template (`mount/led_lamp_fit_template.scad`, hollow PSU/Moes pockets) |
 
 **Fasteners & print settings:**
 - **Zero M3 hardware required** for PSU or Moes retention — snaps lock strictly by printed geometry.
@@ -94,6 +95,7 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 ### Rendering STLs & previews
 
 ```powershell
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_fit_template.scad
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part plate_all
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part carrier
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_psu

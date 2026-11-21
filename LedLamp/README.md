@@ -75,7 +75,7 @@ flowchart LR
 
 1. **Before tearing down the old lamp** (or during bench comparison), record phone lux-meter readings under the fixture at warm, neutral and cool ([`docs/brightness.md`](docs/brightness.md)).
 2. **Inspect the central ceiling bolt** (measure thread M6/M8 and protruding length) and verify `ceiling_bolt_d` in [`mount/led_lamp_mount.scad`](mount/led_lamp_mount.scad) before slicing.
-3. **3D-print the single black PETG plate** (`-Part plate_all`, `222.4 × 244.1 × 36.0 mm` on Bambu Lab P2S: 1× `carrier`, 2× `clip_psu`, 1× `clip_moes`, 4× `standoff`, single-color **black PETG**, zero supports, 4 walls, 25 % gyroid infill).
+3. **Dry-fit template (optional) & full PETG plate:** you can first print the `1.6 mm` test-fit frame (`mount/led_lamp_fit_template.scad`, exact `222.4 × 244.1 mm` silhouette with hollow PSU/Moes cutouts, minimal filament) to verify PSU/Moes fit and mark/glue all 24 heatsinks cleanly on the pan. Then 3D-print the full plate (`-Part plate_all`, `222.4 × 244.1 × 36.0 mm` on Bambu Lab P2S: 1× `carrier`, 2× `clip_psu`, 1× `clip_moes`, 4× `standoff`, single-color **black PETG**, zero supports, 4 walls, 25 % gyroid infill).
 4. **Prepare the 6 heatsinks:** cut 2 tiles crosswise in half (`49.5 mm`), then rip all full tiles and halves twice down the empty fin valleys (`5+6+5` fins, zero fins cut) to get 24 radial rays (`0 %` scrap); deburr edges, **mask every flat bottom face completely**, and spray the fin sides matte black.
 5. **Rework the pan interior:** remove the temporary 100 W stick PSU, Moes controller, and center terminal block from inside the `500 mm` pan; fill the vacated left lanes with COB strip, bring the 3 bus tails (`+24 V`, `WW −`, `CW −`) + `PE` earth screw lead out through the center `Ø 20 mm` hole, and clean the top steel face with isopropyl alcohol.
 6. **Bond the 24 radial sunburst rays** onto the top of the steel pan per the angle/radius table in [`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md), using **one centered `20 mm` thermal tape strip** under every ray.
@@ -92,7 +92,7 @@ flowchart LR
 | Script | Does |
 | --- | --- |
 | `tools/build_pdf.py` | builds `LedLamp.pdf` from this README and `docs/*.md` with headless Chrome (needs `pip install -r tools/requirements.txt`) |
-| `../Prints/tools/scad_render.ps1` | renders `mount/led_lamp_mount.scad` parts (`carrier`, `clip_psu`, `clip_moes`, `standoff`, `plate_all`, `assembly`, `section`) to STL, 3MF and PNG views |
+| `../Prints/tools/scad_render.ps1` | renders `mount/led_lamp_mount.scad` (`carrier`, `clip_psu`, `clip_moes`, `standoff`, `plate_all`, `assembly`, `section`) and `mount/led_lamp_fit_template.scad` to STL, 3MF and PNG views |
 
 ## Docs
 
