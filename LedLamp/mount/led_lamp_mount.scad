@@ -1,28 +1,28 @@
-// Parametric 3D mounting and thermodynamic cooling layout for LedLamp (Luxel CLRR-72).
+// Parametric 3D mounting and 360-deg radial cooling layout ("Sunburst") for LedLamp (Luxel CLRR-72).
 //
-// Thermodynamic & low-drop two-layer architecture (500 x 54 mm straight-walled pan):
-//   - Goal: mount the lamp as close to the ceiling as possible (90.0 mm total drop
-//     = 36.0 mm standoffs + 54.0 mm lamp) while actively cooling the central hotspot.
-//   - Why off-center electronics + 12 split heatsink strips:
-//       1) 0.7 mm painted steel has a ~59 mm thermal spreading length, so perimeter
-//          heatsinks alone cannot cool the center hotspot.
-//       2) In a 36 mm ceiling gap, >50 % of cooling is direct IR radiation from matte-
-//          black aluminum to the ~22 C ceiling. Moving the PSU and Moes out to opposite
-//          rim chords clears the entire center hotspot to radiate directly upward.
-//       3) Ripping all 6 tiles (100.3 x 100.1 x 18.2 mm, 17 fins) lengthwise ONCE down
-//          the empty 4.7 mm valley between fin 8 and fin 9 yields 6x 8-fin (~46 mm) +
-//          6x 9-fin (~52.2 mm) strips (0 fins sawn, 0 scrap) with 2x 20 mm thermal tape
-//          strips per strip (~77-87 % contact area) and rim-to-rim X-airflow highways.
-//   - Two-piece interlocking PETG ceiling carrier (carrier_psu + carrier_moes + hub_collar):
-//       Mates at (0, 0) on the single central ceiling bolt + 10 mm washer via a keyed
-//       full-height S-joint, with 7 mm V-truss / spine arms passing 10.5 mm above the
-//       central heatsink fins. Both component bays recess to 1.2 mm from the ceiling and
-//       use 3.0 mm flush countersunk DIN 965/7991 M3x10 straps.
+// Low-drop two-layer PETG + 24-ray radial architecture (500 x 54 mm straight-walled pan):
+//   - Goal: keep total lamp drop at 90.0 mm (36.0 mm standoffs + 54.0 mm straight-walled pan)
+//     while covering all regions of the steel pan (center hotspot, N behind PSU, S behind Moes,
+//     E/W, and all 4 quadrants) uniformly using only the 6 existing heatsink tiles (0 % scrap).
+//   - Why 24-ray 360-deg radial sunburst from 6 tiles:
+//       * 4 tiles ripped lengthwise twice along empty fin valleys (6+5+6 fins) -> 12 full
+//         100.3 mm outer rays (8x 6-fin @ 34.08 mm + 4x 5-fin @ 29.71 mm).
+//       * 2 tiles cut crosswise once in half (49.5 mm) then ripped lengthwise twice (6+5+6)
+//         -> 12 short 49.5 mm inner/mid/corner rays (8x 6-fin + 4x 5-fin).
+//       * Every narrow ray takes 1 centered 20 mm thermal tape strip (~59-67 % base contact),
+//         orients all fins radially from (0, 0), and keeps every bare spot <= 49 mm (< 59 mm L_c).
+//   - Monolithic 1-piece PETG ceiling carrier + 100%-printed snap-fit retention (zero M3 hardware):
+//       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
+//         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
+//         1.2 mm from the ceiling so pan clearance stays 4.4 mm at 36.0 mm standoff height.
+//       * Side-printed PETG U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
+//         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
+//       * All 8 printed parts (carrier + 2x clip_psu + clip_moes + 4x standoff) fit on a single
+//         Bambu Lab P2S build plate (plate_all: 222.4 x 240.9 mm <= 256 x 256 mm, zero supports).
 //
-// Render any part or view (zero supports on all printable parts):
+// Render any part or view:
 //   Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part <name>
-//   Printable parts: carrier_psu, carrier_moes, hub_collar, strap_psu, strap_moes,
-//                    standoff, plate_1_psu, plate_2_moes
+//   Printable parts: carrier, clip_psu, clip_moes, standoff, plate_all
 //   Preview views:   assembly, section
 //
 // Coordinates:
@@ -50,64 +50,71 @@ lamp_mount_r    = lamp_od / 2 - lamp_mount_edge;  // 200.0 mm (400 mm across opp
 lamp_center_d   = 20.0;    // center pass-through hole for 24 V + PE wires
 
 /* [Eurolamp PS-150W power supply (measured: 214 x 50.53 x 27.30 mm)] */
-psu_len      = 215.6;      // 214 mm measured + 1.6 mm fit clearance (215 mm nominal)
+psu_len      = 215.6;      // 214 mm measured + 1.6 mm fit clearance
 psu_w        = 51.4;       // 50.53 mm measured + 0.87 mm fit clearance
-psu_h        = 27.5;       // 27.30 mm measured + 0.20 mm pillar match
-psu_strap_x  = 79.0;       // hits solid unperforated (INPUT)/(OUTPUT) border zones
+psu_h        = 27.4;       // 27.30 mm measured + 0.10 mm clip match
+psu_strap_x  = 79.0;       // lands on solid unperforated (INPUT)/(OUTPUT) border zones
 
 /* [Moes ZLD-RCW Zigbee controller (90 x 40 x 24 mm)] */
 moes_len = 91.0;           // 90 mm + 1.0 mm clearance
 moes_w   = 40.8;           // 40 mm + 0.8 mm clearance
 moes_h   = 24.0;           // 24 mm measured height
 
-/* [6x Heatsink tiles -> 12 split strips (100.3 x 100.1 x 18.2 mm, 17 fins)] */
-hs_w         = 100.1;      // original width across 17 fins
-hs_l         = 100.3;      // extrusion length (along fins)
-hs_h         = 18.2;       // total heatsink height
-hs_base_t    = 2.73;       // base plate thickness
-hs_fin_n     = 17;         // fin count across 100.1 mm width
-hs_fin_t     = 1.45;       // single fin thickness
-hs_fin_pitch = (hs_w - hs_fin_t) / (hs_fin_n - 1);  // 6.1656 mm center-to-center
-hs_cut_margin= 1.4;        // saw-kerf base flange left on the cut edge
-hs_w8        = 7 * hs_fin_pitch + hs_fin_t + hs_cut_margin;  // ~46.01 mm (8 fins)
-hs_w9        = 8 * hs_fin_pitch + hs_fin_t + hs_cut_margin;  // ~52.17 mm (9 fins)
-hs_tape_t    = 0.3;        // 20 mm blue thermal tape thickness
+/* [6x Heatsink tiles -> 24 radial sunburst rays (100.3 x 100.1 x 18.2 mm, 17 fins)] */
+hs_w          = 100.1;     // original width across 17 fins
+hs_l          = 100.3;     // original extrusion length (full ray)
+hs_half_l     = 49.5;      // half length after 1 crosswise saw kerf
+hs_h          = 18.2;      // total heatsink height
+hs_base_t     = 2.73;      // base plate thickness
+hs_fin_n      = 17;        // fin count across 100.1 mm width
+hs_fin_t      = 1.45;      // single fin thickness
+hs_fin_pitch  = (hs_w - hs_fin_t) / (hs_fin_n - 1);  // 6.1656 mm center-to-center
+hs_cut_margin = 1.8;       // half-valley saw flange left per cut edge (~4.72 mm valley / 2 - kerf)
+hs_w6         = 5 * hs_fin_pitch + hs_fin_t + 1 * hs_cut_margin;  // 34.08 mm (6-fin outer segment)
+hs_w5         = 4 * hs_fin_pitch + hs_fin_t + 2 * hs_cut_margin;  // 29.71 mm (5-fin middle segment)
+hs_tape_t     = 0.3;       // 20 mm blue thermal tape thickness
 
-/* [Ultra-low PETG two-piece carrier & countersunk straps] */
-floor_t        = 4.0;      // outer frame around component bays
-shelf_t        = 1.2;      // recessed perimeter lip under PSU & Moes (near-flush to ceiling)
-rail_h         = 7.5;      // corner locating wall height from z = 0 ceiling face
-rail_t         = 2.8;      // corner locating wall thickness
-pillar_w       = 11.0;     // M3 nut-pocket pillar width (Y)
-pillar_l       = 12.0;     // M3 nut-pocket pillar length (X)
-strap_w        = 13.0;     // clamping strap width
-strap_t        = 3.0;      // slim flush strap for DIN 965/7991 M3x10 countersunk screws
-m3_hole_d      = 3.4;      // M3 clearance bore
-m3_csk_d       = 6.4;      // 90 deg M3 countersink diameter (head flush inside 3.0 mm strap)
-m3_nut_w       = 5.8;      // DIN 934 M3 hex nut across flats (5.5 mm) + clearance
-m3_nut_h       = 2.8;      // DIN 934 M3 hex nut thickness (2.4 mm) + clearance
-m3_nut_drop    = 3.2;      // distance from pillar top to top of nut slot
+/* [Monolithic PETG carrier & side-printed snap-fit U-clips] */
+floor_t        = 4.0;      // bay frame thickness around recessed PSU/Moes pockets
+shelf_t        = 1.2;      // recessed ceiling lip under PSU & Moes
+wall_t         = 3.4;      // bay perimeter & snap-tower wall thickness
+rail_h         = 8.0;      // corner locating L-guide height from ceiling face
 
-/* [Central interlocking bolt joint & optional outer ceiling ears] */
-ceiling_bolt_d = 6.5;      // central through-bore (M6 clearance; use 8.5 for M8)
-hub_d          = 30.0;     // mated central hub OD at (0, 0)
-hub_h          = 7.0;      // thickness of interlocking hub & V-truss arms
-hub_collar_h   = 2.5;      // clamping collar under the 10 mm washer + bolt head
-joint_clear    = 0.25;     // XY clearance on interlocking S-key teeth
-aux_dowel_d    = 4.8;      // optional anti-rotation 4.5 mm screw / dowel clearance
+clip_w         = 12.0;     // snap U-clip extrusion width (along bay X)
+clip_t         = 3.0;      // flat bridge thickness (faces pan)
+clip_xy_clear  = 0.3;      // sliding clearance inside guide cheeks
+win_w          = clip_w + 2 * clip_xy_clear;  // 12.6 mm tower window width
+tower_x        = 20.0;     // snap tower total width (win_w + 2*cheek_w + margin)
+cheek_w        = 2.6;      // vertical guide cheek width per side
+cheek_d        = 1.6;      // guide cheek outer depth
 
-/* [Off-center bay coordinates (assembly frame: PSU at +Y, Moes at -Y)] */
-psu_assy_y     = 126.0;    // PSU pushed to +Y chord (outside central hotspot)
-moes_assy_y    = -136.0;   // Moes pushed to -Y chord (opposite PSU)
-psu_cy         = -psu_assy_y;   // -126.0 in print frame (rotate([180,0,0]) -> +126.0)
-moes_cy        = -moes_assy_y;  // +136.0 in print frame (rotate([180,0,0]) -> -136.0)
+psu_tower_h    = 23.0;     // PSU snap tower height from ceiling face
+psu_win_z0     = 6.0;      // top of bridged window (ceiling-side)
+psu_win_z1     = 12.5;     // catch ledge height inside PSU tower window
+psu_leg_t      = 2.2;      // U-clip cantilever arm thickness (prints flat in XY)
+psu_tooth_d    = 1.6;      // inward catch tooth depth for PSU clip
 
-psu_pillar_dy   = psu_w / 2 + pillar_w / 2;   // 31.2 mm from psu_cy (62.4 mm span)
-moes_pillar_dy  = moes_w / 2 + pillar_w / 2;  // 25.9 mm from moes_cy (51.8 mm span)
-psu_strap_span  = 2 * psu_pillar_dy;          // 62.4 mm between M3 holes
-moes_strap_span = 2 * moes_pillar_dy;         // 51.8 mm between M3 holes
+moes_tower_h   = 20.0;     // Moes snap tower height from ceiling face
+moes_win_z0    = 5.5;
+moes_win_z1    = 11.5;     // catch ledge height inside Moes tower window
+moes_leg_t     = 2.0;      // U-clip cantilever arm thickness (prints flat in XY)
+moes_tooth_d   = 1.5;      // inward catch tooth depth for Moes clip
 
-// 36.0 mm standoffs = 31.7 mm (1.2 recessed + 27.5 PSU + 3.0 flush strap) + 4.3 mm pan clearance
+/* [Central ceiling bolt & optional anti-rotation dowel bores] */
+ceiling_bolt_d = 6.5;      // central M6 bolt clearance (use 8.5 for M8)
+hub_d          = 30.0;     // central hub OD at (0, 0) for 10 mm washer + bolt head
+hub_h          = 7.0;      // hub & X-truss arm thickness from ceiling face
+aux_dowel_d    = 4.8;      // optional 4.5 mm ceiling screw/dowel bores in North arms
+aux_dowel_x    = 34.0;     // X offset on North X-truss arms
+aux_dowel_y    = -40.0;    // Y offset in print frame (assy y = +40.0)
+
+/* [Off-center bay coordinates (assembly: PSU at +Y, Moes at -Y)] */
+psu_assy_y     = 96.0;
+moes_assy_y    = -92.0;
+psu_cy         = -psu_assy_y;   // -96.0 in print frame (rotate([180,0,0]) -> +96.0)
+moes_cy        = -moes_assy_y;  // +92.0 in print frame (rotate([180,0,0]) -> -92.0)
+
+// 36.0 mm standoffs = 31.6 mm (1.2 recessed + 27.4 PSU + 3.0 U-clip) + 4.4 mm pan clearance
 // Total ceiling-to-lamp-bottom drop = 36.0 + 54.0 = 90.0 mm.
 standoff_h         = 36.0;
 standoff_ceil_d    = 32.0;
@@ -125,14 +132,6 @@ module rounded_rect_2d(w, l, r) {
   offset(r = r) square([w - 2 * r, l - 2 * r], center = true);
 }
 
-module stadium_2d(len, w) {
-  r = w / 2;
-  hull() {
-    translate([-(len / 2 - r), 0]) circle(r = r, $fn = 32);
-    translate([ (len / 2 - r), 0]) circle(r = r, $fn = 32);
-  }
-}
-
 module bar_2d(p1, p2, w) {
   hull() {
     translate(p1) circle(d = w, $fn = 24);
@@ -140,226 +139,189 @@ module bar_2d(p1, p2, w) {
   }
 }
 
-// Corner L-guide around a rectangular pocket at (cx, cy), keeping central ends open.
+// Corner L-guide around a rectangular pocket at (cx, cy), keeping central clip zones open.
 module pocket_corner_guides(cx, cy, plen, pw, arm_x = 18.0, arm_y = 10.0) {
   for (sx = [-1, 1], sy = [-1, 1]) {
-    x_out = cx + sx * (plen / 2 + rail_t);
-    y_out = cy + sy * (pw / 2 + rail_t);
+    x_out = cx + sx * (plen / 2 + wall_t);
+    y_out = cy + sy * (pw / 2 + wall_t);
     linear_extrude(height = rail_h)
       polygon([
-        [x_out - sx * arm_x, y_out - sy * rail_t],
-        [x_out,              y_out - sy * rail_t],
+        [x_out - sx * arm_x, y_out - sy * wall_t],
+        [x_out,              y_out - sy * wall_t],
         [x_out,              y_out],
         [x_out - sx * arm_x, y_out]
       ]);
     linear_extrude(height = rail_h)
       polygon([
-        [x_out - sx * rail_t, y_out - sy * arm_y],
+        [x_out - sx * wall_t, y_out - sy * arm_y],
         [x_out,               y_out - sy * arm_y],
         [x_out,               y_out],
-        [x_out - sx * rail_t, y_out]
+        [x_out - sx * wall_t, y_out]
       ]);
   }
 }
 
-// M3 captive nut pillar rising from carrier floor up to shelf_t + ph.
-module nut_pillar_body(px, py, ph) {
-  z_top = shelf_t + ph;
-  translate([px, py, floor_t - eps])
-    linear_extrude(height = z_top - floor_t + eps)
-      rounded_rect_2d(pillar_l, pillar_w, 2.2);
+// Snap-window tower body: solid wall + twin outer guide cheeks framing the clip channel.
+module snap_tower_body(cx, cy_wall, dir_y, th) {
+  translate([cx - tower_x / 2, cy_wall - wall_t / 2, 0])
+    cube([tower_x, wall_t, th]);
+  // Outer vertical cheeks on dir_y side overlap into wall core cleanly (no coplanar face, 0 overhangs)
+  y_c0 = dir_y > 0 ? cy_wall : (cy_wall - wall_t / 2 - cheek_d);
+  y_c1 = dir_y > 0 ? (cy_wall + wall_t / 2 + cheek_d) : cy_wall;
+  for (sx = [-1, 1]) {
+    cx_cheek = cx + sx * (win_w / 2 + cheek_w / 2);
+    translate([cx_cheek - cheek_w / 2, y_c0, 0])
+      cube([cheek_w, y_c1 - y_c0, th]);
+  }
 }
 
-// Cuts M3 vertical bore + horizontal side-entry hex-nut slot opening along dir_y (+1 or -1).
-module nut_pillar_cut(px, py, ph, dir_y) {
-  z_top = shelf_t + ph;
-  translate([px, py, z_top - 9.5])
-    cylinder(d = m3_hole_d, h = 9.5 + eps, $fn = 24);
-  slot_len = pillar_w / 2 + m3_nut_w / 2 + 0.6;
-  slot_cy  = py + dir_y * (slot_len / 2 - m3_nut_w / 2);
-  translate([px - m3_nut_w / 2, slot_cy - slot_len / 2, z_top - m3_nut_drop - m3_nut_h])
-    cube([m3_nut_w, slot_len + eps, m3_nut_h]);
+// Through-window punch for snap catch tooth.
+module snap_tower_cut(cx, cy_wall, z0, z1) {
+  cut_d = wall_t + 2 * cheek_d + 2.0;
+  translate([cx - win_w / 2, cy_wall - cut_d / 2, z0])
+    cube([win_w, cut_d, z1 - z0]);
 }
 
-// Full-height interlocking S-key hub half centered at (0, 0).
-// side = -1 keeps y <= 0 + tongue on x < -5.5; side = +1 keeps y >= 0 + tongue on x > 5.5.
-module interlocking_hub_cutout(side) {
-  c = joint_clear / 2;
-  key_x1 = 5.5;
-  key_y  = 5.5;
-  translate([0, 0, -eps])
-    linear_extrude(height = hub_h + 2 * eps) {
-      if (side < 0) {
-        polygon([
-          [-25, key_y - c], [-key_x1 + c, key_y - c], [-key_x1 + c, -c],
-          [ key_x1 - c, -c], [ key_x1 - c, -key_y - c], [ 25, -key_y - c],
-          [ 25, 25], [-25, 25]
-        ]);
-      } else {
-        polygon([
-          [-25, key_y + c], [-key_x1 - c, key_y + c], [-key_x1 - c, c],
-          [ key_x1 + c, c], [ key_x1 + c, -key_y + c], [ 25, -key_y + c],
-          [ 25, -25], [-25, -25]
-        ]);
-      }
-    }
+// Side-printed PETG snap-fit U-clip (prints flat in XY for continuous fiber strength).
+module snap_clip_part(comp_w, comp_h, win_z1, leg_t, tooth_d) {
+  u_in    = comp_w / 2 + wall_t + clip_xy_clear;
+  u_out   = u_in + leg_t;
+  v_catch = (shelf_t + comp_h + clip_t) - (win_z1 - 0.3);
+  v_nose  = v_catch + 1.8;
+  v_ramp  = v_nose + tooth_d / tan(30);
+  v_end   = v_ramp + 3.0;
+  c_out   = 1.8;  // outer bridge corner chamfer
+  f_r     = 1.5;  // inner root stress-relief fillet
+
+  linear_extrude(height = clip_w)
+    polygon([
+      // Bottom bridge (v = 0) & right leg outer contour (CCW)
+      [-(u_out - c_out), 0.0],
+      [ (u_out - c_out), 0.0],
+      [ u_out, c_out],
+      [ u_out, v_end - 0.6],
+      [ u_out - 0.5, v_end],
+      [ u_in  + 0.3, v_end],
+      // Right tooth (30 deg lead-in ramp at tip + 90 deg load-bearing catch shelf)
+      [ u_in, v_end - 0.4],
+      [ u_in, v_ramp],
+      [ u_in - tooth_d, v_nose],
+      [ u_in - tooth_d, v_catch],
+      [ u_in, v_catch],
+      // Right inner root fillet & bridge top face (touches component base at v = clip_t)
+      [ u_in, clip_t + f_r],
+      [ u_in - f_r * 0.4, clip_t + f_r * 0.4],
+      [ u_in - f_r, clip_t],
+      [-(u_in - f_r), clip_t],
+      [-(u_in - f_r * 0.4), clip_t + f_r * 0.4],
+      [-u_in, clip_t + f_r],
+      // Left tooth mirror
+      [-u_in, v_catch],
+      [-(u_in - tooth_d), v_catch],
+      [-(u_in - tooth_d), v_nose],
+      [-u_in, v_ramp],
+      [-u_in, v_end - 0.4],
+      // Left leg outer contour mirror
+      [-(u_in  + 0.3), v_end],
+      [-(u_out - 0.5), v_end],
+      [-u_out, v_end - 0.6],
+      [-u_out, c_out]
+    ]);
 }
 
 // ------------------------------------------------------------------ Printable Parts
 
-module carrier_psu_part() {
-  // Print frame: PSU bay at y = psu_cy (-126.0), hub at (0, 0), V-truss in between.
-  // Plate spans x = -114.5..+114.5, y = -164.5..-89.3 (h = floor_t = 4.0 mm).
-  bay_y_min = psu_cy - psu_w / 2 - pillar_w - 1.8;   // -164.5 mm
-  bay_y_max = psu_cy + psu_w / 2 + pillar_w;         // -89.3 mm
-  bay_l     = bay_y_max - bay_y_min;                 // 75.2 mm
-  bay_cy    = (bay_y_min + bay_y_max) / 2;           // -126.9 mm
-  ear_y     = bay_y_min - 9.0;                       // -173.5 mm (outer dowel ears)
+module carrier_part() {
+  // Monolithic 1-piece PETG carrier in print frame:
+  //   PSU bay at psu_cy (-96.0), Moes bay at moes_cy (+92.0), central bolt hub at (0, 0).
+  //   Total print envelope: 222.4 x 240.9 mm (fits straight on 256 x 256 mm P2S plate).
+  psu_bay_x  = psu_len + 2 * wall_t;   // 222.4 mm
+  psu_bay_y  = psu_w + 2 * wall_t;     // 58.2 mm
+  moes_bay_x = moes_len + 2 * wall_t;  // 97.8 mm
+  moes_bay_y = moes_w + 2 * wall_t;    // 47.6 mm
 
   difference() {
     union() {
-      // Recessed PSU bay frame plate (4.0 mm thick) with open ceiling window
+      // 1) PSU bay outer frame (4.0 mm) with central ceiling ventilation cutout
       linear_extrude(height = floor_t)
         difference() {
-          translate([0, bay_cy])
-            rounded_rect_2d(229.0, bay_l, 8.0);
+          translate([0, psu_cy])
+            rounded_rect_2d(psu_bay_x, psu_bay_y, 4.0);
           translate([0, psu_cy])
             rounded_rect_2d(156.0, 32.0, 6.0);
         }
 
-      // Open V-truss & central spine from (0, 0) to PSU bay (h = 7.0 mm, leaves center clear)
-      linear_extrude(height = hub_h) {
-        circle(d = hub_d, $fn = 48);
-        // Central spine beam along x = 0 (passes 10.5 mm above center heatsink chimney)
-        bar_2d([0, -5.0], [0, psu_cy + psu_pillar_dy], 16.0);
-        // Twin diagonal V-ribs tying hub to inner PSU pillars
-        for (sx = [-1, 1]) {
-          bar_2d([sx * 6.0, -10.5], [sx * psu_strap_x, psu_cy + psu_pillar_dy], 10.0);
-        }
-        // Optional anti-rotation outer dowel ears at (x = +-79, y = -173.5)
-        for (sx = [-1, 1]) {
-          hull() {
-            translate([sx * psu_strap_x, bay_y_min + 4.0]) circle(d = 14.0, $fn = 32);
-            translate([sx * psu_strap_x, ear_y]) circle(d = 14.0, $fn = 32);
-          }
-        }
-      }
-
-      // PSU corner locating guides + 4 M3 nut-pocket pillars
-      pocket_corner_guides(0, psu_cy, psu_len, psu_w, arm_x = 22.0, arm_y = 8.0);
-      for (sx = [-1, 1], sy = [-1, 1]) {
-        nut_pillar_body(sx * psu_strap_x, psu_cy + sy * psu_pillar_dy, psu_h);
-      }
-    }
-
-    // Carve exact interlocking S-key pocket across hub + V-ribs
-    interlocking_hub_cutout(-1);
-
-    // Recess PSU pocket floor to shelf_t = 1.2 mm and keep spine flush at bay edge
-    translate([0, psu_cy, shelf_t])
-      linear_extrude(height = hub_h - shelf_t + eps)
-        square([psu_len, psu_w], center = true);
-
-    // Central bolt bore
-    translate([0, 0, -eps])
-      cylinder(d = ceiling_bolt_d, h = hub_h + 2 * eps, $fn = 32);
-
-    // Optional outer ceiling dowel bores
-    for (sx = [-1, 1]) {
-      translate([sx * psu_strap_x, ear_y, -eps])
-        cylinder(d = aux_dowel_d, h = hub_h + 2 * eps, $fn = 24);
-    }
-
-    // M3 bores and side-entry nut slots on PSU pillars
-    for (sx = [-1, 1], sy = [-1, 1]) {
-      nut_pillar_cut(sx * psu_strap_x, psu_cy + sy * psu_pillar_dy, psu_h, sy);
-    }
-  }
-}
-
-module carrier_moes_part() {
-  // Print frame: Moes bay at y = moes_cy (+136.0), hub at (0, 0), spine beam in between.
-  // Plate spans x = -51.5..+51.5, y = +104.6..+169.0 (h = floor_t = 4.0 mm).
-  bay_y_min = moes_cy - moes_w / 2 - pillar_w;        // +104.6 mm
-  bay_y_max = moes_cy + moes_w / 2 + pillar_w + 1.6;  // +169.0 mm
-  bay_l     = bay_y_max - bay_y_min;                  // 64.4 mm
-  bay_cy    = (bay_y_min + bay_y_max) / 2;            // +136.8 mm
-  ear_y     = bay_y_max + 7.5;                        // +176.5 mm
-
-  difference() {
-    union() {
-      // Recessed Moes bay frame plate (4.0 mm) with open ceiling window
+      // 2) Moes bay outer frame (4.0 mm) with ceiling ventilation cutout
       linear_extrude(height = floor_t)
         difference() {
-          translate([0, bay_cy])
-            rounded_rect_2d(103.0, bay_l, 7.0);
+          translate([0, moes_cy])
+            rounded_rect_2d(moes_bay_x, moes_bay_y, 4.0);
           translate([0, moes_cy])
             rounded_rect_2d(62.0, 22.0, 5.0);
         }
 
-      // Spine beam from (0, 0) to Moes bay + outer ceiling dowel ear
+      // 3) Open X-truss & central bolt hub (h = 7.0 mm, keeps x = 0 center clear for IR)
       linear_extrude(height = hub_h) {
         circle(d = hub_d, $fn = 48);
-        bar_2d([0, 5.0], [0, moes_cy - moes_pillar_dy], 16.0);
-        hull() {
-          translate([0, bay_y_max - 4.0]) circle(d = 14.0, $fn = 32);
-          translate([0, ear_y]) circle(d = 14.0, $fn = 32);
+        for (sx = [-1, 1]) {
+          // Twin North arms tying hub to PSU bay (+ optional anti-rotation dowel bosses)
+          bar_2d([sx * 6.0, -8.0], [sx * 54.0, psu_cy + psu_w / 2 + wall_t / 2], 12.0);
+          translate([sx * aux_dowel_x, aux_dowel_y]) circle(d = 14.0, $fn = 32);
+          // Twin South arms tying hub to Moes bay
+          bar_2d([sx * 5.0,  8.0], [sx * 28.0, moes_cy - moes_w / 2 - wall_t / 2], 10.0);
         }
       }
 
-      // Moes corner locating guides + 2 M3 nut-pocket pillars
+      // 4) Corner locating L-guides around PSU & Moes pockets (clear of snap clip zones)
+      pocket_corner_guides(0, psu_cy,  psu_len,  psu_w,  arm_x = 22.0, arm_y = 10.0);
       pocket_corner_guides(0, moes_cy, moes_len, moes_w, arm_x = 14.0, arm_y = 8.0);
+
+      // 5) 4x PSU snap-window towers at solid (INPUT)/(OUTPUT) border zones (x = +-79 mm)
+      for (sx = [-1, 1], sy = [-1, 1]) {
+        snap_tower_body(sx * psu_strap_x, psu_cy + sy * (psu_w / 2 + wall_t / 2), sy, psu_tower_h);
+      }
+
+      // 6) 2x Moes snap-window towers at x = 0
       for (sy = [-1, 1]) {
-        nut_pillar_body(0, moes_cy + sy * moes_pillar_dy, moes_h);
+        snap_tower_body(0, moes_cy + sy * (moes_w / 2 + wall_t / 2), sy, moes_tower_h);
       }
     }
 
-    // Carve exact interlocking S-key pocket across hub + spine
-    interlocking_hub_cutout(1);
-
-    // Recess Moes pocket floor to shelf_t = 1.2 mm and keep spine flush at bay edge
+    // Subtract AFTER union:
+    // 1) Recess PSU & Moes pocket floors to shelf_t = 1.2 mm
+    translate([0, psu_cy, shelf_t])
+      linear_extrude(height = hub_h - shelf_t + eps)
+        square([psu_len, psu_w], center = true);
     translate([0, moes_cy, shelf_t])
       linear_extrude(height = hub_h - shelf_t + eps)
         square([moes_len, moes_w], center = true);
 
-    // Central bolt bore
+    // 2) Central ceiling bolt bore at (0, 0)
     translate([0, 0, -eps])
       cylinder(d = ceiling_bolt_d, h = hub_h + 2 * eps, $fn = 32);
 
-    // Optional outer ceiling dowel bore
-    translate([0, ear_y, -eps])
-      cylinder(d = aux_dowel_d, h = hub_h + 2 * eps, $fn = 24);
+    // 3) Optional anti-rotation ceiling dowel bores inside North X-truss arms
+    for (sx = [-1, 1]) {
+      translate([sx * aux_dowel_x, aux_dowel_y, -eps])
+        cylinder(d = aux_dowel_d, h = hub_h + 2 * eps, $fn = 24);
+    }
 
-    // M3 bores and side-entry nut slots on Moes pillars
+    // 4) Bridged snap-window cutouts through all 6 towers
+    for (sx = [-1, 1], sy = [-1, 1]) {
+      snap_tower_cut(sx * psu_strap_x, psu_cy + sy * (psu_w / 2 + wall_t / 2), psu_win_z0, psu_win_z1);
+    }
     for (sy = [-1, 1]) {
-      nut_pillar_cut(0, moes_cy + sy * moes_pillar_dy, moes_h, sy);
+      snap_tower_cut(0, moes_cy + sy * (moes_w / 2 + wall_t / 2), moes_win_z0, moes_win_z1);
     }
   }
 }
 
-module hub_collar_part() {
-  // Rigid washer collar bridging both interlocking halves under the 10 mm steel washer.
-  difference() {
-    cylinder(d = hub_d, h = hub_collar_h, $fn = 48);
-    translate([0, 0, -eps])
-      cylinder(d = ceiling_bolt_d, h = hub_collar_h + 2 * eps, $fn = 32);
-  }
+module clip_psu_part() {
+  snap_clip_part(psu_w, psu_h, psu_win_z1, psu_leg_t, psu_tooth_d);
 }
 
-module strap_part(hole_span) {
-  total_len = hole_span + strap_w;
-  csk_h = (m3_csk_d - m3_hole_d) / 2;  // 1.5 mm for 90 deg DIN 965/7991 head flush in 3.0 mm strap
-  difference() {
-    linear_extrude(height = strap_t)
-      stadium_2d(total_len, strap_w);
-    for (sy = [-1, 1]) {
-      translate([sy * hole_span / 2, 0, -eps]) {
-        cylinder(d = m3_hole_d, h = strap_t + 2 * eps, $fn = 24);
-        translate([0, 0, strap_t - csk_h + eps])
-          cylinder(d1 = m3_hole_d, d2 = m3_csk_d, h = csk_h + eps, $fn = 24);
-      }
-    }
-  }
+module clip_moes_part() {
+  snap_clip_part(moes_w, moes_h, moes_win_z1, moes_leg_t, moes_tooth_d);
 }
 
 module standoff_part() {
@@ -401,97 +363,103 @@ module standoff_part() {
   }
 }
 
-module plate_1_psu_part() {
-  // Fits on Bambu Lab P2S (256 x 256 mm): carrier_psu + 2x strap_psu + 4x standoff + hub_collar
-  translate([0, 66.0, 0])
-    carrier_psu_part();
+module plate_all_part() {
+  // ALL 8 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 240.9 mm <= 256 x 256)!
+  // Shift raw carrier Y [-125.1, +115.8] by +4.65 mm so plate is centered at (0, 0).
+  translate([0, 4.65, 0]) {
+    carrier_part();
 
-  // 4 standoffs tucked into the empty front-left / front-right corners beside the V-truss
-  for (sx = [-1, 1], dy = [20.0, 62.0]) {
-    translate([sx * 95.0, dy, 0])
-      standoff_part();
+    // 4x standoffs nested symmetrically beside the Moes bay & truss arms
+    for (sx = [-1, 1], py = [62.0, 99.0]) {
+      translate([sx * 88.0, py, 0])
+        standoff_part();
+    }
+
+    // 2x PSU snap U-clips nested flat on the outer flanks clear of North truss arms
+    for (sx = [-1, 1]) {
+      translate([sx * 95.0, -4.0, 0])
+        rotate([0, 0, sx > 0 ? 90 : -90])
+          translate([0, -13.5, 0])
+            clip_psu_part();
+    }
+
+    // 1x Moes snap U-clip nested flat in the right inner truss window
+    translate([54.0, 10.0, 0])
+      rotate([0, 0, 90])
+        translate([0, -12.2, 0])
+          clip_moes_part();
   }
-
-  // Clamping collar in left mid pocket clear of V-truss & standoffs
-  translate([-54.0, 64.0, 0])
-    hub_collar_part();
-
-  // 2x PSU straps across the top row clear of central hub (y = 81)
-  translate([-46.0, 96.0, 0]) strap_part(psu_strap_span);
-  translate([ 46.0, 96.0, 0]) strap_part(psu_strap_span);
-}
-
-module plate_2_moes_part() {
-  // Compact second plate: carrier_moes + strap_moes
-  translate([-18.0, -92.0, 0])
-    carrier_moes_part();
-  translate([58.0, 0, 0])
-    rotate([0, 0, 90])
-      strap_part(moes_strap_span);
 }
 
 // ------------------------------------------------------------------ Assembly Mockups
 
-module heatsink_tile_geom(lx, fin_n, cut_margin = 0.0) {
-  wy = (fin_n - 1) * hs_fin_pitch + hs_fin_t + cut_margin;
+module heatsink_tile_geom(lx, fin_n, cut_edges = 1) {
+  wy = (fin_n - 1) * hs_fin_pitch + hs_fin_t + cut_edges * hs_cut_margin;
   y0 = -wy / 2;
+  // 6-fin outer cuts keep one factory flush edge; 5-fin middle cuts have margins on both sides
+  fin_y0 = cut_edges == 1 ? y0 : (y0 + hs_cut_margin);
   translate([-lx / 2, y0, 0])
     cube([lx, wy, hs_base_t]);
   for (i = [0 : fin_n - 1]) {
-    fy = y0 + i * hs_fin_pitch;
+    fy = fin_y0 + i * hs_fin_pitch;
     translate([-lx / 2, fy, hs_base_t - eps])
       cube([lx, hs_fin_t, hs_h - hs_base_t + eps]);
   }
 }
 
-module thermal_tape_strips(lx, wy) {
-  // Two parallel 20 mm thermal tape strips cover ~77-87 % of each 46/52 mm strip base!
+module thermal_tape_strip(lx) {
+  // Single centered 20 mm blue thermal tape strip covers ~59-67 % of every 34.1 / 29.7 mm strip!
   color("#2e90e8")
-    for (sy = [-1, 1]) {
-      translate([-lx / 2 + 2.0, sy * (wy / 4) - 10.0, 0])
-        cube([lx - 4.0, 20.0, hs_tape_t]);
-    }
+    translate([-(lx - 3.0) / 2, -10.0, 0])
+      cube([lx - 3.0, 20.0, hs_tape_t]);
 }
 
-module place_strip(cx, cy, lx, fin_n, rot_deg = 0) {
-  wy = (fin_n - 1) * hs_fin_pitch + hs_fin_t + hs_cut_margin;
-  translate([cx, cy, 0])
-    rotate([0, 0, rot_deg]) {
-      thermal_tape_strips(lx, wy);
+module place_ray(r_in, lx, fin_n, cut_edges, ang_deg) {
+  rotate([0, 0, ang_deg])
+    translate([r_in + lx / 2, 0, 0]) {
+      thermal_tape_strip(lx);
       color("#22262b")
         translate([0, 0, hs_tape_t])
-          heatsink_tile_geom(lx, fin_n, cut_margin = hs_cut_margin);
+          heatsink_tile_geom(lx, fin_n, cut_edges = cut_edges);
     }
 }
 
 module heatsink_array_geom() {
-  // Exact 6 tiles -> 12 strips (6x 8-fin ~46.0 mm + 6x 9-fin ~52.2 mm), zero waste:
-  //   - 6 strips directly over the central hotspot (fins along X left<->right,
-  //     20 mm central air chimney over (0, 0), open radiation straight to ceiling)
-  //   - 4 wing strips at |x| = 120.3..220.6 (10 mm boundary-layer reset gap from center)
-  //   - 2 lower quadrant strips flanking Moes (fins along Y radially out bottom rim)
+  // Exact 6 tiles -> 24 radial rays (12 full 100.3 mm + 12 half 49.5 mm, zero scrap):
+  //   - 4 tiles ripped lengthwise twice (6+5+6 fins) -> 8x 6-fin + 4x 5-fin full rays
+  //   - 2 tiles halved crosswise (49.5 mm) + ripped twice -> 8x 6-fin + 4x 5-fin short rays
 
-  // Hot center Zone: 3 rows x 2 strips (x = +-60.15, span +-(10.0..110.3), fins along X)
-  for (sx = [-1, 1]) {
-    place_strip(sx * (10.0 + hs_l / 2),  60.0, hs_l, 8, rot_deg = 0);  // Row 1 (+Y): 8-fin
-    place_strip(sx * (10.0 + hs_l / 2),   0.0, hs_l, 9, rot_deg = 0);  // Row 2 (center): 9-fin
-    place_strip(sx * (10.0 + hs_l / 2), -62.0, hs_l, 8, rot_deg = 0);  // Row 3 (-Y): 8-fin
-  }
+  // === OUTER 360-DEG RING: 12 FULL-LENGTH (100.3 mm) RAYS ===
+  place_ray(130.0, hs_l, 6, 1,  90.0);   // N center (behind PSU)
+  place_ray(124.0, hs_l, 6, 1, 270.0);   // S center (behind Moes)
+  place_ray(129.0, hs_l, 5, 2, 250.0);   // SSW (behind Moes left)
+  place_ray(129.0, hs_l, 5, 2, 290.0);   // SSE (behind Moes right)
+  place_ray(128.0, hs_l, 6, 1,   0.0);   // E
+  place_ray(129.0, hs_l, 6, 1,  20.0);   // ENE
+  place_ray(129.0, hs_l, 6, 1, -20.0);   // ESE
+  place_ray(128.0, hs_l, 6, 1, 180.0);   // W
+  place_ray(129.0, hs_l, 6, 1, 160.0);   // WNW
+  place_ray(129.0, hs_l, 6, 1, 200.0);   // WSW
+  place_ray( 82.5, hs_l, 5, 2, 222.5);   // SW diagonal (flanks Moes toward 225 standoff)
+  place_ray( 82.5, hs_l, 5, 2, 317.5);   // SE diagonal (flanks Moes toward 315 standoff)
 
-  // Rim wings: 2x 8-fin upper (+Y) + 2x 9-fin lower (-Y), fins along X
-  for (sx = [-1, 1]) {
-    place_strip(sx * (120.3 + hs_l / 2),  31.0, hs_l, 8, rot_deg = 0);  // Upper wing
-    place_strip(sx * (120.3 + hs_l / 2), -34.1, hs_l, 9, rot_deg = 0);  // Lower wing
-  }
-
-  // Lower quadrants flanking Moes carrier: 2x 9-fin, fins radially along Y
-  for (sx = [-1, 1]) {
-    place_strip(sx * (61.0 + hs_w9 / 2), -(96.0 + hs_l / 2), hs_l, 9, rot_deg = 90);
-  }
+  // === INNER HOTSPOT + NORTH CORNERS: 12 SHORT (49.5 mm) RAYS ===
+  place_ray( 12.5, hs_half_l, 5, 2,  90.0);  // Inner N (cools center-north toward PSU)
+  place_ray( 12.5, hs_half_l, 5, 2, 270.0);  // Inner S (cools center-south toward Moes)
+  place_ray( 19.5, hs_half_l, 6, 1,   0.0);  // Inner E (right from center wire hole)
+  place_ray( 19.5, hs_half_l, 6, 1, 180.0);  // Inner W (left from center wire hole)
+  place_ray( 74.0, hs_half_l, 5, 2,  21.0);  // Mid ENE (under PSU E flank)
+  place_ray( 74.0, hs_half_l, 5, 2, 159.0);  // Mid WNW (under PSU W flank)
+  place_ray( 74.0, hs_half_l, 6, 1, -19.0);  // Mid ESE
+  place_ray( 74.0, hs_half_l, 6, 1, 199.0);  // Mid WSW
+  place_ray(147.0, hs_half_l, 6, 1,  71.5);  // NNE (behind PSU)
+  place_ray(147.0, hs_half_l, 6, 1, 108.5);  // NNW (behind PSU)
+  place_ray(168.0, hs_half_l, 6, 1,  56.5);  // NE outer corner
+  place_ray(168.0, hs_half_l, 6, 1, 123.5);  // NW outer corner
 }
 
 module lamp_pan_geom() {
-  wall_t = 2.0;
+  wall_t_diff = 2.0;
   bevel  = 2.5;
 
   color("#e8ecef")
@@ -542,8 +510,8 @@ module lamp_pan_geom() {
           translate([0, 0, bevel - eps])
             cylinder(d = lamp_od, h = diff_h - bevel + eps, $fn = 72);
         }
-        translate([0, 0, wall_t])
-          cylinder(d = lamp_od - 2 * wall_t, h = diff_h, $fn = 72);
+        translate([0, 0, wall_t_diff])
+          cylinder(d = lamp_od - 2 * wall_t_diff, h = diff_h, $fn = 72);
       }
 }
 
@@ -582,44 +550,42 @@ module assembly_geom() {
             standoff_part();
     }
 
-  // Two-piece interlocking PETG ceiling carrier flipped ceiling-side-up at z = standoff_h
-  translate([0, 0, standoff_h])
-    rotate([180, 0, 0]) {
-      color("#3d7ea6") carrier_psu_part();
-      color("#4b90ba") carrier_moes_part();
-      color("#2c5d7c")
-        translate([0, 0, hub_h])
-          hub_collar_part();
-    }
+  // Monolithic 1-piece PETG ceiling carrier flipped ceiling-side-up at z = standoff_h
+  color("#3d7ea6")
+    translate([0, 0, standoff_h])
+      rotate([180, 0, 0])
+        carrier_part();
 
-  // Slim 3.0 mm countersunk PETG straps
+  // Side-printed snap-fit PETG U-clips snapped onto carrier windows
   color("#2c5d7c") {
     for (sx = [-1, 1]) {
-      translate([sx * psu_strap_x, psu_assy_y, standoff_h - shelf_t - psu_h - strap_t])
-        rotate([0, 0, 90])
-          strap_part(psu_strap_span);
+      translate([sx * psu_strap_x, psu_assy_y, standoff_h - shelf_t - psu_h - clip_t])
+        rotate([90, 0, 90])
+          translate([0, 0, -clip_w / 2])
+            clip_psu_part();
     }
-    translate([0, moes_assy_y, standoff_h - shelf_t - moes_h - strap_t])
-      rotate([0, 0, 90])
-        strap_part(moes_strap_span);
+    translate([0, moes_assy_y, standoff_h - shelf_t - moes_h - clip_t])
+      rotate([90, 0, 90])
+        translate([0, 0, -clip_w / 2])
+          clip_moes_part();
   }
 
   psu_mockup();
   moes_mockup();
 
-  // Central ceiling bolt head + 10 mm washer below collar
+  // Central ceiling bolt head + 10 mm washer directly under 7 mm monolithic hub
   color("#c8ced6") {
-    translate([0, 0, standoff_h - hub_h - hub_collar_h - 1.5])
+    translate([0, 0, standoff_h - hub_h - 1.5])
       cylinder(d = 14.0, h = 1.5, $fn = 32);
-    translate([0, 0, standoff_h - hub_h - hub_collar_h - 5.5])
+    translate([0, 0, standoff_h - hub_h - 5.5])
       cylinder(d = 10.0, h = 4.0, $fn = 6);
   }
 }
 
 module section_geom() {
   // Cut along x = 0 keeping x <= 0 so the +X side camera shows the central bolt
-  // joint, open-center heatsinks with 10.5 mm V-truss clearance, PSU at +Y rim,
-  // Moes at -Y rim, straight 54 mm lamp walls, and 90.0 mm total ceiling drop.
+  // hub, Moes snap-fit U-clip engaged in its carrier tower window, PSU at +Y,
+  // all 4 Y-axis sunburst heatsinks, straight 54 mm lamp walls, and 90.0 mm drop.
   intersection() {
     assembly_geom();
     translate([-300, -300, -100])
@@ -629,22 +595,16 @@ module section_geom() {
 
 // ------------------------------------------------------------------ Dispatch
 
-if (part == "carrier_psu") {
-  carrier_psu_part();
-} else if (part == "carrier_moes") {
-  carrier_moes_part();
-} else if (part == "hub_collar") {
-  hub_collar_part();
-} else if (part == "strap_psu") {
-  strap_part(psu_strap_span);
-} else if (part == "strap_moes") {
-  strap_part(moes_strap_span);
+if (part == "carrier") {
+  carrier_part();
+} else if (part == "clip_psu") {
+  clip_psu_part();
+} else if (part == "clip_moes") {
+  clip_moes_part();
 } else if (part == "standoff") {
   standoff_part();
-} else if (part == "plate_1_psu") {
-  plate_1_psu_part();
-} else if (part == "plate_2_moes") {
-  plate_2_moes_part();
+} else if (part == "plate_all") {
+  plate_all_part();
 } else if (part == "assembly") {
   assembly_geom();
 } else if (part == "section") {

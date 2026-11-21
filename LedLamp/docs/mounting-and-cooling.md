@@ -1,22 +1,20 @@
 # Ceiling mount and top-side cooling
 
-Because the `500 × 54 mm` pan is packed wall-to-wall with COB strip (`~37–40` stripes, `~13.5–14.5 m`, `~95–102 W` LED load), all mains and control electronics move **out of the diffuser** onto the ceiling, while the **back (ceiling-facing side)** of the steel pan carries **all 6 existing aluminum heatsinks** in open air — split into **12 narrow strips** focused directly on the central hotspot while keeping the lamp just **`90.0 mm` below the ceiling** (`36.0 mm` air gap + `54.0 mm` straight-walled lamp).
+Because the `500 × 54 mm` pan is packed wall-to-wall with COB strip (`~37–40` stripes, `~13.5–14.5 m`, `~95–102 W` LED load), all mains and control electronics move **out of the diffuser** onto the ceiling, while the **back (ceiling-facing side)** of the steel pan carries **all 6 existing aluminum heatsinks** cut into a **24-ray 360° radial "Sunburst"** layout — covering every quadrant and the central hotspot uniformly while keeping the lamp just **`90.0 mm` below the ceiling** (`36.0 mm` air gap + `54.0 mm` straight-walled lamp).
 
-![Section view: off-center PSU and Moes at opposite rim chords, open center heatsinks radiating directly upward to the cool ceiling, 36 mm standoffs, 90 mm total drop](images/side-view.svg)
+![Section view: monolithic 1-piece PETG snap-fit carrier, inner and outer Y sunburst heatsinks radiating directly to the cool ceiling, 36 mm standoffs, 90 mm total drop](images/side-view.svg)
 
 ---
 
-## 1. Thermodynamic rationale (why center heatsinks + edge electronics)
+## 1. Thermodynamic rationale (360° radial sunburst + open X-truss)
 
-At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~520 W/m²`), plus `~18 W` from the **Eurolamp PS-150W**:
+At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–520 W/m²`), plus `~18 W` from the **Eurolamp PS-150W**:
 
-1. **Thin steel (`0.7 mm`) cannot move center heat to the rim:** its lateral thermal spreading length is `L_c = sqrt(k·t/h) ≈ 59 mm`. Heatsinks placed only around the rim leave the central hotspot nearly uncooled.
-2. **IR radiation dominates in a `36 mm` gap:** matte-black painted aluminum (`ε ≈ 0.92`) facing a `~22 °C` concrete ceiling radiates `~190 W/m²` directly upward — over half of total cooling. Putting the PSU and a solid PETG plate above the center with a `7.5 mm` gap traps stagnant air (`Ra ≈ 640 ≪ 1708`) and blocks radiation from the hottest spot.
-3. **Edge-mounted electronics + two-piece V-truss carrier:** pushing **Eurolamp PS-150W** to the `+Y` rim chord (`y = +126 mm`, fresh `22 °C` intake air) and **Moes ZLD-RCW** to the opposite `-Y` chord (`y = -136 mm`, `215 mm` from PSU heat, strong Zigbee RF) leaves **the entire central hotspot open to radiate directly to the ceiling**. Only narrow `7 mm` PETG truss beams meet on the central bolt `(0, 0)`, passing **`10.5 mm` above** the center heatsink fins.
-4. **Splitting 6 tiles into 12 strips beats whole `100 × 100` squares:**
-   - Across a `12–20 mm` steel gap between two aluminum strips, lateral temperature rise in `0.7 mm` steel is `< 0.8 °C`, so 12 spaced strips keep the pan nearly isothermal while covering almost the entire active area.
-   - A `10 mm` plenum between the center strips and rim wings resets the thermal boundary layer and feeds cool side air into the hotspot, while a **`20 mm` central chimney** over `(0, 0)` vents warm center air and passes the 24 V + PE leads cleanly.
-   - Each `46–52 mm` strip takes **two parallel strips of `20 mm` thermal tape** (`40 mm` total = **77–87 % base contact area**, roughly halving interface thermal resistance compared to `40 %` on an uncut tile).
+1. **Thin steel (`0.7 mm`) cannot move heat across large bare zones:** its lateral thermal spreading length is `L_c = sqrt(k·t/h) ≈ 59 mm`. Any uncooled zone wider than `~60 mm` runs noticeably hotter than cooled zones. Splitting the **6 tiles (`100.3 × 100.1 mm`, 17 fins)** into **24 narrow radial rays (`12× 100.3 mm` + `12× 49.5 mm`)** brings the **mean distance from any COB-heated point (`R ≤ 215 mm`) to an aluminum fin down to `8.7 mm`** (`p95 = 31.2 mm`, worst bare spot `47.0 mm < L_c`), compared to `21.2 mm` mean / `127.4 mm` worst spot in a clustered layout.
+2. **IR radiation dominates in a `36 mm` gap:** matte-black painted aluminum (`ε ≈ 0.92`) facing a `~22 °C` concrete ceiling radiates `~190 W/m²` directly upward — over half of total cooling.
+3. **Balanced off-center placement (`+96 / −92 mm`) with open center & north rim:** pushing **Eurolamp PS-150W** to `y = +96.0 mm` and **Moes ZLD-RCW** to `y = −92.0 mm` opens the **center wire hole (`R = 10..69 mm`)** for 4 inner hotspot rays AND leaves `~102–115 mm` behind PSU (`y = +130..+230 mm`) and Moes (`y = −224..−124 mm`) so full-width North (`90°`, `71.5°`, `108.5°`), NE/NW (`56.5°`, `123.5°`), and South rays surround both components completely.
+4. **360° radial fins & X-truss clearance:** every ray's fins align **radially from `(0, 0)`** so warm air convects cleanly outward along ceiling streamlines without dead cross-flow pockets. An open **PETG X-truss** ties both bays to the single central ceiling bolt `(0, 0)`, leaving `x = 0` above the inner N/S heatsink fins unobstructed to radiate straight up.
+5. **Single `20 mm` thermal tape strip per ray:** narrowing each strip to `34.08 mm` (6 fins) or `29.71 mm` (5 fins) lets **one centered `20.0 mm` thermal tape strip** cover **59–67 %** of the contact base, improving thermal interface conductance over an uncut `100 × 100 mm` block (`40 %` with two strips) and removing wide-plate warp sensitivity.
 
 ---
 
@@ -25,58 +23,66 @@ At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~520 W/m
 | Part | Measured dimensions | Notes |
 |---|---|---|
 | **Lamp (Luxel CLRR-72)** | **Ø 500 × 54 mm** straight-walled cylinder · **Ø 464 mm** flat back · **4 holes at 50 mm from edge** (`R = 200 mm`) | `18 mm` steel skirt, vertical `54 mm` diffuser sides, `Ø 20 mm` center wire hole |
-| **PSU: Eurolamp PS-150W** | **214.0 × 50.53 × 27.30 mm** | Bought. Recessed to `1.2 mm` from ceiling (`31.7 mm` bottom incl. `3.0 mm` strap → `4.3 mm` clear of pan) |
-| **Controller: Moes ZLD-RCW** | **90 × 40 × 24 mm** | On hand. Recessed to `1.2 mm` (`28.2 mm` bottom incl. strap → `7.8 mm` clear of pan) |
-| **Heatsink tiles (6 pcs total)** | **100.3 × 100.1 × 18.2 mm**, **17 fins** (`1.45 mm` fin, `4.63 mm` gap, `2.73 mm` base) | On hand. Ripped once lengthwise into **12 strips** (`6× 8-fin` + `6× 9-fin`), `17.5 mm` open air above fins |
-| **Thermal tape** | **20.0 mm** wide | On hand. **2 strips side by side** per cut heatsink strip |
+| **PSU: Eurolamp PS-150W** | **214.0 × 50.53 × 27.30 mm** | Bought. Recessed to `1.2 mm` from ceiling (`31.6 mm` bottom incl. `3.0 mm` U-clip → `4.4 mm` clear of pan) |
+| **Controller: Moes ZLD-RCW** | **90 × 40 × 24 mm** | On hand. Recessed to `1.2 mm` (`28.2 mm` bottom incl. `3.0 mm` U-clip → `7.8 mm` clear of pan) |
+| **Heatsink tiles (6 pcs total)** | **100.3 × 100.1 × 18.2 mm**, **17 fins** (`1.45 mm` fin, `4.63 mm` gap, `2.73 mm` base) | On hand. Split into **24 radial rays** (`0 %` scrap), `17.5 mm` open air above fins |
+| **Thermal tape** | **20.0 mm** wide | On hand. **1 centered strip** along every radial ray (`59–67 %` base contact) |
 
 ---
 
-## 3. Hacksaw cutting & layout of all 6 tiles (12 strips, zero waste)
+## 3. Hacksaw cutting & 24-ray "Sunburst" layout (all 6 tiles, zero waste)
 
-Make **6 straight lengthwise cuts** with a hacksaw — one down the empty `4.7 mm` valley between **fin 8 and fin 9** on each of the 6 tiles. Only the `2.73 mm` flat aluminum base is cut; neighboring fins guide the blade, **zero fins are sawn**, and there is **zero scrap**. Result: **`6× 8-fin` strips (`~46.0 × 100.3 mm`)** and **`6× 9-fin` strips (`~52.2 × 100.3 mm`)**.
+All **6 tiles** are ripped lengthwise **twice** along empty `4.7 mm` fin valleys — after **fin 6** and after **fin 11** (`6 + 5 + 6` fins per tile, only the `2.73 mm` flat aluminum base is cut; neighboring fins guide the blade, **zero fins are sawn**):
 
-| Zone | Strips used | Fin direction | Center `(x, y)` in mm | Notes & clearances |
+- **4 full-length tiles (`4 × 3 = 12` full rays, `100.3 mm` long):** rip lengthwise into `8× 6-fin` (`34.08 × 100.3 mm`) + `4× 5-fin` (`29.71 × 100.3 mm`).
+- **2 halved tiles (`2 × 2 × 3 = 12` short rays, `49.5 mm` long):** first make **1 crosswise cut at midpoint (`49.5 mm`)** on 2 tiles, then rip each half lengthwise twice (`6 + 5 + 6`) into `8× 6-fin` (`34.08 × 49.5 mm`) + `4× 5-fin` (`29.71 × 49.5 mm`).
+
+Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`−X`), `270°` South (`−Y`, Moes side). Orient all fin channels **radially** away from `(0, 0)`:
+
+| Group | Qty & size | Angles (`deg`) | Radial span `r_in..r_out` (mm) | Notes |
 |---|---|---|---|---|
-| **Hot center Row 1 (`+Y`)** | **2× 8-fin** (`46.0 × 100.3`) | Along **X** | `(±60.15, +60.0)` | `y = +37..+83`, `6.3 mm` clear of PSU inner pillar, `20 mm` center chimney |
-| **Hot center Row 2 (center)** | **2× 9-fin** (`52.2 × 100.3`) | Along **X** | `(±60.15, 0.0)` | `y = −26.1..+26.1`, straddles `(0, 0)` center wire hole (`±10 mm`) |
-| **Hot center Row 3 (`−Y`)** | **2× 8-fin** (`46.0 × 100.3`) | Along **X** | `(±60.15, −62.0)` | `y = −85..−39`, `12.9 mm` channel to Row 2, `19.6 mm` clear of Moes |
-| **Upper rim wings (`+Y`)** | **2× 8-fin** (`46.0 × 100.3`) | Along **X** | `(±170.45, +31.0)` | `\|x\| = 120.3..220.6` (`10 mm` reset plenum from center), `R_max = 227.1 mm` |
-| **Lower rim wings (`−Y`)** | **2× 9-fin** (`52.2 × 100.3`) | Along **X** | `(±170.45, −34.1)` | `16 mm` channel between wings, `R_max = 228.7 mm`, `>68 mm` clear of standoffs |
-| **Lower flanks (beside Moes)** | **2× 9-fin** (`52.2 × 100.3`) | Along **Y** | `(±87.09, −146.15)` | `\|x\| = 61..113.2` (`9.5 mm` clear of Moes), `15.2 mm` clear of standoffs |
+| **Outer E / W + flanks** | **6× 6-fin full** (`34.1 × 100.3`) | `0°, ±20°, 180°, 160°, 200°` | `128..228.3` (`0°/180°`), `129..229.3` (flanks) | Clear of standoffs and `R_flat = 232 mm` |
+| **Outer N & S cardinals** | **2× 6-fin full** (`34.1 × 100.3`) | `90° (N)`, `270° (S)` | `130..230.3` (N), `124..224.3` (S) | Directly behind PSU (`+4.9 mm`) & Moes |
+| **Outer SSE / SSW & SE / SW** | **4× 5-fin full** (`29.7 × 100.3`) | `250°, 290°, 222.5°, 317.5°` | `129..229.3` (`250°/290°`), `82.5..182.8` (diag) | Flanks Moes cleanly (`+2.4 mm`) & stops `≥4 mm` from standoffs |
+| **Inner N & S hotspot** | **2× 5-fin short** (`29.7 × 49.5`) | `90° (N)`, `270° (S)` | `12.5..62.0` | Straddles center hole (`+2.5 mm`), under open X-truss |
+| **Inner E & W hotspot** | **2× 6-fin short** (`34.1 × 49.5`) | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
+| **Mid E/W flanks** | **2× 5-fin + 2× 6-fin short** | `21°, 159°` (`5-fin`), `-19°, 199°` (`6-fin`) | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
+| **North NNE / NNW (behind PSU)** | **2× 6-fin short** (`34.1 × 49.5`) | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
+| **NE & NW outer corners** | **2× 6-fin short** (`34.1 × 49.5`) | `56.5°, 123.5°` | `168.0..217.5` | Fills outer corners between PSU & `45°/135°` standoffs |
 
-- **Mask before painting matte black:** deburr cut edges, **cover every flat bottom face completely with painter's tape**, and spray the fin tops matte black (`ε ≈ 0.92`). Remove masking tape and bond to IPA-cleaned steel using **two parallel `20 mm` thermal tape strips** under each strip.
+- **Mask before painting matte black:** deburr cut edges, **cover every flat bottom face completely with painter's tape**, and spray the fin sides matte black (`ε ≈ 0.92`). Peel tape and bond to IPA-cleaned steel using **one centered `20 mm` thermal tape strip** under every ray.
 
 ---
 
-## 4. 3D-printed two-piece PETG mount (`mount/led_lamp_mount.scad`)
+## 4. Monolithic 1-piece PETG mount & snap-fit clips (`mount/led_lamp_mount.scad`)
 
-Because the PSU and Moes sit at opposite edges of the `500 mm` pan while still clamping onto the **single central ceiling bolt `(0, 0)`**, the PETG ceiling carrier splits into two **zero-support** flat-printed halves (`carrier_psu` and `carrier_moes`) that interlock via a full-height keyed S-joint at `(0, 0)` and are locked down by a `hub_collar` (`Ø 30 × 2.5 mm`) under the `10 mm` washer + bolt head.
+The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** — **zero M3 screws, zero brass inserts, and zero supports**. Every component (**all 8 parts**) nests simultaneously onto **one single Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**:
 
-### Printable parts (`Bambu Lab P2S`, `256 × 256 mm` bed)
+- **Zero-creep side-printed U-clips:** instead of vertical snap hooks loaded across Z-layers, each U-clip prints **flat on its side in the XY plane** so continuous PETG perimeter loops wrap around the U-arch and legs. When snapped upward into the carrier's bridged tower windows (`psu_tower_h = 23.0 mm`, `moes_tower_h = 20.0 mm`), the `90°` catch shelves rest solidly on the lower tower bridges in pure compression (`0 %` resting bending creep), while twin vertical guide cheeks constrain any lateral tilt.
+
+### Printable parts (single `plate_all` job on Bambu Lab P2S)
 
 | Part (`-Part`) | Qty | Size, mm | Purpose |
 |---|---|---|---|
-| `carrier_psu` | 1 | `229.0 × 195.5 × 28.7` | Recessed `1.2 mm` PSU bay at `+Y` chord (`y = +126 mm`), V-truss to `(0, 0)`, 4 M3 pillars |
-| `carrier_moes` | 1 | `103.0 × 198.5 × 25.2` | Recessed `1.2 mm` Moes bay at `−Y` chord (`y = −136 mm`), spine beam to `(0, 0)`, 2 M3 pillars |
-| `hub_collar` | 1 | `30.0 × 30.0 × 2.5` | Bridges both interlocking halves under the steel washer + central ceiling bolt |
-| `strap_psu` | 2 | `75.4 × 13.0 × 3.0` | Flush countersunk clamps across solid `(INPUT)` / `(OUTPUT)` PSU borders |
-| `strap_moes` | 1 | `64.8 × 13.0 × 3.0` | Flush countersunk clamp across Moes ZLD-RCW center |
+| `carrier` | 1 | `222.4 × 244.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`+96 mm`) & Moes (`−92 mm`) bays, 6 snap-window towers |
+| `clip_psu` | 2 | `63.2 × 27.0 × 12.0` | Side-printed PETG snap U-clip across solid `(INPUT)` / `(OUTPUT)` PSU borders (`3.0 mm` bottom bridge) |
+| `clip_moes` | 1 | `52.2 × 24.4 × 12.0` | Side-printed PETG snap U-clip across Moes ZLD-RCW center (`3.0 mm` bottom bridge) |
 | `standoff` | 4 | `32.0 × 32.0 × 36.0` | Suspends `Ø 500 mm` pan at `R = 200 mm` (`Ø 32 mm` ceiling flange, `Ø 26 mm` pan seat) |
-| **`plate_1_psu`** | 1 | `229.0 × 217.0 × 36.0` | Plate 1: `carrier_psu` + `2× strap_psu` + `4× standoff` + `hub_collar` |
-| **`plate_2_moes`** | 1 | `134.0 × 198.5 × 25.2` | Plate 2: `carrier_moes` + `strap_moes` |
+| **`plate_all`** | **1** | **`222.4 × 244.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
 
 **Fasteners & print settings:**
-- **6× `M3 × 10` 90° countersunk screws** (`DIN 965` / `DIN 7991`, flush inside `3.0 mm` straps) + **6× `M3` DIN 934 hex nuts**.
-- **4× ceiling screws + anchors** (`Ø 4.5–5.0 mm`, length ~`75–85 mm` through pan and `36 mm` standoffs). *Optional:* `standoff_two_stage = true` adds captive M4 pockets for separate pan attachment.
-- **Central ceiling bolt + 10 mm washer** (`ceiling_bolt_d = 6.5 mm` for M6; use `8.5 mm` for M8), plus 3 optional anti-rotation ceiling dowel ears at `(±79, +173.5)` and `(0, −176.5)`.
-- **Print in PETG** (`0.4 mm` nozzle, `0.20 mm` layers, **4 walls**, **25 % gyroid infill**, **supports off**). During the 1-hour closed full-power check, verify that all 12 heatsink strips warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
+- **Zero M3 hardware required** for PSU or Moes retention — snaps lock strictly by printed geometry.
+- **4× ceiling screws + anchors** (`Ø 4.5–5.0 mm`, length ~`75–85 mm` through pan and `36 mm` standoffs). *Optional:* `standoff_two_stage = true` adds captive M4 hex pockets for separate pan attachment.
+- **Central ceiling bolt + 10 mm washer** (`ceiling_bolt_d = 6.5 mm` for M6; use `8.5 mm` for M8), plus 2 optional anti-rotation ceiling dowel bores integrated into the North X-truss arms at `(±34, +40)` mm.
+- **Print in PETG** (`0.4 mm` nozzle, `0.20 mm` layers, **4 walls** so clip legs are solid perimeters, **25 % gyroid infill**, **supports off**). During the 1-hour closed full-power check, verify that all 24 rays warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
 
 ### Rendering STLs & previews
 
 ```powershell
-.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part plate_1_psu
-.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part plate_2_moes
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part plate_all
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part carrier
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_psu
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_moes
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part assembly
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part section
 ```

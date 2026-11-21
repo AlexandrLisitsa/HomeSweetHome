@@ -2,55 +2,49 @@
 <svg width="840" height="470" viewBox="0 0 840 470" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}</style>
 <defs>
   <pattern id="grid20" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0 H0 V36" fill="none" stroke="#e6eaee" stroke-width="0.8"/></pattern>
-  <pattern id="finsX" width="10" height="4.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.2" x2="10" y2="2.2" stroke="#3d434a" stroke-width="1"/></pattern>
-  <pattern id="finsY" width="4.4" height="10" patternUnits="userSpaceOnUse"><line x1="2.2" y1="0" x2="2.2" y2="10" stroke="#3d434a" stroke-width="1"/></pattern>
+  <pattern id="finsRad" width="12" height="4.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.2" x2="12" y2="2.2" stroke="#454c54" stroke-width="1"/></pattern>
 </defs>
 
-<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan + off-center ceiling layer (scale 0.72:1)</text>
+<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan: 24-ray "Sunburst" + 1-pc snap carrier (0.72:1)</text>
 <text x="630" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Inside the pan (COB strips + buses only)</text>
 
-<!-- ==================== LEFT PANEL: 12-STRIP HEATSINKS + 2-PIECE CARRIER ==================== -->
+<!-- ==================== LEFT PANEL: 24-RAY SUNBURST + 1-PIECE X-TRUSS CARRIER ==================== -->
 <g transform="translate(210,225) scale(0.72)">
   <!-- 500 mm pan & 464 mm flat back -->
   <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
   <circle r="232" fill="url(#grid20)" stroke="#c7cfd7" stroke-width="1.2" stroke-dasharray="5 4"/>
 
-  <!-- 12 matte-black split strips (from 6 tiles cut once along empty middle channel, 0 scrap):
-       Note SVG Y is down, so assembly +Y = SVG -Y, assembly -Y = SVG +Y -->
-  <g stroke="#111315" stroke-width="1.3" fill="#22262b">
-    <!-- Center hotspot: 3 rows x 2 strips (x = +-(10..110.3), fins along X!) -->
-    <!-- Row 1 (assembly +Y = +37..+83 -> SVG -83..-37): 2x 8-fin (46.0 mm) -->
-    <rect x="-110.3" y="-83.0" width="100.3" height="46.0"/>
-    <rect x="10.0"   y="-83.0" width="100.3" height="46.0"/>
-    <!-- Row 2 (dead center y = -26.1..+26.1): 2x 9-fin (52.2 mm) -->
-    <rect x="-110.3" y="-26.1" width="100.3" height="52.2"/>
-    <rect x="10.0"   y="-26.1" width="100.3" height="52.2"/>
-    <!-- Row 3 (assembly -Y = -85..-39 -> SVG +39..+85): 2x 8-fin (46.0 mm) -->
-    <rect x="-110.3" y="39.0"  width="100.3" height="46.0"/>
-    <rect x="10.0"   y="39.0"  width="100.3" height="46.0"/>
+  <!-- 24 matte-black radial sunburst rays (SVG Y is down -> svg_angle = -assy_angle):
+       12 full (100.3 mm): 8x 6-fin (34.1 mm) + 4x 5-fin (29.7 mm)
+       12 short (49.5 mm): 8x 6-fin (34.1 mm) + 4x 5-fin (29.7 mm) -->
+  <g stroke="#111315" stroke-width="1.2" fill="#22262b">
+    <!-- 12 FULL RAYS (100.3 mm) -->
+    <g transform="rotate(-90)"><rect x="130" y="-17.05" width="100.3" height="34.1"/><rect x="131.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(90)"><rect x="124" y="-17.05" width="100.3" height="34.1"/><rect x="125.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(110)"><rect x="129" y="-14.85" width="100.3" height="29.7"/><rect x="130.5" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(70)"><rect x="129" y="-14.85" width="100.3" height="29.7"/><rect x="130.5" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="128" y="-17.05" width="100.3" height="34.1"/><rect x="129.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-20)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(20)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="128" y="-17.05" width="100.3" height="34.1"/><rect x="129.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-160)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(160)"><rect x="129" y="-17.05" width="100.3" height="34.1"/><rect x="130.5" y="-15.5" width="97.3" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(137.5)"><rect x="82.5" y="-14.85" width="100.3" height="29.7"/><rect x="84" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(42.5)"><rect x="82.5" y="-14.85" width="100.3" height="29.7"/><rect x="84" y="-13.3" width="97.3" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
 
-    <!-- Rim wings: |x| = 120.3..220.6 (10 mm reset plenum from center, fins along X) -->
-    <!-- Upper wings (assembly +Y = +8..+54 -> SVG -54..-8): 2x 8-fin (46.0 mm) -->
-    <rect x="-220.6" y="-54.0" width="100.3" height="46.0"/>
-    <rect x="120.3"  y="-54.0" width="100.3" height="46.0"/>
-    <!-- Lower wings (assembly -Y = -60.2..-8 -> SVG +8..+60.2): 2x 9-fin (52.2 mm) -->
-    <rect x="-220.6" y="8.0"   width="100.3" height="52.2"/>
-    <rect x="120.3"  y="8.0"   width="100.3" height="52.2"/>
-
-    <!-- Lower quadrants flanking Moes (assembly -Y = -196.3..-96 -> SVG +96..+196.3, fins along Y) -->
-    <rect x="-113.2" y="96.0"  width="52.2" height="100.3"/>
-    <rect x="61.0"   y="96.0"  width="52.2" height="100.3"/>
-  </g>
-  <!-- Fin textures showing exact airflow direction (X across center/wings, Y flanking Moes) -->
-  <g opacity=".55" fill="url(#finsX)">
-    <rect x="-109" y="-81.5" width="97" height="43"/><rect x="11.5" y="-81.5" width="97" height="43"/>
-    <rect x="-109" y="-24.5" width="97" height="49"/><rect x="11.5" y="-24.5" width="97" height="49"/>
-    <rect x="-109" y="40.5"  width="97" height="43"/><rect x="11.5" y="40.5"  width="97" height="43"/>
-    <rect x="-219" y="-52.5" width="97" height="43"/><rect x="121.5" y="-52.5" width="97" height="43"/>
-    <rect x="-219" y="9.5"   width="97" height="49"/><rect x="121.5" y="9.5"   width="97" height="49"/>
-  </g>
-  <g opacity=".55" fill="url(#finsY)">
-    <rect x="-111.5" y="97.5" width="49" height="97"/><rect x="62.5" y="97.5" width="49" height="97"/>
+    <!-- 12 SHORT RAYS (49.5 mm) -->
+    <g transform="rotate(-90)"><rect x="12.5" y="-14.85" width="49.5" height="29.7"/><rect x="14" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(90)"><rect x="12.5" y="-14.85" width="49.5" height="29.7"/><rect x="14" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="19.5" y="-17.05" width="49.5" height="34.1"/><rect x="21" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="19.5" y="-17.05" width="49.5" height="34.1"/><rect x="21" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-21)"><rect x="74" y="-14.85" width="49.5" height="29.7"/><rect x="75.5" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-159)"><rect x="74" y="-14.85" width="49.5" height="29.7"/><rect x="75.5" y="-13.3" width="46.5" height="26.6" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(19)"><rect x="74" y="-17.05" width="49.5" height="34.1"/><rect x="75.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(161)"><rect x="74" y="-17.05" width="49.5" height="34.1"/><rect x="75.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-71.5)"><rect x="147" y="-17.05" width="49.5" height="34.1"/><rect x="148.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-108.5)"><rect x="147" y="-17.05" width="49.5" height="34.1"/><rect x="148.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-56.5)"><rect x="168" y="-17.05" width="49.5" height="34.1"/><rect x="169.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-123.5)"><rect x="168" y="-17.05" width="49.5" height="34.1"/><rect x="169.5" y="-15.5" width="46.5" height="31" fill="url(#finsRad)" stroke="none"/></g>
   </g>
 
   <!-- 4 PETG standoffs at R = 200 mm -->
@@ -65,40 +59,43 @@
     <circle cx="141.4" cy="141.4" r="3" fill="#fff"/>
   </g>
 
-  <!-- Two-piece PETG ceiling carrier: V-truss at y_assy>0 (SVG y<0) + spine at y_assy<0 (SVG y>0) -->
-  <!-- PSU bay at SVG y = -164.5..-89.3 -->
-  <rect x="-114.5" y="-164.5" width="229.0" height="75.2" rx="8" fill="#3d7ea6" fill-opacity=".88" stroke="#1b435d" stroke-width="2"/>
-  <!-- V-truss arms & spine (pass 10.5 mm ABOVE center heatsink fins!) -->
-  <g stroke="#2c5d7c" stroke-linecap="round">
-    <line x1="0" y1="0" x2="0" y2="-95" stroke="#3d7ea6" stroke-width="16"/>
-    <line x1="-6" y1="-4" x2="-79" y2="-95" stroke="#3d7ea6" stroke-width="10"/>
-    <line x1="6" y1="-4" x2="79" y2="-95" stroke="#3d7ea6" stroke-width="10"/>
-    <line x1="0" y1="0" x2="0" y2="110" stroke="#4b90ba" stroke-width="16"/>
+  <!-- Monolithic 1-piece PETG X-truss carrier (PSU y_svg=-96, Moes y_svg=+92) -->
+  <!-- X-truss arms -->
+  <g stroke="#3d7ea6" stroke-linecap="round">
+    <line x1="-6" y1="-8" x2="-54" y2="-68.6" stroke-width="12"/>
+    <line x1="6"  y1="-8" x2="54"  y2="-68.6" stroke-width="12"/>
+    <line x1="-5" y1="8"  x2="-28" y2="69.9"  stroke-width="10"/>
+    <line x1="5"  y1="8"  x2="28"  y2="69.9"  stroke-width="10"/>
   </g>
-  <!-- Moes bay at SVG y = +104.6..+169.0 -->
-  <rect x="-51.5" y="104.6" width="103.0" height="64.4" rx="7" fill="#4b90ba" fill-opacity=".88" stroke="#1b435d" stroke-width="2"/>
+  <!-- PSU bay outer frame at y_svg = -125.1..-66.9 -->
+  <rect x="-111.2" y="-125.1" width="222.4" height="58.2" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
+  <!-- Moes bay outer frame at y_svg = +68.2..+115.8 -->
+  <rect x="-48.9" y="68.2" width="97.8" height="47.6" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
 
-  <!-- Eurolamp PS-150W at +Y chord (SVG y = -126) -->
-  <rect x="-107" y="-151.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
-  <rect x="-85.5" y="-163" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <rect x="72.5" y="-163" width="13" height="74" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <text x="0" y="-122" text-anchor="middle" font-size="13.5" font-weight="700" fill="#fff">Eurolamp PS-150W (cold edge)</text>
+  <!-- Eurolamp PS-150W at y_svg = -96 -->
+  <rect x="-107" y="-121.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
+  <!-- 2x printed PETG snap U-clips at x = +-79 -->
+  <rect x="-85" y="-127.6" width="12" height="63.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <rect x="73"  y="-127.6" width="12" height="63.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <text x="0" y="-92" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">Eurolamp PS-150W</text>
 
-  <!-- Moes ZLD-RCW at -Y chord (SVG y = +136) -->
-  <rect x="-45" y="116" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
-  <rect x="-6.5" y="104" width="13" height="64" rx="3" fill="#2c5d7c" stroke="#fff" stroke-width="1"/>
-  <text x="0" y="140" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">Moes ZLD-RCW</text>
+  <!-- Moes ZLD-RCW at y_svg = +92 -->
+  <rect x="-45" y="72" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
+  <!-- 1x printed PETG snap U-clip at x = 0 -->
+  <rect x="-6" y="65.9" width="12" height="52.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <text x="0" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">Moes</text>
 
-  <!-- Interlocking central hub & collar at (0, 0) + optional outer ears -->
+  <!-- Central ceiling bolt hub at (0, 0) + optional North dowel holes -->
   <circle cx="0" cy="0" r="15" fill="#2c5d7c" stroke="#fff" stroke-width="1.5"/>
-  <circle cx="0" cy="0" r="4" fill="#fff"/>
-  <circle cx="-79" cy="-173.5" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
-  <circle cx="79"  cy="-173.5" r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
-  <circle cx="0"   cy="176.5"  r="3.5" fill="#eef1f4" stroke="#1b435d" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="3.5" fill="#fff"/>
+  <circle cx="-34" cy="-40" r="7" fill="#3d7ea6"/>
+  <circle cx="-34" cy="-40" r="2.8" fill="#eef1f4" stroke="#1b435d" stroke-width="1.3"/>
+  <circle cx="34"  cy="-40" r="7" fill="#3d7ea6"/>
+  <circle cx="34"  cy="-40" r="2.8" fill="#eef1f4" stroke="#1b435d" stroke-width="1.3"/>
 
-  <!-- Airflow & radiation labels -->
-  <text class="halo" x="0" y="-18" text-anchor="middle" font-size="11.5" font-weight="700" fill="#d23b3b">Open center hotspot → ceiling IR</text>
-  <text class="halo" x="170" y="-68" text-anchor="middle" font-size="10.5" fill="#2f6f8f">X airflow</text>
+  <!-- Labels -->
+  <text class="halo" x="0" y="-142" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">N &amp; NE/NW rays (100% covered)</text>
+  <text class="halo" x="0" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="#2f6f8f">Radial ceiling convection 360°</text>
   <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="11" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
 </g>
 
@@ -107,7 +104,6 @@
   <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
   <circle r="232" fill="#f9fbfd" stroke="#c7cfd7" stroke-width="1.2"/>
 
-  <!-- 37 dense COB stripes filling the pan (no PSU, no controller, no terminal block inside!) -->
   <g fill="#f0b35e" stroke="#d9a454" stroke-width=".7">
     <rect x="-203" y="-62.5" width="10" height="125"/>
     <rect x="-192" y="-87.5" width="10" height="175"/>
@@ -165,6 +161,6 @@
 </g>
 
 <path d="M30 432 H390" stroke="#4a525c"/><path d="M30 426 V438 M390 426 V438" stroke="#4a525c"/>
-<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">12 heatsink strips (6 tiles cut once) · center open to 22 °C ceiling</text>
+<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">24 radial rays (6 tiles, 0% scrap) · 1-pc carrier · 3 snap U-clips</text>
 <text x="630" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Zero PSU / controller / mains inside the diffuser</text>
 </svg>
