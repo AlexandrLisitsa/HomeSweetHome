@@ -23,7 +23,7 @@ At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–5
 | Part | Measured dimensions | Notes |
 |---|---|---|
 | **Lamp (Luxel CLRR-72)** | **Ø 500 × 54 mm** straight-walled cylinder · **Ø 464 mm** flat back · **4 holes at 50 mm from edge** (`R = 200 mm`) | `18 mm` steel skirt, vertical `54 mm` diffuser sides, `Ø 20 mm` center wire hole |
-| **PSU: Eurolamp PS-150W** | **214.0 × 50.53 × 27.30 mm** | Bought. Recessed to `1.2 mm` from ceiling (`31.6 mm` bottom incl. `3.0 mm` U-clip → `4.4 mm` clear of pan) |
+| **PSU: Eurolamp PS-150W** | **214.0 × 52.3 × 27.30 mm** | Bought. Recessed to `1.2 mm` in a **`215.6 × 53.4 mm`** pocket (`31.6 mm` bottom incl. U-clip → `4.4 mm` clear of pan) |
 | **Controller: Moes ZLD-RCW** | **90 × 40 × 24 mm** | On hand. Recessed to `1.2 mm` (`28.2 mm` bottom incl. `3.0 mm` U-clip → `7.8 mm` clear of pan) |
 | **Heatsink tiles (6 pcs total)** | **100.3 × 100.1 × 18.2 mm**, **16 fins** (`1.45 mm` fin, `~5.1 mm` pitch gap, `2.73 mm` base) | On hand. Split `5+6+5` into **24 radial rays** (`0 %` scrap), `17.5 mm` open air above fins |
 | **Thermal tape** | **20.0 mm** wide | On hand. Centered along every radial ray (`52–67 %` single-strip contact) |
@@ -58,7 +58,7 @@ Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`�
 | **Inner E & W hotspot** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `0° (E)`, `180° (W)` | `19.5..69.0` | Starts right outside center wire hole |
 | **Mid E/W flanks** | **Pile C (`4×` short 5-fin)** | `29.76 × 49.5` | `21°, 159°, -19.5°, 199.5°` | `74.0..123.5` | Cools under PSU flanks & bridges inner-to-outer ring |
 | **North NNE / NNW (behind PSU)** | **Pile C (`2×` short 5-fin)** | `29.76 × 49.5` | `71.5°, 108.5°` | `147.0..196.5` | Directly cools steel pan behind PSU ends |
-| **NE & NW outer corners** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+3.5 mm`) & standoffs |
+| **NE & NW outer corners** | **Pile D (`2×` short 6-fin)** | `38.33 × 49.5` | `56°, 124°` | `168.0..217.5` | Fills outer corners between PSU (`+2.5 mm`) & standoffs |
 
 - **Mask before painting matte black:** double-check bare undersides are clean before sticking thermal tape, and press every ray against the IPA-cleaned steel pan for ~30 seconds.
 - **Off-center lamp wire hole (`±1–2 cm`):** orient the 4-hole pan so the offset runs toward `±Y` (the N/S axis) and it fits right inside the open **`39 × 66 mm` central window** with zero changes (`±23 mm` max Y offset clear). If an offset also leans toward `±X`, simply slide that side's `Inner E/W` (`Pile D`) ray outward or slightly tilt it by eye before sticking.
@@ -67,7 +67,7 @@ Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`�
 
 ## 4. Monolithic 1-piece black PETG mount, snap-fit clips & cable buses (`mount/led_lamp_mount.scad`)
 
-The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. All 8 parts print in **single-color black PETG** on **one Bambu Lab P2S build plate (`plate_all`: `222.4 × 244.1 × 36.0 mm` ≤ `256 × 256 mm`)**, hiding invisibly inside the shaded `36 mm` ceiling gap alongside the matte-black heatsinks (note: 3D/SVG drawings tint PETG blue solely for visual contrast against black aluminum):
+The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. All 8 parts print in **single-color black PETG** on **one Bambu Lab P2S build plate (`plate_all`: `222.4 × 245.1 × 36.0 mm` ≤ `256 × 256 mm`)**, hiding invisibly inside the shaded `36 mm` ceiling gap alongside the matte-black heatsinks (note: 3D/SVG drawings tint PETG blue solely for visual contrast against black aluminum):
 
 - **Zero-creep side-printed U-clips:** instead of vertical snap hooks loaded across Z-layers, each U-clip prints **flat on its side in the XY plane** so continuous PETG perimeter loops wrap around the U-arch and legs. When snapped upward into the carrier's bridged tower windows (`psu_tower_h = 23.0 mm`, `moes_tower_h = 20.0 mm`), the `90°` catch shelves rest solidly on the lower tower bridges in pure compression (`0 %` resting bending creep), while twin vertical guide cheeks constrain any lateral tilt.
 - **12 integrated snap-in cable channels (`6.4 mm` wide, `45°` support-free retention barbs, `4.5 mm` clear above heatsink fins):**
@@ -79,12 +79,12 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 
 | Part (`-Part`) | Qty | Size, mm | Purpose |
 |---|---|---|---|
-| `carrier` | 1 | `222.4 × 244.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`+96 mm`) & Moes (`−92 mm`) bays, 6 snap-window towers |
-| `clip_psu` | 2 | `63.2 × 27.0 × 12.0` | Side-printed PETG snap U-clip across solid `(INPUT)` / `(OUTPUT)` PSU borders (`3.0 mm` bottom bridge) |
+| `carrier` | 1 | `222.4 × 245.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`215.6 × 53.4 mm` at `+96 mm`) & Moes (`−92 mm`) bays, 6 snap towers |
+| `clip_psu` | 2 | `65.2 × 27.0 × 12.0` | Side-printed PETG snap U-clip across solid `(INPUT)` / `(OUTPUT)` PSU borders (`3.0 mm` bottom bridge) |
 | `clip_moes` | 1 | `52.2 × 24.4 × 12.0` | Side-printed PETG snap U-clip across Moes ZLD-RCW center (`3.0 mm` bottom bridge) |
 | `standoff` | 4 | `16.0 × 16.0 × 36.0` | Sleek `Ø 12 mm` screw sleeve (`Ø 16 mm` beveled ends, `Ø 5.4 mm` bore) at `R = 200 mm` (`9 mm` clear on SE/SW) |
-| **`plate_all`** | **1** | **`222.4 × 244.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
-| **`fit_template`** | 1 | `222.4 × 244.1 × 1.6` | Optional thin test-fit & pan-marking template (`mount/led_lamp_fit_template.scad`, hollow PSU/Moes pockets) |
+| **`plate_all`** | **1** | **`222.4 × 245.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
+| **`fit_template`** | 1 | `222.4 × 245.1 × 1.6` | Optional thin test-fit & pan-marking template (`mount/led_lamp_fit_template.scad`, hollow PSU/Moes pockets) |
 
 **Fasteners & print settings:**
 - **Zero M3 hardware required** for PSU or Moes retention — snaps lock strictly by printed geometry.

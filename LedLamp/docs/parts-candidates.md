@@ -32,7 +32,7 @@ Because the full `500 mm` pan holds ~37–40 COB stripes (`~13.5–14.5 m`, draw
 
 | Product | Status | Specs | Measured size, mm | Notes |
 |---|---|---|---|---|
-| **Eurolamp PS-150W** | **Bought** | 24 V, 6.25 A, 150 W, IP20 perforated metal, `η = 85%`, `ta = 45 °C`, `tc = 85 °C`, 3-year warranty | **214.0 × 50.53 × 27.30** | ~65–70 % load at full output. No bottom mounting threads; held on ceiling PETG carrier by two bolted straps across solid end zones |
+| **Eurolamp PS-150W** | **Bought** | 24 V, 6.25 A, 150 W, IP20 perforated metal, `η = 85%`, `ta = 45 °C`, `tc = 85 °C`, 3-year warranty | **214.0 × 52.3 × 27.30** | ~65–70 % load at full output. No bottom mounting threads; held on ceiling PETG carrier (`215.6 × 53.4 mm` pocket) by two printed snap U-clips across solid end zones |
 
 ### Superseded 100 W stick power supplies (tried inside diffuser)
 

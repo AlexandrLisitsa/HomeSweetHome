@@ -23,7 +23,7 @@
 //       * Side-printed U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
 //         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
 //       * Single-color black PETG print (all 8 parts: carrier + 2x clip_psu + clip_moes + 4x standoff)
-//         on one Bambu Lab P2S build plate (plate_all: 222.4 x 244.1 mm <= 256 x 256 mm, zero supports).
+//         on one Bambu Lab P2S build plate (plate_all: 222.4 x 245.1 mm <= 256 x 256 mm, zero supports).
 //         (Blue CAD color is used in renders solely for contrast against matte-black heatsinks.)
 //
 // Render any part or view:
@@ -55,9 +55,9 @@ lamp_mount_edge = 50.0;    // mounting hole distance from outer edge
 lamp_mount_r    = lamp_od / 2 - lamp_mount_edge;  // 200.0 mm (400 mm across opposite holes)
 lamp_center_d   = 20.0;    // center pass-through hole for 24 V + PE wires
 
-/* [Eurolamp PS-150W power supply (measured: 214 x 50.53 x 27.30 mm)] */
+/* [Eurolamp PS-150W power supply (measured: 214 x 52.3 x 27.30 mm)] */
 psu_len      = 215.6;      // 214 mm measured + 1.6 mm fit clearance
-psu_w        = 51.4;       // 50.53 mm measured + 0.87 mm fit clearance
+psu_w        = 53.4;       // 52.3 mm real width (incl. cover flange) + 1.1 mm clearance (~53.0 mm printed)
 psu_h        = 27.4;       // 27.30 mm measured + 0.10 mm clip match
 psu_strap_x  = 79.0;       // lands on solid unperforated (INPUT)/(OUTPUT) border zones
 
@@ -266,11 +266,13 @@ module snap_clip_part(comp_w, comp_h, win_z1, leg_t, tooth_d) {
 module carrier_part() {
   // Monolithic 1-piece PETG carrier in print frame:
   //   PSU bay at psu_cy (-96.0), Moes bay at moes_cy (+92.0), central bolt hub at (0, 0).
-  //   Total print envelope: 222.4 x 240.9 mm (fits straight on 256 x 256 mm P2S plate).
+  //   Total print envelope: 222.4 x 245.1 mm (fits straight on 256 x 256 mm P2S plate).
   psu_bay_x  = psu_len + 2 * wall_t;   // 222.4 mm
-  psu_bay_y  = psu_w + 2 * wall_t;     // 58.2 mm
+  psu_bay_y  = psu_w + 2 * wall_t;     // 60.2 mm
   moes_bay_x = moes_len + 2 * wall_t;  // 97.8 mm
   moes_bay_y = moes_w + 2 * wall_t;    // 47.6 mm
+  psu_arm_y  = psu_cy + psu_w / 2 + wall_t / 2;
+  psu_tab_y  = psu_cy + psu_w / 2 + wall_t + 3.4;  // clear of pocket wall, fused to outer frame
 
   difference() {
     union() {
@@ -300,9 +302,9 @@ module carrier_part() {
         translate([-19.5,   4.0]) rounded_rect_2d(12.0, 14.0, 3.0);
         for (sx = [-1, 1]) {
           // Twin North arms tying hub to PSU bay (+ optional anti-rotation dowel bosses)
-          bar_2d([sx * 6.0, -8.0], [sx * 54.0, psu_cy + psu_w / 2 + wall_t / 2], 12.0);
+          bar_2d([sx * 6.0, -8.0], [sx * 54.0, psu_arm_y], 12.0);
           translate([sx * aux_dowel_x, aux_dowel_y]) circle(d = 14.0, $fn = 32);
-          translate([sx * 100.0, -63.5]) rounded_rect_2d(14.0, 11.0, 2.5);
+          translate([sx * 100.0, psu_tab_y]) rounded_rect_2d(14.0, 11.0, 2.5);
           // Twin South arms tying hub to Moes bay
           bar_2d([sx * 5.0,  8.0], [sx * 28.0, moes_cy - moes_w / 2 - wall_t / 2], 10.0);
         }
@@ -310,11 +312,11 @@ module carrier_part() {
 
       // 3b) 12 integrated snap-in PETG cable saddles (230 V, 24 V PSU->Moes, 3-wire LED->center)
       for (sx = [-1, 1]) {
-        ang_n = sx > 0 ? atan2(-68.6 + 8.0, 54.0 - 6.0) : atan2(-68.6 + 8.0, -54.0 + 6.0);
-        ang_s = sx > 0 ? atan2( 69.9 - 8.0, 28.0 - 5.0) : atan2( 69.9 - 8.0, -28.0 + 5.0);
+        ang_n = sx > 0 ? atan2(psu_arm_y + 8.0, 54.0 - 6.0) : atan2(psu_arm_y + 8.0, -54.0 + 6.0);
+        ang_s = sx > 0 ? atan2(69.9 - 8.0, 28.0 - 5.0) : atan2(69.9 - 8.0, -28.0 + 5.0);
         cable_saddle([sx * 18.5, -23.8], ang_n);
         cable_saddle([sx * 45.4, -57.7], ang_n);
-        cable_saddle([sx * 100.0, -63.0], 0.0);
+        cable_saddle([sx * 100.0, psu_tab_y + 0.5], 0.0);
         cable_saddle([sx * 12.4,  27.8], ang_s);
         cable_saddle([sx * 22.9,  56.3], ang_s);
       }
@@ -407,9 +409,9 @@ module standoff_part() {
 }
 
 module plate_all_part() {
-  // ALL 8 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 240.9 mm <= 256 x 256)!
-  // Shift raw carrier Y [-125.1, +115.8] by +4.65 mm so plate is centered at (0, 0).
-  translate([0, 4.65, 0]) {
+  // ALL 8 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 245.1 mm <= 256 x 256)!
+  // Shift raw carrier Y [-127.7, +117.4] by +5.15 mm so plate is centered at (0, 0).
+  translate([0, 5.15, 0]) {
     carrier_part();
 
     // 4x standoffs nested symmetrically beside the Moes bay & truss arms
@@ -572,8 +574,8 @@ module psu_mockup() {
   z_top = standoff_h - shelf_t;
   z_bot = z_top - 27.3;
   color("#6d7176")
-    translate([-107.0, psu_assy_y - 50.53 / 2, z_bot])
-      cube([214.0, 50.53, 27.3]);
+    translate([-107.0, psu_assy_y - 52.3 / 2, z_bot])
+      cube([214.0, 52.3, 27.3]);
   color("#cfd6dc") {
     translate([-105.0, psu_assy_y - 14.0, z_bot + 6.0])
       cube([16.0, 28.0, 15.0]);

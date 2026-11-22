@@ -67,16 +67,16 @@
     <line x1="-5" y1="8"  x2="-28" y2="69.9"  stroke-width="10"/>
     <line x1="5"  y1="8"  x2="28"  y2="69.9"  stroke-width="10"/>
   </g>
-  <!-- PSU bay outer frame at y_svg = -125.1..-66.9 -->
-  <rect x="-111.2" y="-125.1" width="222.4" height="58.2" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
+  <!-- PSU bay outer frame at y_svg = -126.1..-65.9 -->
+  <rect x="-111.2" y="-126.1" width="222.4" height="60.2" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
   <!-- Moes bay outer frame at y_svg = +68.2..+115.8 -->
   <rect x="-48.9" y="68.2" width="97.8" height="47.6" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
 
   <!-- Eurolamp PS-150W at y_svg = -96 -->
-  <rect x="-107" y="-121.3" width="214" height="50.5" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
+  <rect x="-107" y="-122.15" width="214" height="52.3" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
   <!-- 2x printed PETG snap U-clips at x = +-79 -->
-  <rect x="-85" y="-127.6" width="12" height="63.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
-  <rect x="73"  y="-127.6" width="12" height="63.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <rect x="-85" y="-128.6" width="12" height="65.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <rect x="73"  y="-128.6" width="12" height="65.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
   <text x="0" y="-92" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">Eurolamp PS-150W</text>
 
   <!-- Moes ZLD-RCW at y_svg = +92 -->
@@ -97,8 +97,8 @@
   <g fill="#f5c451" stroke="#1b435d" stroke-width="0.9">
     <rect x="14.5" y="-6" width="10" height="12" rx="1.5"/>
     <rect x="-24.5" y="-1.5" width="10" height="11" rx="1.5"/>
-    <rect x="94.5" y="-68" width="11" height="10" rx="1.5"/>
-    <rect x="-105.5" y="-68" width="11" height="10" rx="1.5"/>
+    <rect x="94.5" y="-67" width="11" height="10" rx="1.5"/>
+    <rect x="-105.5" y="-67" width="11" height="10" rx="1.5"/>
     <circle cx="18.5" cy="-23.8" r="5"/><circle cx="45.4" cy="-57.7" r="5"/>
     <circle cx="-18.5" cy="-23.8" r="5"/><circle cx="-45.4" cy="-57.7" r="5"/>
     <circle cx="12.4" cy="27.8" r="5"/><circle cx="22.9" cy="56.3" r="5"/>
