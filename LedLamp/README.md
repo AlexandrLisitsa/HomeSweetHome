@@ -91,7 +91,7 @@ flowchart LR
 
 | Script | Does |
 | --- | --- |
-| `tools/build_pdf.py` | builds `LedLamp.pdf` from this README and `docs/*.md` with headless Chrome (needs `pip install -r tools/requirements.txt`) |
+| `tools/build_pdf.py` | builds `LedLamp.pdf` and ordered cutting sheets `01-cut-type-A.pdf`..`04-cut-type-D.pdf` from Markdown with headless Chrome (`pip install -r tools/requirements.txt`) |
 | `../Prints/tools/scad_render.ps1` | renders `mount/led_lamp_mount.scad` (`carrier`, `clip_psu`, `clip_moes`, `standoff`, `plate_all`, `assembly`, `section`) and `mount/led_lamp_fit_template.scad` to STL, 3MF and PNG views |
 
 ## Docs
@@ -99,6 +99,10 @@ flowchart LR
 | Doc | About |
 | --- | --- |
 | [`docs/mounting-and-cooling.md`](docs/mounting-and-cooling.md) | 1-piece snap-fit PETG ceiling mount (`mount/led_lamp_mount.scad`), 24-ray "Sunburst" cutting & layout, thermal check |
+| [`docs/cut-01-type-a.md`](docs/cut-01-type-a.md) | Cutting Sheet 01 of 4 (`01-cut-type-A.pdf`): `8× Type A` rays from 4 stock blocks `#1–#4` (saves centers for Sheet 02) |
+| [`docs/cut-02-type-b.md`](docs/cut-02-type-b.md) | Cutting Sheet 02 of 4 (`02-cut-type-B.pdf`): `4× Type B` rays from leftover `#1–#4` centers (**requires Sheet 01 first**) |
+| [`docs/cut-03-type-c.md`](docs/cut-03-type-c.md) | Cutting Sheet 03 of 4 (`03-cut-type-C.pdf`): `8× Type C` rays from last 2 stock blocks `#5–#6` (cross-cut first) |
+| [`docs/cut-04-type-d.md`](docs/cut-04-type-d.md) | Cutting Sheet 04 of 4 (`04-cut-type-D.pdf`): `4× Type D` rays from leftover short `#5–#6` centers (**requires Sheet 03 first**) |
 | [`docs/brightness.md`](docs/brightness.md) | how bright the rebuild will be, against the old lamp, and the numbers behind it |
 | [`docs/parts-candidates.md`](docs/parts-candidates.md) | every strip, controller and power supply evaluated, including the bought Eurolamp PS-150W |
 | [`docs/option-b-mains-driver.md`](docs/option-b-mains-driver.md) | the fewer-parts option (a mains Zigbee driver) and why it was not chosen |

@@ -32,6 +32,15 @@ At full output (`~100 W` LED), the steel base dissipates `~70–75 W` (`~510–5
 
 ## 3. Step-by-step hacksaw cutting & 24-ray "Sunburst" layout (all 6 tiles, zero waste)
 
+### Ordered printable cutting sheets (`01 → 04`, follow in order!)
+
+| Order & PDF | Output (`pcs` · size) | Starts from | Explicit prerequisite |
+|---|---|---|---|
+| **1. `01-cut-type-A.pdf`** ([`cut-01-type-a.md`](cut-01-type-a.md)) | **`8× Type A`** (`5 fins · 29.76 × 100.3 mm`) | **`4` stock `10 × 10 cm` blocks (`#1–#4`)** | **NONE — start here!** Save `4` leftover centers for Sheet 02 |
+| **2. `02-cut-type-B.pdf`** ([`cut-02-type-b.md`](cut-02-type-b.md)) | **`4× Type B`** (`6 fins · 38.33 × 100.3 mm`) | Leftover middle strips of **`#1–#4`** | **MUST complete Sheet 01 first** (`0` new saw cuts) |
+| **3. `03-cut-type-C.pdf`** ([`cut-03-type-c.md`](cut-03-type-c.md)) | **`8× Type C`** (`5 fins · 29.76 × 49.5 mm`) | **`2` remaining `10 × 10 cm` blocks (`#5–#6`)** | Cross-cut first at `50.15 mm`; save `4` short centers for Sheet 04 |
+| **4. `04-cut-type-D.pdf`** ([`cut-04-type-d.md`](cut-04-type-d.md)) | **`4× Type D`** (`6 fins · 38.33 × 49.5 mm`) | Leftover short middle strips of **`#5–#6`** | **MUST complete Sheet 03 first** (`0` new saw cuts) |
+
 ![Visual step-by-step hacksaw cutting blueprint: 16-fin valley guide cuts (5+6+5), Group 1 full tiles to Piles A/B, Group 2 halved tiles to Piles C/D, deburring, base masking, painting and thermal tape](images/heatsink-cutting-guide.svg)
 
 All **6 tiles** (`100.3 × 100.1 × 18.2 mm`, **16 fins**) are ripped lengthwise **twice** along empty `~5.1 mm` fin valleys — after **fin 5** and after **fin 11** (`5 + 6 + 5` fins per tile). Only the flat `2.73 mm` aluminum base is cut; neighboring fins guide the blade naturally, **zero fins are sawn**, and there is **0 % scrap**:

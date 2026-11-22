@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build LedLamp.pdf from README.md and docs/*.md.
+"""Build LedLamp.pdf and ordered cutting-sheet PDFs from README.md and docs/*.md.
 
-The Markdown is the source of truth; the PDF is a printable copy of it.
-Each document starts on a new page, the SVG drawings in docs/images/ are
+The Markdown is the source of truth; the PDFs are printable copies of it.
+Each document section starts on a new page, the SVG drawings in docs/images/ are
 inlined so they print, and the Mermaid block is left out (the wiring drawing
 shows the same thing).
 
     python -m pip install -r LedLamp/tools/requirements.txt
-    python LedLamp/tools/build_pdf.py          # writes LedLamp/LedLamp.pdf
+    python LedLamp/tools/build_pdf.py          # writes LedLamp.pdf + 01..04 cutting PDFs
 
 Needs Chrome, Chromium or Edge; set CHROME=/path/to/browser if it is not found.
 """
@@ -24,6 +24,12 @@ import markdown
 PROJECT = Path(__file__).resolve().parent.parent
 ORDER = ["README.md", "docs/mounting-and-cooling.md", "docs/brightness.md",
          "docs/parts-candidates.md", "docs/wall-switch.md", "docs/option-b-mains-driver.md"]
+CUT_SHEETS = [
+    ("docs/cut-01-type-a.md", "01-cut-type-A.pdf", "LedLamp — Cut Sheet 01: Type A"),
+    ("docs/cut-02-type-b.md", "02-cut-type-B.pdf", "LedLamp — Cut Sheet 02: Type B"),
+    ("docs/cut-03-type-c.md", "03-cut-type-C.pdf", "LedLamp — Cut Sheet 03: Type C"),
+    ("docs/cut-04-type-d.md", "04-cut-type-D.pdf", "LedLamp — Cut Sheet 04: Type D"),
+]
 
 CSS = """
 @page { size: A4; margin: 14mm 14mm 16mm; }
@@ -45,6 +51,22 @@ pre code { background: none; padding: 0; }
 figure, .svg { margin: 8px auto 10px; max-width: 100%; }
 .svg svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 230mm; }
 hr { border: 0; border-top: 1px solid #d9dee4; margin: 12px 0; }
+"""
+
+SHEET_CSS = """
+@page { size: A4; margin: 9mm 11mm 10mm; }
+body { font: 9pt/1.34 "Segoe UI", system-ui, sans-serif; color: #1d2126; }
+h1 { font-size: 15.5pt; line-height: 1.15; margin: 0 0 5px; }
+h2 { font-size: 11pt; color: #2f6f8f; margin: 8px 0 3px; }
+p, li { margin: 2px 0 4px; }
+blockquote { margin: 4px 0 6px; padding: 4px 8px; background: #fff9e6; border-left: 3px solid #d9822b; font-size: 8.7pt; }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; font-size: 8.1pt; }
+th, td { text-align: left; vertical-align: top; padding: 2.5px 5px; border-bottom: 1px solid #d9dee4; }
+th { background: #f3f5f7; }
+a { color: #2f6f8f; text-decoration: none; }
+code { font-size: 8.2pt; background: #f3f5f7; padding: 0 3px; border-radius: 3px; }
+.svg { margin: 5px auto 6px; max-width: 100%; }
+.svg svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 112mm; }
 """
 
 
@@ -81,18 +103,25 @@ def find_browser():
     sys.exit("no Chrome/Chromium/Edge found; set CHROME=/path/to/browser")
 
 
-def main():
-    body = "\n".join("<section>%s</section>" % render(rel) for rel in ORDER)
+def build_one(browser, docs, out_name, title, css):
+    body = "\n".join("<section>%s</section>" % render(rel) for rel in docs)
     page = ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-            "<title>LedLamp</title><style>%s</style></head><body>%s</body></html>" % (CSS, body))
-    out = PROJECT / "LedLamp.pdf"
+            "<title>%s</title><style>%s</style></head><body>%s</body></html>" % (title, css, body))
+    out = PROJECT / out_name
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "LedLamp.html"
+        src = Path(tmp) / "doc.html"
         src.write_text(page, encoding="utf-8")
-        subprocess.run([find_browser(), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+        subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                         "--print-to-pdf=%s" % out, src.as_uri()],
                        check=True, capture_output=True)
     print("wrote %s" % out.relative_to(PROJECT.parent))
+
+
+def main():
+    browser = find_browser()
+    build_one(browser, ORDER, "LedLamp.pdf", "LedLamp", CSS)
+    for rel, pdf_name, title in CUT_SHEETS:
+        build_one(browser, [rel], pdf_name, title, SHEET_CSS)
 
 
 if __name__ == "__main__":
