@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.18.0";
+const VERSION = "2.18.1";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -831,6 +831,122 @@ function mapStatusColor(st) {
   if (st === "soon") return { fill: "#ae8446", hi: "#f2be62" };
   if (st === "on") return { fill: "#589569", hi: "#62d6a8" };
   return { fill: "#2a2e36", hi: "#8a909b" };
+}
+
+function normRayonName(r) {
+  return String(r || "").replace(/\s+район$/i, "").replace(/[’ʼ`]/g, "'").trim().toLowerCase();
+}
+
+/**
+ * Resolves which map sectors are under emergency outages from fresh YASNO/DTEK
+ * notices when YASNO's per-queue feed still marks schedules as applying
+ * (e.g. partial regional emergencies in Dnipro + four eastern raions).
+ */
+function mapEmergencyAreas(a, now, emergencyEntityOn, dbgBanner) {
+  const raions = new Set();
+  const hromadas = new Set();
+  let all = false;
+  let dnipro = false;
+  const finish = () => ({
+    all, dnipro, raions, hromadas,
+    active: !!(all || dnipro || raions.size || hromadas.size),
+  });
+  if (dbgBanner === "none") return finish();
+  if (dbgBanner === "yasno") { all = true; dnipro = true; return finish(); }
+
+  const isFresh = (iso) => {
+    const dt = iso ? new Date(iso) : null;
+    return !!(dt && !isNaN(dt) && (now - dt) <= BANNER_MAX_AGE_MIN * 60000);
+  };
+  const texts = [];
+  if (dbgBanner) {
+    if (dbgBanner === "emergency" && SAMPLE_BANNER && SAMPLE_BANNER.emergency && SAMPLE_BANNER.emergency.text) {
+      texts.push(SAMPLE_BANNER.emergency.text);
+    } else {
+      return finish();
+    }
+  } else {
+    if (a && a.yasno_notice_emergency && isFresh(a.yasno_notice_checked_at) && a.yasno_notice_text) {
+      texts.push(String(a.yasno_notice_text));
+    }
+    if (a && a.banner_emergency && isFresh(a.banner_checked_at) && a.banner_text) {
+      texts.push(String(a.banner_text));
+    }
+  }
+
+  const EM_RE = /екстрен[а-яА-ЯіїєґІЇЄҐ]*\s+відключен/i;
+  const ACT_RE = /запровадж|впровадж|застосов|(?:^|[^а-яА-ЯіїєґІЇЄҐ])ді[юєя]|трива|введен|вводят|оголош|розпочат|продовжу/i;
+  const NOT_RE = /скасов|відмін|заверш|припин|(?:^|[^а-яА-ЯіїєґІЇЄҐ])не\s+ді|більше\s+не|вчора|минул|запобіг|уникн|можлив|загроз|ризик/i;
+  const REGION_RE = /дніпропетровськ|дніпропетровщин|україн|країн|по\s+всій|всіх\s+регіон/i;
+  const OTHER_RE = /[Оо][Бб][Лл][Аа][Сс][Тт]|(?:^|[^а-яА-ЯіїєґІЇЄҐ])(?:[УуВвЗз]|[Нн][Аа]|[Пп][Оо]|[Дд][Оо]|[Іі][Зз])\s+(?:(?:[Мм][Іі][Сс][Тт][УуІіАа]|[Мм]\.)\s*)?[А-ЯІЇЄҐ]/;
+
+  const raionMatchers = [
+    [/дніпровськ/i, ["дніпровський"]],
+    [/самарівськ|новомосковськ/i, ["новомосковський", "самарівський"]],
+    [/павлоградськ/i, ["павлоградський"]],
+    [/синельниківськ/i, ["синельниківський"]],
+    [/кам['’ʼ`]?янськ/i, ["кам'янський"]],
+    [/криворізьк/i, ["криворізький"]],
+    [/нікопольськ/i, ["нікопольський"]],
+  ];
+  const cityMatchers = [
+    [/крив[а-яА-ЯіїєґІЇЄҐ]*\s+р[оі]г|криворіж/i, "Криворізька міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])павлоград(?!ськ)/i, "Павлоградська міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])нікопол(?!ськ)/i, "Нікопольська міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])самар(?:і|а|у|ом)?(?=$|[^а-яА-ЯіїєґІЇЄҐ])/i, "Новомосковська міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])синельников/i, "Синельниківська міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])марган(?:ц|ец)/i, "Марганецька міська громада"],
+    [/(?:^|[^а-яА-ЯіїєґІЇЄҐ])жовт[а-яА-ЯіїєґІЇЄҐ]*\s+вод/i, "Жовтоводська міська громада"],
+  ];
+
+  texts.forEach((raw) => {
+    const held = raw.replace(/(^|[^а-яА-ЯіїєґІЇЄҐ\w])(м|с|смт|вул|обл|р-н)\.[ \t\xa0]+/gi, "$1$2.\x00");
+    held.replace(/([.!?])\s+/g, "$1\n").split("\n").forEach((part) => {
+      const sentence = part.replace(/\x00/g, " ").trim();
+      if (!sentence || !EM_RE.test(sentence) || !ACT_RE.test(sentence) || NOT_RE.test(sentence)) return;
+      const clean = sentence.replace(/дніпровськ[а-яА-ЯіїєґІЇЄҐ]*\s+електромереж[а-яА-ЯіїєґІЇЄҐ]*/gi, "");
+      let matchedSpecific = false;
+      raionMatchers.forEach(([re, names]) => {
+        if (re.test(clean)) {
+          names.forEach((n) => raions.add(n));
+          matchedSpecific = true;
+        }
+      });
+      if (/(?:^|[^а-яА-ЯіїєґІЇЄҐ])дніпр(?:о|а|і|у|ом)?(?=$|[^а-яА-ЯіїєґІЇЄҐ])/i.test(clean)) {
+        dnipro = true;
+        matchedSpecific = true;
+      }
+      cityMatchers.forEach(([re, hrName]) => {
+        if (re.test(clean)) {
+          hromadas.add(hrName);
+          matchedSpecific = true;
+        }
+      });
+      if (!matchedSpecific) {
+        if (REGION_RE.test(clean) || !OTHER_RE.test(clean)) all = true;
+      }
+    });
+  });
+
+  if (!all && !dnipro && !raions.size && !hromadas.size && emergencyEntityOn && !(a && a.yasno_emergency)) {
+    const scope = isFresh(a && a.yasno_notice_checked_at) ? a.yasno_notice_scope
+      : isFresh(a && a.banner_checked_at) ? a.banner_scope : null;
+    if (scope === "region" || scope === "country") all = true;
+    else if (scope === "city") dnipro = true;
+  }
+  return finish();
+}
+
+function isMapRegionEmergency(item, kind, emAreas) {
+  if (!item || !emAreas || !emAreas.active) return false;
+  if (emAreas.all) return true;
+  if (kind === "districts" || kind === "quarters") {
+    return emAreas.dnipro || emAreas.raions.has("дніпровський");
+  }
+  if (item.rayon && emAreas.raions.has(normRayonName(item.rayon))) return true;
+  if (emAreas.dnipro && /^Дніпровська(?:\s|$)/i.test(item.name || "")) return true;
+  if (item.name && emAreas.hromadas.has(item.name)) return true;
+  return false;
 }
 
 // --- the applied schedule (today / tomorrow) -------------------------------
@@ -1821,6 +1937,7 @@ class DtekShutdownsCard extends HTMLElement {
       banner = SAMPLE_BANNER[dbgBanner === "pending" ? "emergency" : dbgBanner];
       emergencyOn = dbgBanner === "emergency";
     }
+    const mapEmerg = mapEmergencyAreas(a, now, this._state(cfg.emergency_entity) === "on", dbgBanner);
     // A banner older than the emergency entity's own 20-minute limit is not
     // shown as today's: DTEK may have replaced it since. On 03.11.2026 the
     // site started refusing the poller's page GET (HTTP 403) at 06:55 and the
@@ -2249,7 +2366,7 @@ class DtekShutdownsCard extends HTMLElement {
       inspecting, homeCode, homeRef, homeTodayRow,
       allQueues: allQueuesRaw, queueCodes, mapData,
       selectedQueue: hasMap ? (inspecting ? selRef : (homeRef || code)) : null,
-      mapLodMode: this._mapLodMode, mapColorMode: this._mapColorMode,
+      mapLodMode: this._mapLodMode, mapColorMode: this._mapColorMode, mapEmerg,
       // Hours of light today at the meter: a number, null when the meter has
       // no answer, undefined when no light sensor is configured or present.
       lightToday: this._lightObj() ? (inspecting ? null : this._lightToday()) : undefined,
@@ -2295,7 +2412,7 @@ class DtekShutdownsCard extends HTMLElement {
     const statusByQ = {};
     if (hasMap) {
       d.queueCodes.forEach((q) => {
-        statusByQ[q] = queueStatusNow(q, d.allQueues, now);
+        statusByQ[q] = d.mapEmerg && d.mapEmerg.all ? "emerg" : queueStatusNow(q, d.allQueues, now);
       });
     }
     // The map is mounted on its own by _mountHero: its 100+ KB of paths and
@@ -2420,6 +2537,7 @@ class DtekShutdownsCard extends HTMLElement {
     const selStatus = statusByQ[d.selectedQueue] || "none";
     const selClr = mapStatusColor(selStatus);
     const renderRegions = (list, defSw, kindKey) => (list || []).map((reg, idx) => {
+      const regEmerg = isMapRegionEmergency(reg, kindKey, d.mapEmerg);
       const shares = reg.s && typeof reg.s === "object" ? reg.s : {};
       const qs = Object.keys(shares).sort((a, b) => (shares[b] || 0) - (shares[a] || 0));
       const topQ = qs[0] || "";
@@ -2431,7 +2549,7 @@ class DtekShutdownsCard extends HTMLElement {
       qs.forEach((q) => {
         const ref = resolveQueueRef(d.allQueues, q) || q;
         const pct = Number(shares[q]) || 0;
-        const st = statusByQ[ref] || "none";
+        const st = regEmerg ? "emerg" : (statusByQ[ref] || "none");
         if (ref === d.selectedQueue || q === d.selectedQueue) selShare += pct;
         if (st === "off") offShare += pct;
         else if (st === "emerg") emergShare += pct;
@@ -2442,30 +2560,48 @@ class DtekShutdownsCard extends HTMLElement {
       let fillOp = 0.92;
       let stroke = "#23262e";
       let sw = defSw;
-      if (!qs.length) {
-        fill = "#13161c";
-        fillOp = 0.7;
-      } else if (mode === "selected") {
-        if (selShare > 0) {
+      if (mode === "selected") {
+        if (regEmerg && selShare > 0 && qs.length) {
+          const eClr = mapStatusColor("emerg");
+          fill = eClr.fill;
+          fillOp = Number((0.45 + 0.53 * Math.min(100, selShare) / 100).toFixed(2));
+          if (selShare >= 35) { stroke = eClr.hi; sw = Math.max(defSw, 1.2); }
+          else stroke = "#6e383c";
+        } else if (selShare > 0 && qs.length) {
           fill = selClr.fill;
           fillOp = Number((0.34 + 0.64 * Math.min(100, selShare) / 100).toFixed(2));
           if (selShare >= 35) { stroke = selClr.hi; sw = Math.max(defSw, 1.2); }
           else stroke = "#39404d";
+        } else if (regEmerg) {
+          fill = mapStatusColor("emerg").fill;
+          fillOp = 0.24;
+          stroke = "#4a2a2e";
+        } else if (!qs.length) {
+          fill = "#13161c";
+          fillOp = 0.7;
         }
       } else {
-        const darkShare = offShare + emergShare;
-        if (emergShare >= 35) {
+        if (regEmerg) {
           fill = mapStatusColor("emerg").fill;
-          fillOp = Number((0.45 + 0.55 * Math.min(100, emergShare) / 100).toFixed(2));
-        } else if (darkShare >= 35) {
-          fill = mapStatusColor("off").fill;
-          fillOp = Number((0.35 + 0.65 * Math.min(100, darkShare) / 100).toFixed(2));
-        } else if (darkShare + soonShare >= 25) {
-          fill = mapStatusColor("soon").fill;
-          fillOp = Number((0.35 + 0.60 * Math.min(100, darkShare + soonShare) / 100).toFixed(2));
+          fillOp = qs.length ? 0.88 : 0.85;
+        } else if (!qs.length) {
+          fill = "#13161c";
+          fillOp = 0.7;
         } else {
-          fill = mapStatusColor("on").fill;
-          fillOp = 0.65;
+          const darkShare = offShare + emergShare;
+          if (emergShare >= 35) {
+            fill = mapStatusColor("emerg").fill;
+            fillOp = Number((0.45 + 0.55 * Math.min(100, emergShare) / 100).toFixed(2));
+          } else if (darkShare >= 35) {
+            fill = mapStatusColor("off").fill;
+            fillOp = Number((0.35 + 0.65 * Math.min(100, darkShare) / 100).toFixed(2));
+          } else if (darkShare + soonShare >= 25) {
+            fill = mapStatusColor("soon").fill;
+            fillOp = Number((0.35 + 0.60 * Math.min(100, darkShare + soonShare) / 100).toFixed(2));
+          } else {
+            fill = mapStatusColor("on").fill;
+            fillOp = 0.65;
+          }
         }
         if (selShare >= 30) { stroke = "#e8eaed"; sw = 1.3; }
       }
@@ -2580,6 +2716,8 @@ class DtekShutdownsCard extends HTMLElement {
     const cam = this._mapCam;
     camGroup.setAttribute("transform", "translate(" + cam.tx.toFixed(2) + "," + cam.ty.toFixed(2)
       + ") scale(" + cam.s.toFixed(4) + ")");
+    const emergPat = slot.querySelector("#ds-map-emerg");
+    if (emergPat) emergPat.setAttribute("patternTransform", "rotate(45) scale(" + (1 / cam.s).toFixed(4) + ")");
 
     const zoomBadge = slot.querySelector(".map-zoom-badge");
     if (zoomBadge) zoomBadge.textContent = cam.s.toFixed(1) + "×";
@@ -2741,11 +2879,12 @@ class DtekShutdownsCard extends HTMLElement {
     return nxt && nxt.start ? "On " + MIDDOT + " next " + fmtHr(nxt.start) : "On all day";
   }
 
-  _mapRegionStats(item) {
+  _mapRegionStats(item, kind) {
     const ctx = this._mapHoverCtx || {};
     const allQueues = ctx.allQueues || null;
     const statusByQ = ctx.statusByQ || {};
     const now = ctx.now || new Date();
+    const regEmerg = isMapRegionEmergency(item, kind, ctx.mapEmerg);
     const shares = item && item.s && typeof item.s === "object" ? item.s : {};
     const counts = item && item.c && typeof item.c === "object" ? item.c : {};
     const n = Number(item && item.n) || 0;
@@ -2765,7 +2904,7 @@ class DtekShutdownsCard extends HTMLElement {
     const rows = Object.values(byRef)
       .sort((a, b) => b.pct - a.pct)
       .map((entry) => {
-        const st = statusByQ[entry.q] || "none";
+        const st = regEmerg ? "emerg" : (statusByQ[entry.q] || "none");
         if (st === "off") { offN += entry.cnt; offP += entry.pct; }
         else if (st === "emerg") { emergN += entry.cnt; emergP += entry.pct; }
         else if (st === "soon") { soonN += entry.cnt; soonP += entry.pct; }
@@ -2779,18 +2918,19 @@ class DtekShutdownsCard extends HTMLElement {
           home: entry.q === ctx.homeRef || entry.q === ctx.homeCode,
         };
       });
+    if (regEmerg && !rows.length) emergP = 100;
     if (n > 0 && rows.length) {
       const sum = offN + emergN + soonN + onN;
       if (sum !== n) onN = Math.max(0, onN + (n - sum));
     }
     const domRef = item && item.d ? (resolveQueueRef(allQueues, item.d) || item.d) : null;
-    const domSt = domRef ? (statusByQ[domRef] || "none") : "none";
+    const domSt = domRef ? (regEmerg ? "emerg" : (statusByQ[domRef] || "none")) : "none";
     return { n, offN, soonN, onN, emergN, offP, soonP, onP, emergP, rows, domRef, domSt };
   }
 
   _renderMapHover(item, kind) {
     const ctx = this._mapHoverCtx || {};
-    const st = this._mapRegionStats(item);
+    const st = this._mapRegionStats(item, kind);
     const title = item.name || item.short || "Area";
     const sub = item.rayon ? item.rayon
       : item.district ? item.district + " район"
@@ -2908,11 +3048,14 @@ class DtekShutdownsCard extends HTMLElement {
     const md = d && d.mapData;
     const statusByQ = {};
     if (d && Array.isArray(d.queueCodes) && d.allQueues && now) {
-      d.queueCodes.forEach((q) => { statusByQ[q] = queueStatusNow(q, d.allQueues, now); });
+      d.queueCodes.forEach((q) => {
+        statusByQ[q] = d.mapEmerg && d.mapEmerg.all ? "emerg" : queueStatusNow(q, d.allQueues, now);
+      });
     }
     this._mapHoverCtx = {
       mapData: md, allQueues: d && d.allQueues, statusByQ,
       homeRef: d && d.homeRef, homeCode: d && d.homeCode, now,
+      mapEmerg: d && d.mapEmerg,
     };
     // A kept map keeps its open card; its text is redrawn on the next move or tap.
     if (rebuilt !== false) this._hideMapHover();

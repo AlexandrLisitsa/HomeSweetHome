@@ -541,3 +541,10 @@ companion app returns from the background or the dashboard reloads. The map is m
 separately from the rest of the hero: the once-a-minute redraw of the clock and tiles
 moves the existing map node back in place instead of rebuilding it, so an open hover
 card, the camera and a drag in progress are not interrupted.
+
+When a fresh YASNO notice or DTEK banner (under 20 minutes old) announces partial or
+raion-specific emergency outages while YASNO's per-queue `planned-outages` feed still
+keeps `ScheduleApplies` across the oblast, `mapEmergencyAreas()` hatches the named
+raions and city on the map (mapping renamed Самарівський to `Новомосковський район`
+in the static geometry) and marks their hover-card queues as `Emergency`, leaving
+unaffected raions on their stabilisation schedules.

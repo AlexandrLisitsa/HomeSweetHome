@@ -1016,6 +1016,87 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
     fire(c2.shadowRoot.querySelector('[data-act="map-home"]'), "click");
     L2.flushTimers();
     eq("returning home is saved too", JSON.parse(Object.values(store)[0]).q, null);
+
+    // Partial emergency notice (e.g. Dnipro + 4 eastern raions while YASNO queues still report ScheduleApplies)
+    const queuesAllSched = Object.assign({}, queues18, {
+      "18.1": { t: "yyyyyyyyyyyyyyyyyyyyyyyy", m: null, y: "ScheduleApplies" },
+    });
+    const partialMap = Object.assign({}, sampleMap, {
+      hromadas: sampleMap.hromadas.concat([
+        { id: "h2", short: "Самарівська", name: "Новомосковська міська громада", rayon: "Новомосковський район", path: "M70,0 L90,0 L90,20 L70,20 Z", cx: 80, cy: 10, d: "3.1", s: { "3.1": 100 }, c: { "3.1": 5 }, n: 5 },
+      ]),
+    });
+    const freshStamp = new Date(2026, 9, 17, 13, 37).toISOString();
+    const staleStamp = new Date(2026, 9, 17, 13, 4).toISOString();
+    const liveNotice = "Застосовано екстрені відключення електроенергії у Дніпрі, Дніпровському, Самарівському, Павлоградському та Синельниківському районах. В інших районах діють графіки стабілізаційних відключень.";
+    const emPartial = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city",
+      yasno_notice_text: liveNotice, yasno_notice_checked_at: freshStamp,
+    }, {
+      blocks: ["hero"],
+      states: { "binary_sensor.dtek_emergency_shutdowns": S("on") },
+      config: { map_data: partialMap },
+    });
+    const fillsOf = (root) => ({
+      h0: root.querySelector('.map-l-hr [data-reg-idx="0"]').getAttribute("fill"),
+      h1: root.querySelector('.map-l-hr [data-reg-idx="1"]').getAttribute("fill"),
+      h2: root.querySelector('.map-l-hr [data-reg-idx="2"]').getAttribute("fill"),
+      h2Op: root.querySelector('.map-l-hr [data-reg-idx="2"]').getAttribute("fill-opacity"),
+      d0: root.querySelector('.map-l-dist [data-reg-idx="0"]').getAttribute("fill"),
+      q0: root.querySelector('.map-l-qtr [data-reg-idx="0"]').getAttribute("fill"),
+    });
+    const fp1 = fillsOf(emPartial.root);
+    eq("partial emergency notice hatches Dnipro, Samar (pre-rename Novomoskovsk), districts and quarters only",
+      [fp1.h0 === "url(#ds-map-emerg)", fp1.h1, fp1.h2, fp1.h2Op, fp1.d0, fp1.q0],
+      [false, "url(#ds-map-emerg)", "url(#ds-map-emerg)", "0.24", "url(#ds-map-emerg)", "url(#ds-map-emerg)"]);
+    emPartial.card._onMapHover({ target: emPartial.root.querySelector('.map-l-hr [data-reg-idx="1"]'), clientX: 200, clientY: 200, pointerType: "mouse" });
+    const emTipHtml = emPartial.root.querySelector(".map-hcard").textContent;
+    emPartial.card._onMapHover({ target: emPartial.root.querySelector('.map-l-hr [data-reg-idx="0"]'), clientX: 200, clientY: 200, pointerType: "mouse" });
+    const okTipHtml = emPartial.root.querySelector(".map-hcard").textContent;
+    eq("hover card reflects emergency inside affected raions and keeps normal schedule outside",
+      [/Emergency off4\(100%\)/.test(emTipHtml), /14\.1 ★.*Emergency/.test(emTipHtml),
+        /Emergency/.test(okTipHtml), /Houses off1\(20%\)/.test(okTipHtml)],
+      [true, true, false, true]);
+    fire(emPartial.root.querySelector('[data-act="map-mode"][data-val="all"]'), "click");
+    const fpAll = fillsOf(emPartial.root);
+    eq("All live mode keeps partial emergency hatch bright on affected sectors only",
+      [fpAll.h0 === "url(#ds-map-emerg)", fpAll.h1, fpAll.h2, fpAll.h2Op],
+      [false, "url(#ds-map-emerg)", "url(#ds-map-emerg)", "0.88"]);
+
+    const emStale = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city",
+      yasno_notice_text: liveNotice, yasno_notice_checked_at: staleStamp,
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    const fs1 = fillsOf(emStale.root);
+    eq("stale emergency notice leaves all map sectors non-emergency",
+      [fs1.h0, fs1.h1, fs1.h2, fs1.d0, fs1.q0].some((f) => f === "url(#ds-map-emerg)"), false);
+
+    const emOblast = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      banner_emergency: true, banner_scope: "region", banner_checked_at: freshStamp,
+      banner_text: "На Дніпропетровщині запроваджено екстрені відключення.",
+    }, { blocks: ["hero"], states: { "binary_sensor.dtek_emergency_shutdowns": S("on") }, config: { map_data: partialMap } });
+    const fo1 = fillsOf(emOblast.root);
+    eq("oblast-wide emergency notice hatches every hromada including Kamianske",
+      [fo1.h0, fo1.h1, fo1.h2], ["url(#ds-map-emerg)", "url(#ds-map-emerg)", "url(#ds-map-emerg)"]);
+
+    const emCancelled = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city", yasno_notice_checked_at: freshStamp,
+      yasno_notice_text: "У Дніпрі скасовано екстрені відключення.",
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    const emOtherOblast = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "other", yasno_notice_checked_at: freshStamp,
+      yasno_notice_text: "У Києві запроваджено екстрені відключення.",
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    eq("cancelled and other-oblast notices mark zero sectors emergency",
+      [[fillsOf(emCancelled.root).h0, fillsOf(emCancelled.root).h1, fillsOf(emCancelled.root).h2],
+        [fillsOf(emOtherOblast.root).h0, fillsOf(emOtherOblast.root).h1, fillsOf(emOtherOblast.root).h2]]
+        .flat().some((f) => f === "url(#ds-map-emerg)"),
+      false);
   }
 
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"
