@@ -107,8 +107,21 @@
   <!-- Offset center hole safe window (39 x 66 mm) -->
   <rect x="-19.5" y="-33" width="39" height="66" rx="4" fill="none" stroke="#2d8a4e" stroke-width="1.5" stroke-dasharray="4 3"/>
 
+  <!-- Integrated 3-gang WAGO 221-412 ceiling dock + dovetail keeper (print XY = -56, +37) -->
+  <g stroke="#3d7ea6" stroke-linecap="round">
+    <line x1="-54" y1="60.5" x2="-44" y2="69.9" stroke-width="10"/>
+    <line x1="-47" y1="60.5" x2="-26" y2="64.0" stroke-width="9"/>
+    <line x1="-54" y1="12.5" x2="-11" y2="12.5" stroke-width="8"/>
+  </g>
+  <rect x="-67.5" y="10.5" width="23" height="53" rx="2" fill="#3d7ea6" fill-opacity=".92" stroke="#1b435d" stroke-width="1.6"/>
+  <rect x="-65.0" y="15.3" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-65.0" y="30.4" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-65.0" y="45.5" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-60.5" y="13.5" width="11" height="47" rx="1.5" fill="#2c5d7c" fill-opacity=".85" stroke="#fff" stroke-width="0.9"/>
+
   <!-- Labels -->
   <text class="halo" x="0" y="-142" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">N &amp; NE/NW rays (100% covered)</text>
+  <text class="halo" x="-74" y="80" text-anchor="middle" font-size="10.5" font-weight="700" fill="#d9601a">3× WAGO 221-412</text>
   <text class="halo" x="0" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="#2f6f8f">Radial ceiling convection 360°</text>
   <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="11" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
 </g>
@@ -175,6 +188,6 @@
 </g>
 
 <path d="M30 432 H390" stroke="#4a525c"/><path d="M30 426 V438 M390 426 V438" stroke="#4a525c"/>
-<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">24 radial rays (6 tiles, 0% scrap) · 1-pc carrier · 3 snap U-clips</text>
+<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">24 radial rays (6 tiles, 0% scrap) · 1-pc carrier · 3× WAGO 221-412 dock</text>
 <text x="630" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Zero PSU / controller / mains inside the diffuser</text>
 </svg>

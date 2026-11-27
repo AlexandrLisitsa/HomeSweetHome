@@ -15,20 +15,24 @@
 //       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
 //         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
 //         1.2 mm from the ceiling so pan clearance stays 4.4 mm at 36.0 mm standoff height.
+//       * Integrated 3-gang WAGO 221-412 ceiling dock + flat-printed 40 deg dovetail keeper bar
+//         (clip_wago) beside the South-Left arm transitions 1.5 mm2 pan buses cleanly to flexible
+//         0.75-1.0 mm2 Moes output tails (12.6 mm total drop -> 5.9 mm clear over 18.5 mm fins).
 //       * 12 integrated snap-in black PETG cable channels ("bus saddles") molded on the X-truss arms
 //         separate 230 V AC (North-Left), 24 V DC PSU->Moes (East arms + Hub-Right bypass), and
-//         3-wire LED output -> center wire hole (South-Left arm) cleanly above all heatsinks.
+//         3-wire LED output -> WAGO/center wire hole (South-Left arm) cleanly above all heatsinks.
 //       * Horizontal Inner N/S rays (y = +-48 mm) leave a 39 x 66 mm central hole window so an
 //         off-center lamp wire hole (+-2 cm) fits cleanly with no rework.
 //       * Side-printed U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
 //         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
-//       * Single-color black PETG print (all 8 parts: carrier + 2x clip_psu + clip_moes + 4x standoff)
-//         on one Bambu Lab P2S build plate (plate_all: 222.4 x 245.1 mm <= 256 x 256 mm, zero supports).
+//       * Single-color black PETG print (all 9 parts: carrier + 2x clip_psu + clip_moes +
+//         clip_wago + 4x standoff) on one Bambu Lab P2S build plate
+//         (plate_all: 222.4 x 245.1 mm <= 256 x 256 mm, zero supports).
 //         (Blue CAD color is used in renders solely for contrast against matte-black heatsinks.)
 //
 // Render any part or view:
 //   Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part <name>
-//   Printable parts: carrier, clip_psu, clip_moes, standoff, plate_all
+//   Printable parts: carrier, clip_psu, clip_moes, clip_wago, standoff, plate_all, fit_template
 //   Preview views:   assembly, section
 //
 // Coordinates:
@@ -65,6 +69,33 @@ psu_strap_x  = 79.0;       // lands on solid unperforated (INPUT)/(OUTPUT) borde
 moes_len = 91.0;           // 90 mm + 1.0 mm clearance
 moes_w   = 40.8;           // 40 mm + 0.8 mm clearance
 moes_h   = 24.0;           // 24 mm measured height
+
+/* [Integrated 3-gang WAGO 221-412 ceiling dock & 40-deg dovetail keeper] */
+wago_n           = 3;       // +24 V, WW -, CW - (1.5 mm2 pan buses <-> Moes tails)
+wago_w           = 13.1;    // WAGO 221-412 official width
+wago_d           = 18.6;    // WAGO 221-412 official depth
+wago_h           = 8.3;     // WAGO 221-412 official height (levers closed)
+wago_slot_w      = 13.45;   // +0.35 mm slot width (friction ribs pinch to 13.01 mm)
+wago_slot_d      = 19.0;    // +0.40 mm pocket depth
+wago_div_t       = 1.6;     // internal divider wall thickness
+wago_floor_t     = 1.8;     // ceiling-side floor (< slice_z = 2.0 mm in fit template)
+wago_wall_h      = 6.2;     // pocket walls reach z = 8.0 mm (2.1 mm below WAGO top)
+wago_back_t      = 2.2;     // closed outer rear stop (-V)
+wago_front_t     = 1.8;     // front corner stops (+V, leaving 9.45 mm open wire window)
+wago_cx          = -56.0;   // print-frame X center (same X in assembly)
+wago_cy          = 37.0;    // print-frame Y center (-37.0 in assembly, beside S-Left arm)
+wago_track_h     = 2.4;     // 39.8 deg support-free dovetail rail height
+wago_track_z0    = wago_floor_t + wago_h + 0.1;  // 10.2 mm (+0.1 mm above 10.1 mm WAGO)
+wago_track_z1    = wago_track_z0 + wago_track_h; // 12.6 mm -> +4.9 mm clear over 18.5 mm fins
+wago_inner_u     = wago_n * wago_slot_w + (wago_n - 1) * wago_div_t;  // 43.55 mm
+wago_u_pocket    = wago_inner_u / 2.0;                                 // 21.775 mm
+wago_u_mouth     = wago_u_pocket + 0.225;                              // 22.00 mm (> pocket)
+wago_u_groove    = wago_u_mouth + 2.0;                                 // 24.00 mm
+wago_u_outer     = wago_u_groove + 2.5;                                // 26.50 mm (53.0 mm span)
+wago_v_outer     = (wago_back_t + wago_slot_d + wago_front_t) / 2.0;   // 11.50 mm (23.0 mm deep)
+wago_track_vend  = 6.5;     // 5.0 mm front end-stop cap spans V = +6.5..+11.5
+wago_clip_len    = 11.0;    // dovetail keeper slide bar length along Y/V
+wago_clip_h      = 2.1;     // keeper bar thickness (fits inside 2.4 mm track)
 
 /* [6x Heatsink tiles -> 24 radial sunburst rays (100.3 x 100.1 x 18.2 mm, 16 fins)] */
 hs_w          = 100.1;     // original width across 16 fins
@@ -214,6 +245,71 @@ module snap_tower_cut(cx, cy_wall, z0, z1) {
     cube([win_w, cut_d, z1 - z0]);
 }
 
+// Integrated 3-gang WAGO 221-412 dock body (wire ports face +X inward; closed rear wall -X outward).
+module wago_dock_body() {
+  wall_top = wago_floor_t + wago_wall_h;
+  v_front  = wago_v_outer - wago_front_t;
+  step_u   = wago_slot_w + wago_div_t;
+  track_len = wago_track_vend - (-wago_v_outer);
+
+  translate([wago_cx, wago_cy, 0]) {
+    // 1) Ceiling-side base floor (z = 0..1.8 mm)
+    translate([-wago_v_outer, -wago_u_outer, 0])
+      cube([2 * wago_v_outer, 2 * wago_u_outer, wago_floor_t]);
+
+    // 2) Closed outer rear stop wall (-V = -X, stays below dovetail track at z = 8.0 mm)
+    translate([-wago_v_outer, -wago_u_pocket - eps, 0])
+      cube([wago_back_t + eps, wago_inner_u + 2 * eps, wall_top]);
+
+    // 3) Internal divider walls between the 3 WAGO 221-412 pockets
+    for (i = [1 : wago_n - 1]) {
+      u_div = -wago_u_pocket + i * wago_slot_w + (i - 1) * wago_div_t;
+      translate([-wago_v_outer + wago_back_t - eps, u_div - eps, 0])
+        cube([wago_slot_d + wago_front_t + eps, wago_div_t + 2 * eps, wall_top]);
+    }
+
+    // 4) Front corner stops (+V = +X) leaving a 9.45 mm open wire-entry window per slot
+    for (i = [0 : wago_n - 1], su = [-1, 1]) {
+      u_c = (i - (wago_n - 1) / 2) * step_u;
+      stop_w = 2.0;
+      u0 = su < 0 ? (u_c - wago_slot_w / 2 - eps) : (u_c + wago_slot_w / 2 - stop_w);
+      translate([v_front, u0, 0])
+        cube([wago_front_t, stop_w + eps, wall_top]);
+    }
+
+    // 5) Gentle vertical parking friction ribs (~0.22 mm/side pinch) hold WAGOs during wiring
+    for (i = [0 : wago_n - 1], su = [-1, 1]) {
+      u_c = (i - (wago_n - 1) / 2) * step_u;
+      translate([-2.8, u_c + su * (wago_slot_w / 2 + 0.45 - 0.22), wago_floor_t - eps])
+        cylinder(r = 0.45, h = 5.6, $fn = 16);
+    }
+
+    // 6) Twin outer 39.8-deg dovetail keeper rails (V = -11.5..+6.5) + 5 mm front end-stop caps
+    for (m = [0, 1]) mirror([0, m, 0]) {
+      translate([-wago_v_outer, 0, 0])
+        rotate([90, 0, 90])
+          linear_extrude(height = track_len + 0.1)
+            polygon([
+              [wago_u_pocket, 0.0],
+              [wago_u_outer,  0.0],
+              [wago_u_outer,  wago_track_z1],
+              [wago_u_mouth,  wago_track_z1],
+              [wago_u_groove, wago_track_z0],
+              [wago_u_pocket, wago_track_z0]
+            ]);
+      translate([wago_track_vend, wago_u_pocket, 0])
+        cube([wago_v_outer - wago_track_vend, wago_u_outer - wago_u_pocket, wago_track_z1]);
+    }
+  }
+}
+
+// Vertical detent notch in the -U dovetail rail groove catching clip_wago's compliant nib.
+module wago_dock_cut() {
+  translate([wago_cx, wago_cy, 0])
+    translate([-4.4, -(wago_u_groove + 1.05), wago_track_z0 - eps])
+      cube([3.6, 1.15, wago_track_h + 2 * eps]);
+}
+
 // Side-printed PETG snap-fit U-clip (prints flat in XY for continuous fiber strength).
 module snap_clip_part(comp_w, comp_h, win_z1, leg_t, tooth_d) {
   u_in    = comp_w / 2 + wall_t + clip_xy_clear;
@@ -294,7 +390,13 @@ module carrier_part() {
             rounded_rect_2d(62.0, 22.0, 5.0);
         }
 
-      // 3) Open X-truss & central bolt hub (h = 7.0 mm, keeps x = 0 center clear for IR)
+      // 3) Open X-truss, central bolt hub (h = 7.0 mm) & WAGO end-tie struts (h = 4.0 mm)
+      linear_extrude(height = floor_t) {
+        bar_2d([-54.0, 60.5], [-44.0, 69.9], 10.0);
+        bar_2d([-47.0, 60.5], [-26.0, 64.0], 9.0);
+        bar_2d([-54.0, 12.5], [-11.0, 12.5], 8.0);
+      }
+      wago_dock_body();
       linear_extrude(height = hub_h) {
         circle(d = hub_d, $fn = 48);
         // Cable-saddle support tabs (Hub-Right 24 V bypass, Hub-Left center drop, PSU corners)
@@ -364,6 +466,9 @@ module carrier_part() {
     for (sy = [-1, 1]) {
       snap_tower_cut(0, moes_cy + sy * (moes_w / 2 + wall_t / 2), moes_win_z0, moes_win_z1);
     }
+
+    // 5) Detent notch inside -U dovetail rail for clip_wago
+    wago_dock_cut();
   }
 }
 
@@ -373,6 +478,74 @@ module clip_psu_part() {
 
 module clip_moes_part() {
   snap_clip_part(moes_w, moes_h, moes_win_z1, moes_leg_t, moes_tooth_d);
+}
+
+module clip_wago_part() {
+  // Support-free flat-printed 39.8-deg dovetail keeper bar locking all 3 WAGO 221-412 units.
+  slope = 2.0 / wago_track_h;
+  u_bot = 23.35;
+  c_ef  = 0.30;
+  u_top = u_bot - (wago_clip_h - c_ef) * slope;
+
+  module nib_slice(dx) {
+    linear_extrude(height = 0.04, center = true)
+      polygon([
+        [20.2,              0.0],
+        [u_bot - c_ef + dx, 0.0],
+        [u_bot + dx,        c_ef],
+        [u_top + dx,        wago_clip_h],
+        [20.2,              wago_clip_h]
+      ]);
+  }
+
+  difference() {
+    union() {
+      translate([0, wago_clip_len / 2, 0])
+        rotate([90, 0, 0])
+          linear_extrude(height = wago_clip_len)
+            polygon([
+              [-(u_bot - c_ef), 0.0],
+              [ (u_bot - c_ef), 0.0],
+              [ u_bot,          c_ef],
+              [ u_top,          wago_clip_h],
+              [-u_top,          wago_clip_h],
+              [-u_bot,          c_ef]
+            ]);
+
+      // Compliant click nib on +X bevel (aligns with -U rail detent notch when rotated -90 deg)
+      hull() {
+        translate([0, -5.2, 0]) rotate([90, 0, 0]) nib_slice(0.0);
+        translate([0, -4.2, 0]) rotate([90, 0, 0]) nib_slice(0.85);
+      }
+      hull() {
+        translate([0, -4.2, 0]) rotate([90, 0, 0]) nib_slice(0.85);
+        translate([0, -2.8, 0]) rotate([90, 0, 0]) nib_slice(0.85);
+      }
+      hull() {
+        translate([0, -2.8, 0]) rotate([90, 0, 0]) nib_slice(0.85);
+        translate([0, -1.8, 0]) rotate([90, 0, 0]) nib_slice(0.0);
+      }
+
+      // Rear finger pull ear centered on -Y trailing edge
+      linear_extrude(height = wago_clip_h)
+        translate([0, -wago_clip_len / 2 - 1.5])
+          rounded_rect_2d(10.0, 4.0, 1.0);
+    }
+
+    // Y-axis spring relief slot behind +X detent nib (leaves 1.75..3.25 mm flex beam)
+    translate([18.8, -wago_clip_len / 2 - 0.1, -eps])
+      cube([1.3, 9.6, wago_clip_h + 2 * eps]);
+    translate([19.45, 4.0, -eps])
+      cylinder(d = 1.3, h = wago_clip_h + 2 * eps, $fn = 16);
+  }
+}
+
+module fit_template_part() {
+  translate([0, 5.15, 0])
+    linear_extrude(height = 1.6)
+      projection(cut = true)
+        translate([0, 0, -2.0])
+          carrier_part();
 }
 
 module standoff_part() {
@@ -409,7 +582,7 @@ module standoff_part() {
 }
 
 module plate_all_part() {
-  // ALL 8 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 245.1 mm <= 256 x 256)!
+  // ALL 9 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 245.1 mm <= 256 x 256)!
   // Shift raw carrier Y [-127.7, +117.4] by +5.15 mm so plate is centered at (0, 0).
   translate([0, 5.15, 0]) {
     carrier_part();
@@ -433,6 +606,11 @@ module plate_all_part() {
       rotate([0, 0, 90])
         translate([0, -12.2, 0])
           clip_moes_part();
+
+    // 1x WAGO 221-412 dovetail keeper nested flat between the North arms (+5.9 mm clear of PSU bay)
+    translate([0.0, -54.5, 0])
+      rotate([0, 0, 180])
+        clip_wago_part();
   }
 }
 
@@ -592,6 +770,21 @@ module moes_mockup() {
       cube([90.0, 40.0, moes_h]);
 }
 
+module wago_mockup() {
+  z_ceil = standoff_h - wago_floor_t;
+  step_u = wago_slot_w + wago_div_t;
+  v_mid  = (wago_back_t - wago_front_t) / 2.0;
+  for (i = [0 : wago_n - 1]) {
+    y_slot = -wago_cy - (i - (wago_n - 1) / 2) * step_u;
+    color([0.76, 0.79, 0.83, 0.55])
+      translate([wago_cx + v_mid - wago_d / 2, y_slot - wago_w / 2, z_ceil - 6.5])
+        cube([wago_d, wago_w, 6.5]);
+    color("#f26d21")
+      translate([wago_cx + v_mid - 7.0, y_slot - 6.0, z_ceil - wago_h])
+        cube([14.0, 12.0, 1.8]);
+  }
+}
+
 module assembly_geom() {
   lamp_pan_geom();
   heatsink_array_geom();
@@ -605,11 +798,16 @@ module assembly_geom() {
             standoff_part();
     }
 
-  // Monolithic 1-piece PETG ceiling carrier flipped ceiling-side-up at z = standoff_h
-  color("#3d7ea6")
-    translate([0, 0, standoff_h])
-      rotate([180, 0, 0])
+  // Monolithic 1-piece PETG ceiling carrier + seated WAGO keeper flipped ceiling-side-up at z = standoff_h
+  translate([0, 0, standoff_h])
+    rotate([180, 0, 0]) {
+      color("#3d7ea6")
         carrier_part();
+      color("#2c5d7c")
+        translate([wago_cx + 1.0, wago_cy, wago_track_z0 + 0.15])
+          rotate([0, 0, -90])
+            clip_wago_part();
+    }
 
   // Side-printed snap-fit PETG U-clips snapped onto carrier windows
   color("#2c5d7c") {
@@ -627,6 +825,7 @@ module assembly_geom() {
 
   psu_mockup();
   moes_mockup();
+  wago_mockup();
 
   // Central ceiling bolt head + 10 mm washer directly under 7 mm monolithic hub
   color("#c8ced6") {
@@ -639,7 +838,7 @@ module assembly_geom() {
 
 module section_geom() {
   // Cut along x = 0 keeping x <= 0 so the +X side camera shows the central bolt
-  // hub, Moes snap-fit U-clip engaged in its carrier tower window, PSU at +Y,
+  // hub, Moes snap-fit U-clip, WAGO 221-412 dock, PSU at +Y,
   // all 4 Y-axis sunburst heatsinks, straight 54 mm lamp walls, and 90.0 mm drop.
   intersection() {
     assembly_geom();
@@ -656,10 +855,14 @@ if (part == "carrier") {
   clip_psu_part();
 } else if (part == "clip_moes") {
   clip_moes_part();
+} else if (part == "clip_wago") {
+  clip_wago_part();
 } else if (part == "standoff") {
   standoff_part();
 } else if (part == "plate_all") {
   plate_all_part();
+} else if (part == "fit_template") {
+  fit_template_part();
 } else if (part == "assembly") {
   assembly_geom();
 } else if (part == "section") {

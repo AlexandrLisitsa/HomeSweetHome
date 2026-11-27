@@ -74,41 +74,43 @@ Angle `0°` points East (`+X`), `90°` North (`+Y`, PSU side), `180°` West (`�
 
 ---
 
-## 4. Monolithic 1-piece black PETG mount, snap-fit clips & cable buses (`mount/led_lamp_mount.scad`)
+## 4. Monolithic 1-piece black PETG mount, snap-fit clips, cable buses & WAGO dock (`mount/led_lamp_mount.scad`)
 
-The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)** and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. All 8 parts print in **single-color black PETG** on **one Bambu Lab P2S build plate (`plate_all`: `222.4 × 245.1 × 36.0 mm` ≤ `256 × 256 mm`)**, hiding invisibly inside the shaded `36 mm` ceiling gap alongside the matte-black heatsinks (note: 3D/SVG drawings tint PETG blue solely for visual contrast against black aluminum):
+The ceiling electronics carrier prints as **one single monolithic piece (`carrier`)** with **100 % 3D-printed snap-fit retention clips (`clip_psu`, `clip_moes`)**, an **integrated 3-gang WAGO 221-412 ceiling dock + flat dovetail keeper bar (`clip_wago`)**, and **12 integrated snap-in cable channels ("bus saddles")** — **zero M3 screws, zero brass inserts, and zero supports**. All **9 parts** print in **single-color black PETG** on **one Bambu Lab P2S build plate (`plate_all`: `222.4 × 245.1 × 36.0 mm` ≤ `256 × 256 mm`)**, packaged alongside the test template and spare clip into **`LedLamp-P2S-PETG.3mf`** via `mount/bambu.json`, hiding invisibly inside the shaded `36 mm` ceiling gap alongside the matte-black heatsinks (note: 3D/SVG drawings tint PETG blue solely for visual contrast against black aluminum):
 
 - **Zero-creep side-printed U-clips:** instead of vertical snap hooks loaded across Z-layers, each U-clip prints **flat on its side in the XY plane** so continuous PETG perimeter loops wrap around the U-arch and legs. When snapped upward into the carrier's bridged tower windows (`psu_tower_h = 23.0 mm`, `moes_tower_h = 20.0 mm`), the `90°` catch shelves rest solidly on the lower tower bridges in pure compression (`0 %` resting bending creep), while twin vertical guide cheeks constrain any lateral tilt.
+- **Integrated 3-gang WAGO 221-412 ceiling dock (`clip_wago` dovetail keeper):** sits beside the South-Left LED arm (`(-56.0, -37.0) mm` in assembly, `12.6 mm` ceiling drop → **`4.9 mm` clear air gap above all `18.5 mm` heatsink fins**). Three open-front pockets (`13.45 × 19.0 × 8.3 mm` slots on a `1.8 mm` ceiling floor, facing inward toward the center wire hole with open `9.45 mm` wire-entry ports and gentle friction ribs) hold **`3× WAGO 221-412`** (`+24 V`, `WW −`, `CW −`) upside-down while terminating rigid **`1.5 mm²` pan buses** into flexible **`0.75–1.0 mm²` (`12–15 cm`) Moes output tails**. A flat-printed `39.8°` support-free dovetail bar (`clip_wago`) slides horizontally inward from the open left edge until its compliant spring nib clicks into the outer rail notch, positively locking all three closed levers without touching any wire.
 - **12 integrated snap-in cable channels (`6.4 mm` wide, `45°` support-free retention barbs, `4.5 mm` clear above heatsink fins):**
   - **230 V AC mains (`−X` North-Left arm):** 3 saddles route mains cables away from `24 V` cleanly into PSU `INPUT`.
   - **24 V DC PSU → Moes (`+X` East arms + Hub-Right bypass):** 6 saddles lead `+24 V / 0 V` from PSU `OUTPUT` down the North-Right arm, around the central bolt wrench via the Hub-Right bridge saddle (`(+19.5, 0)`), and down the South-Right arm into Moes `INPUT`.
-  - **3-wire LED output → Pan hole (`−X` South-Left arm):** 3 saddles run `+24 V / WW − / CW −` down the South-Left arm to the Hub-Left center-drop saddle (`(−19.5, −4)`), dropping cleanly straight into the open `39 × 66 mm` center-hole window.
+  - **3-wire LED output → WAGO dock / Pan hole (`−X` South-Left arm):** 3 saddles guide the `0.75–1.0 mm²` Moes output tails and pan bus transition along the South-Left arm (`(−19.5, −4)`) straight into the docked `3× WAGO 221-412` and open `39 × 66 mm` center-hole window.
 
-### Printable parts (single `plate_all` job on Bambu Lab P2S)
+### Printable parts (single `plate_all` job + unified `LedLamp-P2S-PETG.3mf` on Bambu Lab P2S)
 
 | Part (`-Part`) | Qty | Size, mm | Purpose |
 |---|---|---|---|
-| `carrier` | 1 | `222.4 × 245.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`215.6 × 53.4 mm` at `+96 mm`) & Moes (`−92 mm`) bays, 6 snap towers |
+| `carrier` | 1 | `222.4 × 245.1 × 23.0` | Monolithic X-truss ceiling carrier, `1.2 mm` recessed PSU (`215.6 × 53.4 mm` at `+96 mm`) & Moes (`−92 mm`) bays, 6 snap towers, 3-gang WAGO 221-412 dock (`53.0 × 23.0 × 12.6 mm`) |
 | `clip_psu` | 2 | `65.2 × 27.0 × 12.0` | Side-printed PETG snap U-clip across solid `(INPUT)` / `(OUTPUT)` PSU borders (`3.0 mm` bottom bridge) |
 | `clip_moes` | 1 | `52.2 × 24.4 × 12.0` | Side-printed PETG snap U-clip across Moes ZLD-RCW center (`3.0 mm` bottom bridge) |
+| `clip_wago` | 1 | `47.6 × 14.5 × 2.1` | Support-free flat `39.8°` dovetail keeper bar with compliant click nib locking all `3× WAGO 221-412` |
 | `standoff` | 4 | `16.0 × 16.0 × 36.0` | Sleek `Ø 12 mm` screw sleeve (`Ø 16 mm` beveled ends, `Ø 5.4 mm` bore) at `R = 200 mm` (`9 mm` clear on SE/SW) |
-| **`plate_all`** | **1** | **`222.4 × 245.1 × 36.0`** | **All 8 printed parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `4× standoff`) in 1 print job** |
-| **`fit_template`** | 1 | `222.4 × 245.1 × 1.6` | Optional thin test-fit & pan-marking template (`mount/led_lamp_fit_template.scad`, hollow PSU/Moes pockets) |
+| **`plate_all`** | **1** | **`222.4 × 245.1 × 36.0`** | **Plate 1 of `LedLamp-P2S-PETG.3mf`: all 9 parts (`1× carrier` + `2× clip_psu` + `1× clip_moes` + `1× clip_wago` + `4× standoff`) in 1 print job** |
+| **`fit_template`** | 1 | `222.4 × 245.1 × 1.6` | Plate 2: `1.6 mm` test-fit & pan-marking silhouette (hollow PSU, Moes & WAGO slots; also in `mount/led_lamp_fit_template.scad`) |
 
-**Fasteners & print settings:**
-- **Zero M3 hardware required** for PSU or Moes retention — snaps lock strictly by printed geometry.
+**Fasteners & print settings (`mount/bambu.json` → `LedLamp/mount/out/LedLamp-P2S-PETG.3mf`):**
+- **Zero M3 hardware required** for PSU, Moes or WAGO retention — snaps and dovetail rails lock strictly by printed geometry.
 - **4× ceiling screws + anchors** (`Ø 4.5–5.0 mm`, length ~`75–85 mm` through pan and `36 mm` standoffs). *Optional:* `standoff_two_stage = true` adds captive M4 hex pockets for separate pan attachment.
 - **Central ceiling bolt + 10 mm washer** (`ceiling_bolt_d = 6.5 mm` for M6; use `8.5 mm` for M8), plus 2 optional anti-rotation ceiling dowel bores integrated into the North X-truss arms at `(±34, +40)` mm.
-- **Print in single-color black PETG** (`0.4 mm` nozzle, `0.20 mm` layers, **4 walls** so clip legs are solid perimeters, **25 % gyroid infill**, **supports off**). During the 1-hour closed full-power check, verify that all 24 rays warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
+- **Print in single-color black PETG** (`Bambu PETG Basic @BBL P2S 0.4 nozzle`, `0.20 mm` layers, `Arachne` walls, **4 walls** so clip legs and dovetail beams are solid perimeters, **25 % gyroid infill**, **supports off**). All P2S slicer settings are pre-embedded in `LedLamp-P2S-PETG.3mf` (Plate 1: `plate_all`, Plate 2: `fit_template`, Plate 3: spare `clip_wago`). During the 1-hour closed full-power check, verify that all 24 rays warm evenly, the PSU stays within `ta = 45 °C` / `tc = 85 °C`, and PETG parts stay comfortably below ~65 °C.
 
-### Rendering STLs & previews
+### Rendering STLs & Bambu Studio 3MF
 
 ```powershell
-.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_fit_template.scad
+# Rebuilds STLs, PNG views and unified multi-plate LedLamp-P2S-PETG.3mf once plate_all, fit_template & clip_wago STLs exist:
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_wago
+.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part fit_template
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part plate_all
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part carrier
-.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_psu
-.\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part clip_moes
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part assembly
 .\Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part section
 ```
