@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.18.1";
+const VERSION = "2.18.2";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 

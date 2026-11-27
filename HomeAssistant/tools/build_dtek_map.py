@@ -99,6 +99,7 @@ PRIORITY_DNIPRO_TOKENS = (
     "Калинова", "Слобожан", "Перемоги", "Робоча", "Тітова", "Науки", "Поля",
     "Яворницького", "Парус", "Покров", "Придніпр", "Лівобереж", "Топол",
     "Сокол", "Ігрень", "Березин", "Криворіз", "Донецьке", "Запоріз", "Метробуд",
+    "Кондратюк", "Моніторн", "Гідропарк",
 )
 
 # Post-2020 Dnipropetrovsk Oblast raions in rayony.geojson (fid -> current Ukrainian label)
@@ -513,6 +514,14 @@ def fetch_all_yasno_cities(refresh=False):
     return cities
 
 
+def find_dnipro_city_id(cities):
+    for c in cities:
+        val = (c.get("value") or "").strip().lower()
+        if val.startswith("м.") and norm_name(c["value"]) == "дніпро":
+            return int(c["id"])
+    raise RuntimeError("Could not locate 'м. Дніпро' in YASNO cities list")
+
+
 def match_city_coords(city_val, geonames_idx):
     key = norm_name(city_val)
     cands = geonames_idx.get(key)
@@ -633,7 +642,7 @@ def sample_city_queue(city_id, city_val):
     return queues
 
 
-def collect_dnipro_streets(refresh=False):
+def collect_dnipro_streets(dnipro_city_id, refresh=False):
     cache = {} if refresh else load_json_cache("dnipro_streets.json", {})
     if cache.get("streets"):
         return cache["streets"]
@@ -646,12 +655,13 @@ def collect_dnipro_streets(refresh=False):
         "Калинова", "Слобожан", "Перемоги", "Робоча", "Тітова", "Науки", "Поля",
         "Хмельницького", "Яворницького", "Парус", "Покров", "Придніпр", "Мануйл",
         "Янтарна", "Березин", "Криворіз", "Донецьке", "Запоріз", "Косміч", "Соняч",
-        "Метробуд", "Зоряна", "Київська", "Топол", "Сокол", "Ігрень", "Амур",
+        "Метробуд", "Кондратюк", "Моніторн", "Гідропарк",
+        "Зоряна", "Київська", "Топол", "Сокол", "Ігрень", "Амур",
     ]
     seen = {}
 
     def fetch_q(q):
-        return yasno_get("streets", {"regionId": 3, "dsoId": 301, "cityId": 5, "query": q})
+        return yasno_get("streets", {"regionId": 3, "dsoId": 301, "cityId": dnipro_city_id, "query": q})
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         futs = {pool.submit(fetch_q, q): q for q in queries}
@@ -691,11 +701,11 @@ def sample_street_queues(city_id, street_id):
     return out
 
 
-def collect_major_city_street_samples(cities, refresh=False):
+def collect_major_city_street_samples(cities, refresh=False, refresh_geo=False):
     cache = {} if refresh else load_json_cache("major_city_samples.json", {})
     if cache.get("samples"):
         return cache["samples"]
-    geo_cache = {} if refresh else load_json_cache("nominatim_cache.json", {})
+    geo_cache = {} if refresh_geo else load_json_cache("nominatim_cache.json", {})
     targets = []
     for c in cities:
         base = norm_name(c["value"])
@@ -762,19 +772,19 @@ def collect_major_city_street_samples(cities, refresh=False):
     return samples
 
 
-def collect_oblast_settlement_samples(cities, geonames_idx, refresh=False):
+def collect_oblast_settlement_samples(cities, geonames_idx, dnipro_city_id, refresh=False, refresh_geo=False):
     cache = {} if refresh else load_json_cache("oblast_samples.json", {})
     if cache.get("samples"):
         return cache["samples"], cache.get("matched", 0)
 
-    geo_cache = {} if refresh else load_json_cache("nominatim_cache.json", {})
+    geo_cache = {} if refresh_geo else load_json_cache("nominatim_cache.json", {})
     to_query = []
     matched = 0
     nom_fallback = 0
     live_calls = 0
     for c in cities:
         cid, cval = c["id"], c["value"]
-        if cid == 5:
+        if cid == dnipro_city_id:
             continue  # Dnipro handled separately in detail
         coords = match_city_coords(cval, geonames_idx)
         if not coords:
@@ -815,12 +825,12 @@ def collect_oblast_settlement_samples(cities, geonames_idx, refresh=False):
     return samples, matched
 
 
-def collect_dnipro_samples(streets, refresh=False):
+def collect_dnipro_samples(streets, dnipro_city_id, refresh=False, refresh_geo=False):
     cache = {} if refresh else load_json_cache("dnipro_samples.json", {})
     if cache.get("samples"):
         return cache["samples"], cache.get("streets_geocoded", 0)
 
-    geo_cache = {} if refresh else load_json_cache("nominatim_cache.json", {})
+    geo_cache = {} if refresh_geo else load_json_cache("nominatim_cache.json", {})
     # Prioritize signature arterials across all banks, then evenly sample up to 160 streets total
     priority = []
     rest = []
@@ -838,7 +848,7 @@ def collect_dnipro_samples(streets, refresh=False):
 
     street_queues = {}
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futs = {pool.submit(sample_street_queues, 5, st["id"]): st for st in picked}
+        futs = {pool.submit(sample_street_queues, dnipro_city_id, st["id"]): st for st in picked}
         for fut in as_completed(futs):
             st = futs[fut]
             try:
@@ -1154,18 +1164,30 @@ def build_dnipro_layers(districts_raw, dnipro_samples, proj):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--refresh", action="store_true", help="ignore cached HTTP downloads and re-fetch")
+    ap.add_argument(
+        "--refresh-queues",
+        action="store_true",
+        help="re-fetch YASNO cities/streets/queues while reusing cached boundaries and Nominatim coordinates",
+    )
     args = ap.parse_args(argv)
 
+    refresh_q = args.refresh or args.refresh_queues
     border_geo, raions_geo = load_boundaries(refresh=args.refresh)
     hr_feats = load_hromadas(refresh=args.refresh)
     districts_raw = load_dnipro_districts(refresh=args.refresh)
     geonames_idx, _ = load_geonames(border_geo, refresh=args.refresh)
-    cities = fetch_all_yasno_cities(refresh=args.refresh)
+    cities = fetch_all_yasno_cities(refresh=refresh_q)
+    dnipro_city_id = find_dnipro_city_id(cities)
+    log(f"Resolved YASNO cityId for м. Дніпро: {dnipro_city_id}")
 
-    oblast_samples, matched_cities = collect_oblast_settlement_samples(cities, geonames_idx, refresh=args.refresh)
-    major_samples = collect_major_city_street_samples(cities, refresh=args.refresh)
-    dnipro_streets = collect_dnipro_streets(refresh=args.refresh)
-    dnipro_samples, dnipro_geocoded = collect_dnipro_samples(dnipro_streets, refresh=args.refresh)
+    oblast_samples, matched_cities = collect_oblast_settlement_samples(
+        cities, geonames_idx, dnipro_city_id, refresh=refresh_q, refresh_geo=args.refresh
+    )
+    major_samples = collect_major_city_street_samples(cities, refresh=refresh_q, refresh_geo=args.refresh)
+    dnipro_streets = collect_dnipro_streets(dnipro_city_id, refresh=refresh_q)
+    dnipro_samples, dnipro_geocoded = collect_dnipro_samples(
+        dnipro_streets, dnipro_city_id, refresh=refresh_q, refresh_geo=args.refresh
+    )
 
     all_oblast_samples = oblast_samples + major_samples + dnipro_samples
 
