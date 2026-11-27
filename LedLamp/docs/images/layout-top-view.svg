@@ -85,13 +85,11 @@
   <rect x="-6" y="65.9" width="12" height="52.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
   <text x="0" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">Moes</text>
 
-  <!-- Central ceiling bolt hub at (0, 0) + optional North dowel holes -->
-  <circle cx="0" cy="0" r="15" fill="#2c5d7c" stroke="#fff" stroke-width="1.5"/>
-  <circle cx="0" cy="0" r="3.5" fill="#fff"/>
-  <circle cx="-34" cy="-40" r="7" fill="#3d7ea6"/>
-  <circle cx="-34" cy="-40" r="2.8" fill="#eef1f4" stroke="#1b435d" stroke-width="1.3"/>
-  <circle cx="34"  cy="-40" r="7" fill="#3d7ea6"/>
-  <circle cx="34"  cy="-40" r="2.8" fill="#eef1f4" stroke="#1b435d" stroke-width="1.3"/>
+  <!-- Central recessed M5 hub cup at (0, 0) (OD 20 mm / Ø 25 mm 45° cone / Ø 13.6 mm bore) -->
+  <circle cx="0" cy="0" r="15" fill="#3d7ea6" stroke="#fff" stroke-width="1.4"/>
+  <circle cx="0" cy="0" r="12.5" fill="#2c5d7c" stroke="#cfd8e0" stroke-width="1"/>
+  <circle cx="0" cy="0" r="6.8" fill="#1b435d" stroke="#fff" stroke-width="0.9"/>
+  <circle cx="0" cy="0" r="3.1" fill="#fff"/>
 
   <!-- 12 integrated PETG snap-in cable saddles (230V on NW, 24V on E+bypass, LED on SW->center) -->
   <g fill="#f5c451" stroke="#1b435d" stroke-width="0.9">

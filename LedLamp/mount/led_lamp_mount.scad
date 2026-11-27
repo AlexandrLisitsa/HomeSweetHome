@@ -12,12 +12,14 @@
 //       * Every narrow ray takes 1 centered 20 mm thermal tape strip (~52-67 % base contact),
 //         orients all fins radially from (0, 0), and keeps every bare spot <= 46.3 mm (< 59 mm L_c).
 //   - Monolithic 1-piece black PETG ceiling carrier + 100%-printed snap-fit retention (zero M3 hardware):
-//       * Single-piece X-truss carrier mounts on the central ceiling bolt + 10 mm washer at (0, 0),
+//       * Single-piece X-truss carrier mounts on the recessed 2-piece M5 ceiling hub cup
+//         (hub_cup: OD 20.0 mm x 18.0 mm into the Ø 52 mm ceiling box for M5x16 bolt + Ø 9.8 mm washer,
+//         45-deg self-centering cone flush in hub, conical Ø 6.2->8.0 mm bore for bar tilt/offset),
 //         with off-center bays at +96 mm (Eurolamp PS-150W) and -92 mm (Moes ZLD-RCW), recessed to
 //         1.2 mm from the ceiling so pan clearance stays 4.4 mm at 36.0 mm standoff height.
 //       * Integrated 3-gang WAGO 221-412 ceiling dock + flat-printed 40 deg dovetail keeper bar
 //         (clip_wago) beside the South-Left arm transitions 1.5 mm2 pan buses cleanly to flexible
-//         0.75-1.0 mm2 Moes output tails (12.6 mm total drop -> 5.9 mm clear over 18.5 mm fins).
+//         0.75-1.0 mm2 Moes output tails (12.6 mm total drop -> 4.9 mm clear over 18.5 mm fins).
 //       * 12 integrated snap-in black PETG cable channels ("bus saddles") molded on the X-truss arms
 //         separate 230 V AC (North-Left), 24 V DC PSU->Moes (East arms + Hub-Right bypass), and
 //         3-wire LED output -> WAGO/center wire hole (South-Left arm) cleanly above all heatsinks.
@@ -25,14 +27,14 @@
 //         off-center lamp wire hole (+-2 cm) fits cleanly with no rework.
 //       * Side-printed U-clips (clip_psu x2, clip_moes x1) print flat in XY for continuous
 //         perimeter fiber strength and lock with zero resting strain into bridged tower windows.
-//       * Single-color black PETG print (all 9 parts: carrier + 2x clip_psu + clip_moes +
+//       * Single-color black PETG print (all 10 parts: carrier + hub_cup + 2x clip_psu + clip_moes +
 //         clip_wago + 4x standoff) on one Bambu Lab P2S build plate
 //         (plate_all: 222.4 x 245.1 mm <= 256 x 256 mm, zero supports).
 //         (Blue CAD color is used in renders solely for contrast against matte-black heatsinks.)
 //
 // Render any part or view:
 //   Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_mount.scad -Part <name>
-//   Printable parts: carrier, clip_psu, clip_moes, clip_wago, standoff, plate_all, fit_template
+//   Printable parts: carrier, hub_cup, hub_test, clip_psu, clip_moes, clip_wago, standoff, plate_all, fit_template
 //   Preview views:   assembly, section
 //
 // Coordinates:
@@ -137,13 +139,20 @@ moes_win_z1    = 11.5;     // catch ledge height inside Moes tower window
 moes_leg_t     = 2.0;      // U-clip cantilever arm thickness (prints flat in XY)
 moes_tooth_d   = 1.5;      // inward catch tooth depth for Moes clip
 
-/* [Central ceiling bolt & optional anti-rotation dowel bores] */
-ceiling_bolt_d = 6.5;      // central M6 bolt clearance (use 8.5 for M8)
-hub_d          = 30.0;     // central hub OD at (0, 0) for 10 mm washer + bolt head
-hub_h          = 7.0;      // hub & X-truss arm thickness from ceiling face
-aux_dowel_d    = 4.8;      // optional 4.5 mm ceiling screw/dowel bores in North arms
-aux_dowel_x    = 34.0;     // X offset on North X-truss arms
-aux_dowel_y    = -40.0;    // Y offset in print frame (assy y = +40.0)
+/* [Recessed 2-piece M5 ceiling hub cup (Ø 52.2 mm box, 21.8 mm deep bar, M5x16 + Ø 9.8 mm washer)] */
+hub_d             = 30.0;  // central hub OD at (0, 0)
+hub_h             = 7.0;   // hub & X-truss arm thickness from ceiling face
+hub_cup_protrude  = 18.0;  // projects 18.0 mm up into ceiling box (~3.8 mm clear of steel bar)
+hub_cup_h         = hub_cup_protrude + hub_h;  // 25.0 mm total (flush with room face of hub)
+hub_cup_od        = 20.0;  // 14-17 mm radial clearance inside Ø 52.2 mm box around bolts & wires
+hub_cup_id        = 13.6;  // 3.2 mm solid wall; fits Ø 9.8 mm washer + any Phillips screwdriver
+hub_cup_flange_d  = 25.0;  // 45-deg self-centering cone flare flush into 30 mm carrier hub
+hub_cup_cone_h    = 2.5;   // exact 45-deg cone height (support-free in both cup & carrier)
+hub_cup_rim_h     = 1.0;   // top flush cylinder inside carrier hub
+hub_cup_seat_t    = 4.0;   // solid washer floor (M5x16 + 1 mm washer -> 7.2 mm thread bite in bar)
+hub_cup_bore_top  = 8.0;   // widened top exit toward bar for M5 thread tilt
+hub_cup_bore_seat = 6.2;   // washer bearing bore (full 1.8 mm radial seat for Ø 9.8 mm washer)
+hub_cup_fit_clear = 0.2;   // +0.20 mm radial fit clearance in hub socket (0.40 mm diametral)
 
 /* [Off-center bay coordinates (assembly: PSU at +Y, Moes at -Y)] */
 psu_assy_y     = 96.0;
@@ -310,6 +319,24 @@ module wago_dock_cut() {
       cube([3.6, 1.15, wago_track_h + 2 * eps]);
 }
 
+// 45-deg countersunk central hub socket matching hub_cup_part() (zero overhangs in print frame).
+module hub_socket_cut() {
+  r_shaft = hub_cup_od / 2.0 + hub_cup_fit_clear;      // 10.20 mm (Ø 20.4 mm)
+  r_rim   = hub_cup_flange_d / 2.0 + hub_cup_fit_clear; // 12.70 mm (Ø 25.4 mm)
+  z_cone0 = hub_h - hub_cup_rim_h - hub_cup_cone_h;   // 3.5 mm
+  z_rim0  = hub_h - hub_cup_rim_h;                    // 6.0 mm
+
+  rotate_extrude($fn = 64)
+    polygon([
+      [0.0,     -eps],
+      [r_shaft, -eps],
+      [r_shaft, z_cone0],
+      [r_rim,   z_rim0],
+      [r_rim,   hub_h + eps],
+      [0.0,     hub_h + eps]
+    ]);
+}
+
 // Side-printed PETG snap-fit U-clip (prints flat in XY for continuous fiber strength).
 module snap_clip_part(comp_w, comp_h, win_z1, leg_t, tooth_d) {
   u_in    = comp_w / 2 + wall_t + clip_xy_clear;
@@ -403,9 +430,8 @@ module carrier_part() {
         translate([ 19.5,   0.0]) rounded_rect_2d(12.0, 15.0, 3.0);
         translate([-19.5,   4.0]) rounded_rect_2d(12.0, 14.0, 3.0);
         for (sx = [-1, 1]) {
-          // Twin North arms tying hub to PSU bay (+ optional anti-rotation dowel bosses)
+          // Twin North arms tying hub to PSU bay
           bar_2d([sx * 6.0, -8.0], [sx * 54.0, psu_arm_y], 12.0);
-          translate([sx * aux_dowel_x, aux_dowel_y]) circle(d = 14.0, $fn = 32);
           translate([sx * 100.0, psu_tab_y]) rounded_rect_2d(14.0, 11.0, 2.5);
           // Twin South arms tying hub to Moes bay
           bar_2d([sx * 5.0,  8.0], [sx * 28.0, moes_cy - moes_w / 2 - wall_t / 2], 10.0);
@@ -449,17 +475,10 @@ module carrier_part() {
       linear_extrude(height = hub_h - shelf_t + eps)
         square([moes_len, moes_w], center = true);
 
-    // 2) Central ceiling bolt bore at (0, 0)
-    translate([0, 0, -eps])
-      cylinder(d = ceiling_bolt_d, h = hub_h + 2 * eps, $fn = 32);
+    // 2) Recessed 45-deg countersunk hub socket at (0, 0) matching hub_cup_part()
+    hub_socket_cut();
 
-    // 3) Optional anti-rotation ceiling dowel bores inside North X-truss arms
-    for (sx = [-1, 1]) {
-      translate([sx * aux_dowel_x, aux_dowel_y, -eps])
-        cylinder(d = aux_dowel_d, h = hub_h + 2 * eps, $fn = 24);
-    }
-
-    // 4) Bridged snap-window cutouts through all 6 towers
+    // 3) Bridged snap-window cutouts through all 6 towers
     for (sx = [-1, 1], sy = [-1, 1]) {
       snap_tower_cut(sx * psu_strap_x, psu_cy + sy * (psu_w / 2 + wall_t / 2), psu_win_z0, psu_win_z1);
     }
@@ -548,6 +567,47 @@ module fit_template_part() {
           carrier_part();
 }
 
+module hub_cup_part() {
+  // Support-free recessed M5 ceiling hub cup (prints bar-side down at z = 0).
+  chamf_h = 0.8;
+  z_cone0 = hub_cup_h - hub_cup_rim_h - hub_cup_cone_h;  // 21.5 mm
+  z_rim0  = hub_cup_h - hub_cup_rim_h;                   // 24.0 mm
+
+  rotate_extrude($fn = 64)
+    polygon([
+      [hub_cup_bore_top  / 2.0, 0.0],
+      [hub_cup_od / 2.0 - chamf_h, 0.0],
+      [hub_cup_od        / 2.0, chamf_h],
+      [hub_cup_od        / 2.0, z_cone0],
+      [hub_cup_flange_d  / 2.0, z_rim0],
+      [hub_cup_flange_d  / 2.0, hub_cup_h],
+      [hub_cup_id        / 2.0, hub_cup_h],
+      [hub_cup_id        / 2.0, hub_cup_seat_t],
+      [hub_cup_bore_seat / 2.0, hub_cup_seat_t]
+    ]);
+}
+
+module hub_test_part() {
+  // Dedicated fast-printing ceiling test coupon (98.5 x 68.0 x 25.0 mm):
+  //   Left: Ø 68 mm ceiling flange matching carrier hub_h = 7 mm + hub_socket_cut() + twin 20 mm 230 V wire notches.
+  //   Right: 1x hub_cup_part() for test-fitting M5x16 + Ø 9.8 mm washer on the ceiling before printing plate_all.
+  translate([-18.0, 0, 0])
+    difference() {
+      union() {
+        cylinder(d = 68.0, h = 3.0, $fn = 64);
+        cylinder(d = hub_d, h = hub_h, $fn = 48);
+      }
+      hub_socket_cut();
+      for (sx = [-1, 1]) {
+        translate([sx * 25.5, 0, 1.5])
+          cube([18.0, 20.0, 3.2], center = true);
+      }
+    }
+
+  translate([34.0, 0, 0])
+    hub_cup_part();
+}
+
 module standoff_part() {
   col_r    = standoff_col_d / 2;
   ceil_r   = standoff_ceil_d / 2;
@@ -582,10 +642,14 @@ module standoff_part() {
 }
 
 module plate_all_part() {
-  // ALL 9 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 245.1 mm <= 256 x 256)!
+  // ALL 10 printed parts fit on ONE single Bambu Lab P2S build plate (222.4 x 245.1 mm <= 256 x 256)!
   // Shift raw carrier Y [-127.7, +117.4] by +5.15 mm so plate is centered at (0, 0).
   translate([0, 5.15, 0]) {
     carrier_part();
+
+    // 1x recessed M5 ceiling hub cup nested in open East window (+7.5 mm Moes, +5.7 mm standoff, +5.4 mm clip_moes)
+    translate([63.0, 54.0, 0])
+      hub_cup_part();
 
     // 4x standoffs nested symmetrically beside the Moes bay & truss arms
     for (sx = [-1, 1], py = [62.0, 99.0]) {
@@ -798,11 +862,14 @@ module assembly_geom() {
             standoff_part();
     }
 
-  // Monolithic 1-piece PETG ceiling carrier + seated WAGO keeper flipped ceiling-side-up at z = standoff_h
+  // Monolithic 1-piece PETG ceiling carrier + recessed hub_cup + WAGO keeper flipped ceiling-side-up
   translate([0, 0, standoff_h])
     rotate([180, 0, 0]) {
       color("#3d7ea6")
         carrier_part();
+      color("#2c5d7c")
+        translate([0, 0, -hub_cup_protrude])
+          hub_cup_part();
       color("#2c5d7c")
         translate([wago_cx + 1.0, wago_cy, wago_track_z0 + 0.15])
           rotate([0, 0, -90])
@@ -827,18 +894,21 @@ module assembly_geom() {
   moes_mockup();
   wago_mockup();
 
-  // Central ceiling bolt head + 10 mm washer directly under 7 mm monolithic hub
+  // M5x16 Phillips bolt + Ø 9.8 x 1.0 mm washer seated inside recessed hub_cup (engages steel bar 7.2 mm)
   color("#c8ced6") {
-    translate([0, 0, standoff_h - hub_h - 1.5])
-      cylinder(d = 14.0, h = 1.5, $fn = 32);
-    translate([0, 0, standoff_h - hub_h - 5.5])
-      cylinder(d = 10.0, h = 4.0, $fn = 6);
+    z_seat = standoff_h + hub_cup_protrude - hub_cup_seat_t;  // 50.0 mm
+    translate([0, 0, z_seat - 1.0])
+      cylinder(d = 9.8, h = 1.0, $fn = 32);
+    translate([0, 0, z_seat - 1.0 - 3.2])
+      cylinder(d = 9.0, h = 3.2, $fn = 32);
+    translate([0, 0, z_seat - 1.0])
+      cylinder(d = 5.0, h = 16.0, $fn = 24);
   }
 }
 
 module section_geom() {
-  // Cut along x = 0 keeping x <= 0 so the +X side camera shows the central bolt
-  // hub, Moes snap-fit U-clip, WAGO 221-412 dock, PSU at +Y,
+  // Cut along x = 0 keeping x <= 0 so the +X side camera shows the recessed hub_cup + M5x16
+  // bolt, Moes snap-fit U-clip, WAGO 221-412 dock, PSU at +Y,
   // all 4 Y-axis sunburst heatsinks, straight 54 mm lamp walls, and 90.0 mm drop.
   intersection() {
     assembly_geom();
@@ -851,6 +921,10 @@ module section_geom() {
 
 if (part == "carrier") {
   carrier_part();
+} else if (part == "hub_cup") {
+  hub_cup_part();
+} else if (part == "hub_test") {
+  hub_test_part();
 } else if (part == "clip_psu") {
   clip_psu_part();
 } else if (part == "clip_moes") {

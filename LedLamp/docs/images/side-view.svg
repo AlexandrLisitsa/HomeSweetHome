@@ -3,8 +3,12 @@
 
 <!-- Ceiling slab (section along Y: x=40..540 maps y_assy=-250..+250, center x=290, ceiling y=24) -->
 <rect x="20" y="6" width="560" height="18" fill="#eceff2"/>
-<line x1="20" y1="24" x2="580" y2="24" stroke="#9aa3ad" stroke-width="1.5"/>
-<text x="28" y="18" font-size="9" fill="#7a838e">cool ceiling (~22 °C): 1-pc PETG snap carrier + 24-ray sunburst + 36 mm standoffs</text>
+<rect x="263.9" y="2.5" width="52.2" height="21.5" fill="#dce1e7" stroke="#9aa3ad" stroke-width="1"/>
+<rect x="278" y="0" width="24" height="2.6" fill="#6d7176"/>
+<line x1="20" y1="24" x2="263.9" y2="24" stroke="#9aa3ad" stroke-width="1.5"/>
+<line x1="316.1" y1="24" x2="580" y2="24" stroke="#9aa3ad" stroke-width="1.5"/>
+<text x="28" y="18" font-size="9" fill="#7a838e">cool ceiling (~22 °C): 1-pc PETG carrier</text>
+<text x="325" y="18" font-size="9" fill="#7a838e">Ø 52 mm box + hub_cup + 36 mm standoffs</text>
 
 <!-- 2 slim PETG screw sleeves (Ø 12 mm shaft, Ø 16 mm ends, projected at R = +-200 -> x = 90 and 490) -->
 <g fill="#3d7ea6" stroke="#2c5d7c" stroke-width="1" opacity=".65">
@@ -26,15 +30,18 @@
   <rect x="420.0" y="59.4" width="100.3" height="1"/>
 </g>
 
-<!-- Monolithic X-truss carrier + cable saddles (z=31..37) + central bolt at (0, 0) -->
+<!-- Monolithic X-truss carrier + cable saddles (z=31..37) + recessed hub_cup in Ø52 ceiling box -->
 <rect x="221" y="24" width="136" height="5" fill="#3d7ea6" fill-opacity=".35" stroke="#3d7ea6" stroke-dasharray="3 2"/>
 <rect x="234" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
 <rect x="262" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
 <rect x="310" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
 <rect x="336" y="31" width="10" height="6" rx="1" fill="#f5c451" stroke="#1b435d" stroke-width="0.8"/>
 <rect x="275" y="24" width="30" height="7" fill="#3d7ea6" stroke="#2c5d7c"/>
-<rect x="283" y="31" width="14" height="1.5" fill="#c8ced6" stroke="#4a525c"/>
-<rect x="285" y="32.5" width="10" height="4" fill="#c8ced6" stroke="#4a525c"/>
+<polygon points="280,6 300,6 300,27.5 302.5,30 302.5,31 277.5,31 277.5,30 280,27.5" fill="#2c5d7c" stroke="#1b435d" stroke-width="0.8"/>
+<rect x="283.2" y="10" width="13.6" height="21.2" fill="#e6ecf2"/>
+<rect x="285.1" y="10" width="9.8" height="1" fill="#9aa3ad"/>
+<rect x="285.5" y="11" width="9" height="3.2" rx="1" fill="#c8ced6" stroke="#4a525c" stroke-width="0.7"/>
+<rect x="287.5" y="0" width="5" height="10" fill="#aab2bb"/>
 
 <!-- Moes ZLD-RCW at -Y chord (x = 177.6..218.4, recessed 1.2 mm, 3.0 mm U-clip at bottom y=49.2..52.2) -->
 <rect x="174.2" y="24" width="47.6" height="20" fill="none" stroke="#3d7ea6" stroke-width="3.4"/>
