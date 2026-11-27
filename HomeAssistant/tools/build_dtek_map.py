@@ -35,6 +35,7 @@ KYIV = ZoneInfo("Europe/Kyiv")
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = ROOT / ".state" / "dtek-map-cache"
 OUT_PATH = ROOT / "config" / "www" / "dtek-map-data.json"
+ANCHORS_PATH = ROOT / "config" / "dtek" / "dtek_map_anchors.json"
 
 REGIONY_URL = "https://raw.githubusercontent.com/slawomirmatuszak/ukrainian_geodata/main/regiony.geojson"
 RAYONY_URL = "https://raw.githubusercontent.com/slawomirmatuszak/ukrainian_geodata/main/rayony.geojson"
@@ -993,7 +994,35 @@ def counts_for_shares(counts, shares):
     return {q: int(counts[q]) for q in shares if counts.get(q)}
 
 
-def build_hromadas(hr_feats, samples, proj):
+def _pick_diverse_places(place_queues, limit):
+    """Pick up to `limit` places covering as many distinct queues as possible."""
+    if not place_queues:
+        return []
+    ranked = sorted(
+        place_queues.items(),
+        key=lambda kv: (-sum(kv[1].values()), -len(kv[1]), kv[0]),
+    )
+    picked = []
+    covered_q = set()
+    for _ in range(limit):
+        best = None
+        best_score = None
+        for place, qc in ranked:
+            if place in picked:
+                continue
+            new_q = len(set(qc) - covered_q)
+            score = (new_q > 0, new_q, sum(qc.values()), len(qc))
+            if best is None or score > best_score:
+                best = place
+                best_score = score
+        if best is None:
+            break
+        picked.append(best)
+        covered_q.update(place_queues[best])
+    return picked
+
+
+def build_hromadas(hr_feats, samples, proj, anchor_meta=None):
     hr_polys = []
     for idx, f in enumerate(hr_feats):
         g = f["geometry"]
@@ -1012,6 +1041,7 @@ def build_hromadas(hr_feats, samples, proj):
             "clon": clon,
             "clat": clat,
             "counts": Counter(),
+            "place_queues": defaultdict(Counter),
         })
 
     for s in samples:
@@ -1027,24 +1057,53 @@ def build_hromadas(hr_feats, samples, proj):
                 hit = best
         if hit is not None:
             hit["counts"][q] += 1
+            if s.get("place"):
+                hit["place_queues"][s["place"]][q] += 1
 
     sampled_hr = [h for h in hr_polys if h["counts"]]
     out = []
+    hr_anchors = []
+    hr_neighbors = {}
+    dnipro_hr_id = None
     for h in hr_polys:
         n = sum(h["counts"].values())
+        dists = sorted(
+            (((h["clon"] - s["clon"]) ** 2 + (h["clat"] - s["clat"]) ** 2, s)
+             for s in sampled_hr if s["id"] != h["id"]),
+            key=lambda it: it[0],
+        )[:3]
+        hr_neighbors[h["id"]] = [
+            [s["id"], round(1.0 / (math.sqrt(d2) + 0.04), 4)]
+            for d2, s in dists
+        ]
         if n > 0:
             shares, dom = shares_from_counts(h["counts"])
         else:
-            dists = sorted(
-                (((h["clon"] - s["clon"]) ** 2 + (h["clat"] - s["clat"]) ** 2, s) for s in sampled_hr),
-                key=lambda it: it[0],
-            )[:3]
             w_counts = defaultdict(float)
             for d2, s in dists:
                 w = 1.0 / (math.sqrt(d2) + 0.04)
                 for q, cnt in s["counts"].items():
                     w_counts[q] += w * cnt
             shares, dom = shares_from_counts(w_counts)
+        if h["name"] == "Дніпровська міська громада":
+            dnipro_hr_id = h["id"]
+        else:
+            major_pq = {p: qc for p, qc in h["place_queues"].items() if " · " in p}
+            settle_pq = {p: qc for p, qc in h["place_queues"].items()
+                         if " · " not in p and re.match(r"^(?:м\.|смт\.?|с-ще|с\.)\s", p)}
+            anchors = []
+            for p in _pick_diverse_places(major_pq, 3):
+                city, street = p.split(" · ", 1)
+                anchors.append({"type": "street", "city": city, "street": street})
+            need = max(1, 3 - len(anchors))
+            for p in _pick_diverse_places(settle_pq, need):
+                anchors.append({"type": "settlement", "city": p})
+            if anchors:
+                hr_anchors.append({
+                    "id": h["id"],
+                    "mixed": len(h["counts"]) > 1,
+                    "anchors": anchors,
+                })
         simp_geo = [dp_simplify(r, 0.0038) for r in h["rings_geo"]]
         rings_xy = [[proj(lo, la) for lo, la in r] for r in simp_geo if len(r) >= 4]
         cx, cy = proj(h["clon"], h["clat"])
@@ -1061,12 +1120,17 @@ def build_hromadas(hr_feats, samples, proj):
             "d": dom,
             "n": n,
         })
+    if anchor_meta is not None:
+        anchor_meta["dnipro_hromada_id"] = dnipro_hr_id
+        anchor_meta["hromadas"] = hr_anchors
+        anchor_meta["hromada_neighbors"] = hr_neighbors
     return out
 
 
-def build_dnipro_layers(districts_raw, dnipro_samples, proj):
+def build_dnipro_layers(districts_raw, dnipro_samples, proj, anchor_meta=None):
     districts_out = []
     quarters_out = []
+    quarter_anchors = []
     dn_minx, dn_miny, dn_maxx, dn_maxy = 9999.0, 9999.0, -9999.0, -9999.0
 
     for idx, d in enumerate(districts_raw):
@@ -1140,6 +1204,18 @@ def build_dnipro_layers(districts_raw, dnipro_samples, proj):
             if used_names[qname] > 1:
                 qname = f"{qname} #{used_names[qname]}"
             top_streets = [p for p, _ in Counter(it["place"] for it in c["items"]).most_common(2)]
+            q_pq = defaultdict(Counter)
+            for it in c["items"]:
+                if it.get("place"):
+                    q_pq[it["place"]][it["q"]] += 1
+            anchor_streets = _pick_diverse_places(q_pq, 2)
+            if "Покровський" in qname and "вул. Кондратюка Юрія" not in anchor_streets:
+                anchor_streets.append("вул. Кондратюка Юрія")
+            quarter_anchors.append({
+                "quarter_id": f"q{idx}_{ci}",
+                "district_id": f"d{idx}",
+                "streets": anchor_streets,
+            })
             quarters_out.append({
                 "id": f"q{idx}_{ci}",
                 "name": qname,
@@ -1154,6 +1230,8 @@ def build_dnipro_layers(districts_raw, dnipro_samples, proj):
                 "n": len(c["items"]),
             })
 
+    if anchor_meta is not None:
+        anchor_meta["dnipro_quarters"] = quarter_anchors
     dn_cx = (dn_minx + dn_maxx) * 0.5
     dn_cy = (dn_miny + dn_maxy) * 0.5
     dn_scale = min(620.0 / max(10.0, (dn_maxx - dn_minx) * 1.18), 400.0 / max(10.0, (dn_maxy - dn_miny) * 1.22))
@@ -1202,8 +1280,9 @@ def main(argv=None):
                 all_lats.append(pt[1])
     proj = make_projector((min(all_lons), min(all_lats), max(all_lons), max(all_lats)), 620.0, 400.0, 12.0)
 
-    hromadas = build_hromadas(hr_feats, all_oblast_samples, proj)
-    districts, quarters, dnipro_cam = build_dnipro_layers(districts_raw, dnipro_samples, proj)
+    anchor_meta = {}
+    hromadas = build_hromadas(hr_feats, all_oblast_samples, proj, anchor_meta=anchor_meta)
+    districts, quarters, dnipro_cam = build_dnipro_layers(districts_raw, dnipro_samples, proj, anchor_meta=anchor_meta)
     raions_paths = [rings_to_svg_path([[proj(lo, la) for lo, la in r["ring"]]], dec=1) for r in raions_geo]
     ob_rivers = [
         "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in (proj(lo, la) for lo, la in rv))
@@ -1252,7 +1331,20 @@ def main(argv=None):
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
     OUT_PATH.write_bytes(text.encode("utf-8"))
+    anchors_payload = {
+        "version": 1,
+        "generated_at": payload["generated_at"],
+        "dnipro_hromada_id": anchor_meta.get("dnipro_hromada_id"),
+        "hromadas": anchor_meta.get("hromadas", []),
+        "hromada_neighbors": anchor_meta.get("hromada_neighbors", {}),
+        "dnipro_quarters": anchor_meta.get("dnipro_quarters", []),
+    }
+    ANCHORS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    anchors_text = json.dumps(anchors_payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    ANCHORS_PATH.write_bytes(anchors_text.encode("utf-8"))
     log(f"Wrote {OUT_PATH} ({len(text.encode('utf-8'))} bytes)")
+    log(f"Wrote {ANCHORS_PATH} ({len(anchors_text.encode('utf-8'))} bytes, "
+        f"{len(anchors_payload['hromadas'])} hromadas, {len(anchors_payload['dnipro_quarters'])} quarters)")
     log("Stats: " + json.dumps(payload["stats"], ensure_ascii=False))
     log("Queues seen: " + ", ".join(queues_seen))
     return 0

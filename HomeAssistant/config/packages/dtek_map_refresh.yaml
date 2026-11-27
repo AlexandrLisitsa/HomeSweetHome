@@ -1,0 +1,158 @@
+# ---------------------------------------------------------------------------
+# DTEK map queue refresh — keeps config/www/dtek-map-data.json in sync with
+# YASNO queue assignments once per day (04:30) and whenever sensor.dtek_queue
+# changes. Uses a single one-shot Python process launched on demand by HA:
+# zero background daemons, zero idle CPU/RAM.
+# ---------------------------------------------------------------------------
+
+input_boolean:
+  dtek_map_refresh_force:
+    name: "DTEK map refresh force"
+    icon: mdi:refresh
+    initial: false
+
+command_line:
+  - sensor:
+      name: "DTEK map refresh"
+      unique_id: dtek_map_refresh
+      icon: mdi:map-sync
+      command: >-
+        python3 /config/dtek/dtek_map_refresh.py --queue "{{ states('sensor.dtek_queue') }}"{% if is_state('input_boolean.dtek_map_refresh_force', 'on') %} --force{% endif %}
+      # Only refreshed on automation / manual triggers; once a year avoids an
+      # idle timer while keeping initial boot validation cleanly covered.
+      scan_interval: 31536000
+      command_timeout: 900
+      value_template: "{{ value_json.status }}"
+      json_attributes:
+        - last_action
+        - trigger_reason
+        - last_run_at
+        - last_ok_at
+        - map_generated_at
+        - duration_s
+        - home_queue
+        - dnipro_city_id
+        - requests
+        - retries
+        - rate_limit_hits
+        - errors_count
+        - hromadas_ok
+        - hromadas_total
+        - quarters_ok
+        - quarters_total
+        - samples
+        - error
+        - failed_targets
+        - log_file
+
+template:
+  - binary_sensor:
+      - name: "DTEK map refresh problem"
+        unique_id: dtek_map_refresh_problem
+        device_class: problem
+        icon: mdi:map-alert
+        state: >-
+          {% set s = states('sensor.dtek_map_refresh') %}
+          {% set ok_at = state_attr('sensor.dtek_map_refresh', 'last_ok_at') %}
+          {% set dt = as_datetime(ok_at) if ok_at else none %}
+          {{ s in ['error', 'unavailable', 'unknown']
+             or dt is none
+             or (now() - dt) > timedelta(hours=48) }}
+        attributes:
+          last_action: "{{ state_attr('sensor.dtek_map_refresh', 'last_action') }}"
+          trigger_reason: "{{ state_attr('sensor.dtek_map_refresh', 'trigger_reason') }}"
+          last_ok_at: "{{ state_attr('sensor.dtek_map_refresh', 'last_ok_at') }}"
+          error: "{{ state_attr('sensor.dtek_map_refresh', 'error') }}"
+          failed_targets: "{{ state_attr('sensor.dtek_map_refresh', 'failed_targets') or [] }}"
+          log_file: "{{ state_attr('sensor.dtek_map_refresh', 'log_file') }}"
+
+script:
+  dtek_map_refresh_now:
+    alias: "DTEK map — refresh queues now"
+    icon: mdi:map-refresh
+    mode: single
+    sequence:
+      - service: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.dtek_map_refresh_force
+      - service: homeassistant.update_entity
+        continue_on_error: true
+        target:
+          entity_id: sensor.dtek_map_refresh
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.dtek_map_refresh_force
+
+automation:
+  - id: dtek_map_refresh_auto
+    alias: "🗺️ DTEK map — daily & queue-change queue refresh"
+    mode: single
+    trigger:
+      - id: daily
+        platform: time
+        at: "04:30:00"
+      - id: queue_changed
+        platform: state
+        entity_id: sensor.dtek_queue
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'daily'
+             or (trigger.from_state is not none and trigger.to_state is not none
+                 and trigger.from_state.state not in ['unknown', 'unavailable', 'none', '']
+                 and trigger.to_state.state not in ['unknown', 'unavailable', 'none', '']
+                 and trigger.from_state.state != trigger.to_state.state) }}
+    action:
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_map_refresh
+
+  - id: dtek_map_refresh_failed
+    alias: "⚠️ Alert: DTEK map queue refresh failed"
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.dtek_map_refresh
+        to: "error"
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is none or trigger.from_state.state != 'error' }}
+    action:
+      - variables:
+          err: "{{ state_attr('sensor.dtek_map_refresh', 'error') or 'unknown error' }}"
+          reason: "{{ state_attr('sensor.dtek_map_refresh', 'trigger_reason') or '?' }}"
+          reqs: "{{ state_attr('sensor.dtek_map_refresh', 'requests') or 0 }}"
+          retries: "{{ state_attr('sensor.dtek_map_refresh', 'retries') or 0 }}"
+          hits_429: "{{ state_attr('sensor.dtek_map_refresh', 'rate_limit_hits') or 0 }}"
+          log_file: "{{ state_attr('sensor.dtek_map_refresh', 'log_file') or '/config/dtek/map_refresh.log' }}"
+          failed: "{{ (state_attr('sensor.dtek_map_refresh', 'failed_targets') or []) | join(', ') }}"
+      - service: persistent_notification.create
+        data:
+          notification_id: dtek_map_refresh_error
+          title: "DTEK map queue refresh failed"
+          message: >-
+            Trigger: {{ reason }} | Error: {{ err }}
+            Requests: {{ reqs }}, Retries: {{ retries }}, HTTP 429: {{ hits_429 }}
+            {% if failed %}Failed targets: {{ failed }}{% endif %}
+            Inspect log: `tail -n 40 {{ log_file }}`
+            Retry manually: `script.dtek_map_refresh_now`
+      - service: notify.household
+        data:
+          title: "⚠️ DTEK map refresh failed"
+          message: "Map queue sync failed ({{ reason }}): {{ err }}. Check {{ log_file }}."
+          data:
+            tag: dtek_map_refresh
+
+  - id: dtek_map_refresh_recovered
+    alias: "✅ DTEK map queue refresh recovered"
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.dtek_map_refresh
+        from: "error"
+        to: "ok"
+    action:
+      - service: persistent_notification.dismiss
+        data:
+          notification_id: dtek_map_refresh_error

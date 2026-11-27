@@ -31,6 +31,8 @@ jobs:
       - run: pip install -r HomeAssistant/tools/requirements.txt
       - name: DTEK schedule maths
         run: python HomeAssistant/tools/test_dtek_schedule.py
+      - name: DTEK map queue refresh
+        run: python HomeAssistant/tools/test_dtek_map_refresh.py
       - name: DTEK package templates
         run: python HomeAssistant/tools/check_dtek_templates.py
       - name: Automations and IR bridge scripts

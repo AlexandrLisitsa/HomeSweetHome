@@ -1097,6 +1097,21 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
         [fillsOf(emOtherOblast.root).h0, fillsOf(emOtherOblast.root).h1, fillsOf(emOtherOblast.root).h2]]
         .flat().some((f) => f === "url(#ds-map-emerg)"),
       false);
+
+    // Map cache-buster picks up map_generated_at from sensor.dtek_map_refresh
+    const fetchedUrls = [];
+    const L3 = loadCard(FILE, { Date: pinnedDate(13, 39) });
+    L3.sandbox.fetch = (u) => { fetchedUrls.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve(sampleMap) }); };
+    L3.sandbox.window.location = { protocol: "https:" };
+    const rc = new L3.Card();
+    rc.setConfig({ blocks: ["hero"] });
+    rc.hass = mkHass({
+      "sensor.dtek_shutdowns": S("ok", { queue: "13.1", all_queues: queues18, today: TODAY }),
+      "sensor.dtek_map_refresh": S("ok", { map_generated_at: "2026-11-28T04:32:10+02:00" }),
+    });
+    await settle();
+    eq("map fetch URL uses map_generated_at cache-buster from sensor.dtek_map_refresh",
+      fetchedUrls.length === 1 && fetchedUrls[0].indexOf("2026-11-28T04") >= 0, true);
   }
 
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"

@@ -548,3 +548,13 @@ keeps `ScheduleApplies` across the oblast, `mapEmergencyAreas()` hatches the nam
 raions and city on the map (mapping renamed Самарівський to `Новомосковський район`
 in the static geometry) and marks their hover-card queues as `Emergency`, leaving
 unaffected raions on their stabilisation schedules.
+
+Because YASNO occasionally renumbers queues and street/city IDs, `config/dtek/dtek_map_refresh.py`
+and `config/packages/dtek_map_refresh.yaml` run a one-shot, rate-limited (<= 4 req/s
+over one persistent TLS connection with incremental exponential backoff and HTTP 429
+circuit breakers) refresh using `config/dtek/dtek_map_anchors.json`: daily at `04:30`
+and whenever `sensor.dtek_queue` changes to a different queue. It leaves zero idle
+processes or leftover `.tmp` files behind, exposes health via `sensor.dtek_map_refresh`
+and `binary_sensor.dtek_map_refresh_problem`, logs atomically (capped at 200 lines) to
+`/config/dtek/map_refresh.log`, and prompts cards to re-fetch `dtek-map-data.json` via
+`map_generated_at`. Manually trigger anytime with `script.dtek_map_refresh_now`.
