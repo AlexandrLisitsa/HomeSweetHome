@@ -560,11 +560,71 @@ module clip_wago_part() {
 }
 
 module fit_template_part() {
-  translate([0, 5.15, 0])
-    linear_extrude(height = 1.6)
+  // Elevated 36.0 mm dry-fit & heatsink-positioning jig (~15 cm3 PETG, zero supports):
+  //   - 1.2 mm carrier silhouette with hollow PSU, Moes, WAGO, and Ø 20.4 mm hub openings;
+  //   - 4x 36.0 mm C-channel legs on PSU/Moes end walls stand on the steel pan at true height;
+  //   - 6x 22.0 mm U-channel clip gauges (z = 14 mm above pan) match exact clip_psu/clip_moes overhangs;
+  //   - 3x saddle/WAGO height pins (13.0 / 12.6 mm) mark lowest bus clearance over inner heatsinks.
+  template_h = 1.2;
+  clip_drop_h = 22.0;  // 36.0 - 22.0 = 14.0 mm above pan (4.5 mm below 18.5 mm heatsink fins)
+  leg_t  = 1.2;
+  wall_g = 1.1;
+
+  module jig_c_leg(cx, cy, sx, len_y, w_x) {
+    translate([cx + sx * (w_x / 2.0 - leg_t / 2.0), cy, standoff_h / 2.0])
+      cube([leg_t, len_y, standoff_h], center = true);
+    for (sy = [-1, 1]) {
+      translate([cx, cy + sy * (len_y / 2.0 - leg_t / 2.0), standoff_h / 2.0])
+        cube([w_x, leg_t, standoff_h], center = true);
+    }
+  }
+
+  module jig_clip_gauge(cx, cy_out, sy, w_x, depth_y) {
+    y_tab_c = cy_out + sy * (depth_y - 0.6) / 2.0;
+    translate([cx, y_tab_c, template_h / 2.0])
+      cube([w_x, depth_y + 0.6, template_h], center = true);
+    y_face_c = cy_out + sy * (depth_y - wall_g / 2.0);
+    translate([cx, y_face_c, clip_drop_h / 2.0])
+      cube([w_x, wall_g, clip_drop_h], center = true);
+    for (sx = [-1, 1]) {
+      translate([cx + sx * (w_x / 2.0 - wall_g / 2.0), y_tab_c, clip_drop_h / 2.0])
+        cube([wall_g, depth_y + 0.6, clip_drop_h], center = true);
+    }
+  }
+
+  module jig_l_pin(cx, cy, arm, h_p) {
+    translate([cx, cy + (arm / 2.0 - leg_t / 2.0), h_p / 2.0])
+      cube([arm, leg_t, h_p], center = true);
+    translate([cx - (arm / 2.0 - leg_t / 2.0), cy, h_p / 2.0])
+      cube([leg_t, arm, h_p], center = true);
+  }
+
+  translate([0, 5.15, 0]) {
+    linear_extrude(height = template_h)
       projection(cut = true)
         translate([0, 0, -2.0])
           carrier_part();
+
+    // 4x 36.0 mm pan legs sitting strictly on the 3.4 mm PSU & Moes short end walls
+    for (sx = [-1, 1]) {
+      jig_c_leg(sx * (psu_len  / 2.0 + wall_t / 2.0), psu_cy,  sx, 18.0, wall_t);
+      jig_c_leg(sx * (moes_len / 2.0 + wall_t / 2.0), moes_cy, sx, 16.0, wall_t);
+    }
+
+    // 6x 22.0 mm clip-outer-edge overhang gauges (4x PSU at +-79 mm, 2x Moes at 0 mm)
+    for (sx = [-1, 1], sy = [-1, 1]) {
+      jig_clip_gauge(sx * psu_strap_x, psu_cy + sy * (psu_w / 2.0 + wall_t), sy, clip_w, clip_xy_clear + psu_leg_t);
+    }
+    for (sy = [-1, 1]) {
+      jig_clip_gauge(0.0, moes_cy + sy * (moes_w / 2.0 + wall_t), sy, clip_w, clip_xy_clear + moes_leg_t);
+    }
+
+    // 3x low-point clearance pins: N-Right saddle (13 mm), S-Left saddle (13 mm), WAGO rear wall (12.6 mm)
+    jig_l_pin( 18.5, -23.8, 5.0, hub_h + 6.0);
+    jig_l_pin(-12.4,  27.8, 5.0, hub_h + 6.0);
+    translate([wago_cx - wago_v_outer + 1.0, wago_cy, wago_track_z1 / 2.0])
+      cube([2.0, 8.0, wago_track_z1], center = true);
+  }
 }
 
 module hub_cup_part() {

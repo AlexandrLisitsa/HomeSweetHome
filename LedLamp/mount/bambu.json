@@ -55,10 +55,12 @@
     "fit_template": {
       "preserve_bed_xy": false,
       "extruder": 1,
-      "plate_name": "3 Dry-fit template (1.6 mm test silhouette)",
+      "plate_name": "3 Elevated 36 mm dry-fit jig (minimal PETG, fast print)",
       "object_settings": {
         "wall_loops": "2",
-        "sparse_infill_density": "15%"
+        "sparse_infill_density": "10%",
+        "top_shell_layers": "3",
+        "bottom_shell_layers": "3"
       }
     },
     "clip_wago": {

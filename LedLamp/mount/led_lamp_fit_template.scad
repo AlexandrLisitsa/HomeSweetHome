@@ -1,27 +1,16 @@
-// Minimal-filament dry-fit & heatsink-marking template derived from carrier_part().
+// Elevated 36.0 mm dry-fit & heatsink-positioning jig derived from carrier_part().
 //
 // Purpose:
-//   Prints a thin (1.6 mm) exact XY footprint of the monolithic ceiling carrier so
-//   you can test-fit the Eurolamp PS-150W and Moes ZLD-RCW, check center-hole
-//   alignment on the lamp pan, and glue/trace all 24 heatsinks around the exact
-//   carrier keepout before printing the full-height mount.
+//   Prints an ultra-lightweight (~19 g PETG, zero supports) 3D test jig that stands
+//   on the steel lamp pan at the exact 36.0 mm standoff height so you can dry-fit
+//   Eurolamp PS-150W, Moes ZLD-RCW, and all 3x WAGO 221-412 units, physically check
+//   PSU/Moes clip overhang stops (22.0 mm -> z = 14 mm above pan) and saddle/WAGO
+//   height pins (13.0 / 12.6 mm), and bond all 24 heatsinks cleanly in one step.
 //
-// How it stays 100 % in sync with led_lamp_mount.scad:
-//   Slices carrier_part() at z = 2.0 mm (above the 1.2 mm recessed bay floor, below
-//   the 4.0 mm bay frame and 5.5 mm snap windows), yielding the identical 222.4 x 245.1 mm
-//   outer envelope with open PSU (215.6 x 53.4 mm) and Moes (91.0 x 40.8 mm) pockets.
-//
-// Render (zero supports, ~12 g PETG/PLA on Bambu Lab P2S):
-//   Prints\tools\scad_render.ps1 LedLamp\mount\led_lamp_fit_template.scad
+// Single source of truth: delegates directly to fit_template_part() in led_lamp_mount.scad
+// (identical to Plate 3 of LedLamp/mount/out/LedLamp-P2S-PETG.3mf).
 
 include <BOSL2/std.scad>
 use <led_lamp_mount.scad>
 
-template_h = 1.6;  // 8 layers @ 0.20 mm: rigid enough for dry-fit, minimal plastic
-slice_z    = 2.0;  // cross-section plane through hollow pockets + full outer profile
-
-translate([0, 5.15, 0])
-  linear_extrude(height = template_h)
-    projection(cut = true)
-      translate([0, 0, -slice_z])
-        carrier_part();
+fit_template_part();

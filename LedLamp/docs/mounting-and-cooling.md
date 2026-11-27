@@ -98,7 +98,7 @@ The ceiling electronics carrier prints as **one single monolithic piece (`carrie
 | `clip_wago` | 1 | `47.6 × 14.5 × 2.1` | Support-free flat `39.8°` dovetail keeper bar with compliant click nib locking all `3× WAGO 221-412` |
 | `standoff` | 4 | `16.0 × 16.0 × 36.0` | Sleek `Ø 12 mm` screw sleeve (`Ø 16 mm` beveled ends, `Ø 5.4 mm` bore) at `R = 200 mm` (`9 mm` clear on SE/SW) |
 | **`plate_all`** | **1** | **`222.4 × 245.1 × 36.0`** | **Plate 2: all 10 production parts (`1× carrier` + `1× hub_cup` + `2× clip_psu` + `1× clip_moes` + `1× clip_wago` + `4× standoff`) in 1 print job** |
-| **`fit_template`** | 1 | `222.4 × 245.1 × 1.6` | Plate 3: `1.6 mm` test-fit & pan-marking silhouette (hollow PSU, Moes & WAGO slots; also in `mount/led_lamp_fit_template.scad`) |
+| **`fit_template`** | 1 | `222.4 × 246.7 × 36.0` | Plate 3: lightweight **elevated 3D jig** (`15.4 cm³` / `~19.6 g` PETG): `1.2 mm` base silhouette + 4× `36 mm` C-channel pan legs + 6× `22 mm` clip overhang stops (`z = 14 mm`) + 3× saddle/WAGO height pins (`13 / 12.6 mm`); also in `mount/led_lamp_fit_template.scad` |
 
 **Fasteners & print settings (`mount/bambu.json` → `LedLamp/mount/out/LedLamp-P2S-PETG.3mf`):**
 - **Zero M3 hardware required** for PSU, Moes or WAGO retention — snaps and dovetail rails lock strictly by printed geometry.
