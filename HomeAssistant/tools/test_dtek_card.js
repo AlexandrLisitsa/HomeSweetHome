@@ -1016,6 +1016,197 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
     fire(c2.shadowRoot.querySelector('[data-act="map-home"]'), "click");
     L2.flushTimers();
     eq("returning home is saved too", JSON.parse(Object.values(store)[0]).q, null);
+
+    // Partial emergency notice (e.g. Dnipro + 4 eastern raions while YASNO queues still report ScheduleApplies)
+    const queuesAllSched = Object.assign({}, queues18, {
+      "18.1": { t: "yyyyyyyyyyyyyyyyyyyyyyyy", m: null, y: "ScheduleApplies" },
+    });
+    const partialMap = Object.assign({}, sampleMap, {
+      hromadas: sampleMap.hromadas.concat([
+        { id: "h2", short: "Самарівська", name: "Новомосковська міська громада", rayon: "Новомосковський район", path: "M70,0 L90,0 L90,20 L70,20 Z", cx: 80, cy: 10, d: "3.1", s: { "3.1": 100 }, c: { "3.1": 5 }, n: 5 },
+      ]),
+    });
+    const freshStamp = new Date(2026, 9, 17, 13, 37).toISOString();
+    const staleStamp = new Date(2026, 9, 17, 13, 4).toISOString();
+    const liveNotice = "Застосовано екстрені відключення електроенергії у Дніпрі, Дніпровському, Самарівському, Павлоградському та Синельниківському районах. В інших районах діють графіки стабілізаційних відключень.";
+    const emPartial = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city",
+      yasno_notice_text: liveNotice, yasno_notice_checked_at: freshStamp,
+    }, {
+      blocks: ["hero"],
+      states: { "binary_sensor.dtek_emergency_shutdowns": S("on") },
+      config: { map_data: partialMap },
+    });
+    const fillsOf = (root) => ({
+      h0: root.querySelector('.map-l-hr [data-reg-idx="0"]').getAttribute("fill"),
+      h1: root.querySelector('.map-l-hr [data-reg-idx="1"]').getAttribute("fill"),
+      h2: root.querySelector('.map-l-hr [data-reg-idx="2"]').getAttribute("fill"),
+      h2Op: root.querySelector('.map-l-hr [data-reg-idx="2"]').getAttribute("fill-opacity"),
+      d0: root.querySelector('.map-l-dist [data-reg-idx="0"]').getAttribute("fill"),
+      q0: root.querySelector('.map-l-qtr [data-reg-idx="0"]').getAttribute("fill"),
+    });
+    const fp1 = fillsOf(emPartial.root);
+    eq("partial emergency notice hatches Dnipro, Samar (pre-rename Novomoskovsk), districts and quarters only",
+      [fp1.h0 === "url(#ds-map-emerg)", fp1.h1, fp1.h2, fp1.h2Op, fp1.d0, fp1.q0],
+      [false, "url(#ds-map-emerg)", "url(#ds-map-emerg)", "0.24", "url(#ds-map-emerg)", "url(#ds-map-emerg)"]);
+    emPartial.card._onMapHover({ target: emPartial.root.querySelector('.map-l-hr [data-reg-idx="1"]'), clientX: 200, clientY: 200, pointerType: "mouse" });
+    const emTipHtml = emPartial.root.querySelector(".map-hcard").textContent;
+    emPartial.card._onMapHover({ target: emPartial.root.querySelector('.map-l-hr [data-reg-idx="0"]'), clientX: 200, clientY: 200, pointerType: "mouse" });
+    const okTipHtml = emPartial.root.querySelector(".map-hcard").textContent;
+    eq("hover card reflects emergency inside affected raions and keeps normal schedule outside",
+      [/Emergency off4\(100%\)/.test(emTipHtml), /14\.1 ★.*Emergency/.test(emTipHtml),
+        /Emergency/.test(okTipHtml), /Houses off1\(20%\)/.test(okTipHtml)],
+      [true, true, false, true]);
+    fire(emPartial.root.querySelector('[data-act="map-mode"][data-val="all"]'), "click");
+    const fpAll = fillsOf(emPartial.root);
+    eq("All live mode keeps partial emergency hatch bright on affected sectors only",
+      [fpAll.h0 === "url(#ds-map-emerg)", fpAll.h1, fpAll.h2, fpAll.h2Op],
+      [false, "url(#ds-map-emerg)", "url(#ds-map-emerg)", "0.88"]);
+
+    const emStale = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city",
+      yasno_notice_text: liveNotice, yasno_notice_checked_at: staleStamp,
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    const fs1 = fillsOf(emStale.root);
+    eq("stale emergency notice leaves all map sectors non-emergency",
+      [fs1.h0, fs1.h1, fs1.h2, fs1.d0, fs1.q0].some((f) => f === "url(#ds-map-emerg)"), false);
+
+    const emOblast = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      banner_emergency: true, banner_scope: "region", banner_checked_at: freshStamp,
+      banner_text: "На Дніпропетровщині запроваджено екстрені відключення.",
+    }, { blocks: ["hero"], states: { "binary_sensor.dtek_emergency_shutdowns": S("on") }, config: { map_data: partialMap } });
+    const fo1 = fillsOf(emOblast.root);
+    eq("oblast-wide emergency notice hatches every hromada including Kamianske",
+      [fo1.h0, fo1.h1, fo1.h2], ["url(#ds-map-emerg)", "url(#ds-map-emerg)", "url(#ds-map-emerg)"]);
+
+    const emCancelled = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "city", yasno_notice_checked_at: freshStamp,
+      yasno_notice_text: "У Дніпрі скасовано екстрені відключення.",
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    const emOtherOblast = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queuesAllSched,
+      yasno_notice_emergency: true, yasno_notice_scope: "other", yasno_notice_checked_at: freshStamp,
+      yasno_notice_text: "У Києві запроваджено екстрені відключення.",
+    }, { blocks: ["hero"], config: { map_data: partialMap } });
+    eq("cancelled and other-oblast notices mark zero sectors emergency",
+      [[fillsOf(emCancelled.root).h0, fillsOf(emCancelled.root).h1, fillsOf(emCancelled.root).h2],
+        [fillsOf(emOtherOblast.root).h0, fillsOf(emOtherOblast.root).h1, fillsOf(emOtherOblast.root).h2]]
+        .flat().some((f) => f === "url(#ds-map-emerg)"),
+      false);
+
+    // Map cache-buster picks up map_generated_at from sensor.dtek_map_refresh
+    const fetchedUrls = [];
+    const L3 = loadCard(FILE, { Date: pinnedDate(13, 39) });
+    L3.sandbox.fetch = (u) => { fetchedUrls.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve(sampleMap) }); };
+    L3.sandbox.window.location = { protocol: "https:" };
+    const rc = new L3.Card();
+    rc.setConfig({ blocks: ["hero"] });
+    rc.hass = mkHass({
+      "sensor.dtek_shutdowns": S("ok", { queue: "13.1", all_queues: queues18, today: TODAY }),
+      "sensor.dtek_map_refresh": S("ok", { map_generated_at: "2026-11-28T04:32:10+02:00" }),
+    });
+    await settle();
+    eq("map fetch URL uses map_generated_at cache-buster from sensor.dtek_map_refresh",
+      fetchedUrls.length === 1 && fetchedUrls[0].indexOf("2026-11-28T04") >= 0, true);
+  }
+
+  console.log("overlapping emergency + schedule countdown and clock hover tooltips");
+  {
+    const at = (hh, mm, dayOffset) => new Date(2026, 9, 17 + (dayOffset || 0), hh, mm).toISOString();
+    const ctr = (x) => x.root.querySelectorAll(".ctr text").map((t) => t.textContent);
+    const lines = (el) => String(el && el.getAttribute("data-tip")).split("\n");
+    const noticeRow = (x, label) => {
+      const el = x.root.querySelectorAll(".reason.sub").find((n) => n.querySelector(".k").textContent === label);
+      return el ? el.querySelector(".v").textContent : null;
+    };
+
+    const LIVE_TODAY = "ynnnnnnfyynnnnnnfyynnnnn"; // dark 19:00-24:00
+    const LIVE_TMRW = "nfyynnnnnnfyynnnnnnfyynn";  // dark 00:00-01:30
+    const LONG_REASON = "Екстренні відключення (Аварійне без застосування графіку погодинних відключень)";
+
+    // 1. Emergency ends BEFORE cross-midnight schedule (19:13-23:13 + 19:00-01:30 at 21:05)
+    let x = render("21:05", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(23, 13),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("overlap ending later: clock centre counts to schedule end 01:30, not 23:13",
+      ctr(x), ["4h 25m", "until back"]);
+    const ctrLines = lines(x.root.querySelector(".ctr"));
+    eq("clock centre tooltip names both emergency and schedule ends",
+      [/Emergency ends 23:13 \(in 2h 8m\)/.test(ctrLines[3] || ""),
+        /schedule ends 01:30 \(in 4h 25m\)/.test(ctrLines[3] || "")],
+      [true, true]);
+    const emLines = lines(x.root.querySelector(".arc.emerg"));
+    eq("emergency arc tooltip keeps span + remaining time within 90 chars and shows both ends",
+      [emLines[0].length <= 90,
+        /19:13–23:13/.test(emLines[0]),
+        /ends in 2h 8m/.test(emLines[0]),
+        /Emergency ends 23:13 \(in 2h 8m\); schedule ends 01:30 \(in 4h 25m\)/.test(emLines[3] || "")],
+      [true, true, true, true]);
+    const wedge23Lines = lines(x.root.querySelectorAll(".arc")[46]);
+    eq("dark clock wedge at 23:00 shows both emergency and schedule ends on hover",
+      /Emergency ends 23:13 \(in 2h 8m\); schedule ends 01:30 \(in 4h 25m\)/.test(wedge23Lines[3] || ""), true);
+    eq("hero notice splits Notice ends and Schedule ends",
+      [/by 23:13/.test(noticeRow(x, "Notice ends") || ""),
+        /by 01:30 .*in 4h 25m/.test(noticeRow(x, "Schedule ends") || "")],
+      [true, true]);
+
+    // 2. Emergency ends AFTER overlapping schedule (19:13-23:13 + 19:00-21:30 at 21:05)
+    x = render("21:05", {
+      today: "yyyyyyyyyyyyyyyyyyynnfyy", tomorrow: "yyyyyyyyyyyyyyyyyyyyyyyy",
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(23, 13),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("emergency ending after schedule: centre counts to 23:13", ctr(x), ["2h 8m", "until back"]);
+    eq("... and emergency/centre hover show both 23:13 and 21:30",
+      [/Emergency ends 23:13 \(in 2h 8m\); schedule ends 21:30 \(in 25m\)/.test(lines(x.root.querySelector(".arc.emerg"))[3] || ""),
+        /Emergency ends 23:13 \(in 2h 8m\); schedule ends 21:30 \(in 25m\)/.test(lines(x.root.querySelector(".ctr"))[3] || "")],
+      [true, true]);
+
+    // 3. Emergency starting BEFORE schedule and chaining into it (18:15-20:00 + 19:00-01:30 at 18:30)
+    x = render("18:30", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(18, 15), outage_end: at(20, 0),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("emergency chaining into schedule counts to schedule end 01:30", ctr(x), ["7h 0m", "until back"]);
+
+    // 4. Emergency with no end time overlapping running schedule (01:30)
+    x = render("21:05", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: null,
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("open emergency + schedule: centre shows schedule end", ctr(x), ["4h 25m", "sched ends"]);
+    eq("... emergency tooltip notes no end time and schedule end",
+      [/no end time/.test(lines(x.root.querySelector(".arc.emerg"))[0]),
+        /Emergency: no end time; schedule ends 01:30 \(in 4h 25m\)/.test(lines(x.root.querySelector(".arc.emerg"))[3] || "")],
+      [true, true]);
+
+    // 5. Emergency ending before open-ended midnight schedule (tomorrow unpublished)
+    x = render("21:05", {
+      today: "yyyyyyyyyyyyyyyyyyynnnnn", tomorrow: null,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(22, 0),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("open midnight schedule past notice end does not promise power back at 22:00",
+      [ctr(x), /Emergency ends 22:00 \(in 55m\); schedule to 00:00\+ \(in 2h 55m\)/.test(lines(x.root.querySelector(".ctr"))[3] || "")],
+      [["2h 55m", "off to 00:00+"], true]);
+
+    // 6. Normal clock wedges show remaining time until on/off
+    x = render("10:00", { outage_active: false }, { blocks: ["hero"] });
+    eq("lit wedge 10:00 and future dark wedge 14:00 include remaining times on hover",
+      [/next outage at 13:30 \(in 3h 30m\)/.test(lines(x.root.querySelectorAll(".arc")[20])[3] || ""),
+        /Off at 13:30 \(in 3h 30m\), back at 17:00 \(in 7h 0m\)/.test(lines(x.root.querySelectorAll(".arc")[28])[3] || "")],
+      [true, true]);
+    x = render("14:00", { outage_active: false }, { gridDown: true, blocks: ["hero"] });
+    eq("future lit wedge 18:00 while off shows when power turns back on",
+      /Power on from 17:00 \(in 3h 0m\)/.test(lines(x.root.querySelectorAll(".arc")[36])[3] || ""), true);
   }
 
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"
