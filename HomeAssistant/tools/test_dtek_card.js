@@ -1114,6 +1114,101 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
       fetchedUrls.length === 1 && fetchedUrls[0].indexOf("2026-11-28T04") >= 0, true);
   }
 
+  console.log("overlapping emergency + schedule countdown and clock hover tooltips");
+  {
+    const at = (hh, mm, dayOffset) => new Date(2026, 9, 17 + (dayOffset || 0), hh, mm).toISOString();
+    const ctr = (x) => x.root.querySelectorAll(".ctr text").map((t) => t.textContent);
+    const lines = (el) => String(el && el.getAttribute("data-tip")).split("\n");
+    const noticeRow = (x, label) => {
+      const el = x.root.querySelectorAll(".reason.sub").find((n) => n.querySelector(".k").textContent === label);
+      return el ? el.querySelector(".v").textContent : null;
+    };
+
+    const LIVE_TODAY = "ynnnnnnfyynnnnnnfyynnnnn"; // dark 19:00-24:00
+    const LIVE_TMRW = "nfyynnnnnnfyynnnnnnfyynn";  // dark 00:00-01:30
+    const LONG_REASON = "Екстренні відключення (Аварійне без застосування графіку погодинних відключень)";
+
+    // 1. Emergency ends BEFORE cross-midnight schedule (19:13-23:13 + 19:00-01:30 at 21:05)
+    let x = render("21:05", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(23, 13),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("overlap ending later: clock centre counts to schedule end 01:30, not 23:13",
+      ctr(x), ["4h 25m", "until back"]);
+    const ctrLines = lines(x.root.querySelector(".ctr"));
+    eq("clock centre tooltip names both emergency and schedule ends",
+      [/Emergency ends 23:13 \(in 2h 8m\)/.test(ctrLines[3] || ""),
+        /schedule ends 01:30 \(in 4h 25m\)/.test(ctrLines[3] || "")],
+      [true, true]);
+    const emLines = lines(x.root.querySelector(".arc.emerg"));
+    eq("emergency arc tooltip keeps span + remaining time within 90 chars and shows both ends",
+      [emLines[0].length <= 90,
+        /19:13–23:13/.test(emLines[0]),
+        /ends in 2h 8m/.test(emLines[0]),
+        /Emergency ends 23:13 \(in 2h 8m\); schedule ends 01:30 \(in 4h 25m\)/.test(emLines[3] || "")],
+      [true, true, true, true]);
+    const wedge23Lines = lines(x.root.querySelectorAll(".arc")[46]);
+    eq("dark clock wedge at 23:00 shows both emergency and schedule ends on hover",
+      /Emergency ends 23:13 \(in 2h 8m\); schedule ends 01:30 \(in 4h 25m\)/.test(wedge23Lines[3] || ""), true);
+    eq("hero notice splits Notice ends and Schedule ends",
+      [/by 23:13/.test(noticeRow(x, "Notice ends") || ""),
+        /by 01:30 .*in 4h 25m/.test(noticeRow(x, "Schedule ends") || "")],
+      [true, true]);
+
+    // 2. Emergency ends AFTER overlapping schedule (19:13-23:13 + 19:00-21:30 at 21:05)
+    x = render("21:05", {
+      today: "yyyyyyyyyyyyyyyyyyynnfyy", tomorrow: "yyyyyyyyyyyyyyyyyyyyyyyy",
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(23, 13),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("emergency ending after schedule: centre counts to 23:13", ctr(x), ["2h 8m", "until back"]);
+    eq("... and emergency/centre hover show both 23:13 and 21:30",
+      [/Emergency ends 23:13 \(in 2h 8m\); schedule ends 21:30 \(in 25m\)/.test(lines(x.root.querySelector(".arc.emerg"))[3] || ""),
+        /Emergency ends 23:13 \(in 2h 8m\); schedule ends 21:30 \(in 25m\)/.test(lines(x.root.querySelector(".ctr"))[3] || "")],
+      [true, true]);
+
+    // 3. Emergency starting BEFORE schedule and chaining into it (18:15-20:00 + 19:00-01:30 at 18:30)
+    x = render("18:30", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(18, 15), outage_end: at(20, 0),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("emergency chaining into schedule counts to schedule end 01:30", ctr(x), ["7h 0m", "until back"]);
+
+    // 4. Emergency with no end time overlapping running schedule (01:30)
+    x = render("21:05", {
+      today: LIVE_TODAY, tomorrow: LIVE_TMRW,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: null,
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("open emergency + schedule: centre shows schedule end", ctr(x), ["4h 25m", "sched ends"]);
+    eq("... emergency tooltip notes no end time and schedule end",
+      [/no end time/.test(lines(x.root.querySelector(".arc.emerg"))[0]),
+        /Emergency: no end time; schedule ends 01:30 \(in 4h 25m\)/.test(lines(x.root.querySelector(".arc.emerg"))[3] || "")],
+      [true, true]);
+
+    // 5. Emergency ending before open-ended midnight schedule (tomorrow unpublished)
+    x = render("21:05", {
+      today: "yyyyyyyyyyyyyyyyyyynnnnn", tomorrow: null,
+      outage_active: true, outage_type: 2, outage_reason: LONG_REASON,
+      outage_start: at(19, 13), outage_end: at(22, 0),
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("open midnight schedule past notice end does not promise power back at 22:00",
+      [ctr(x), /Emergency ends 22:00 \(in 55m\); schedule to 00:00\+ \(in 2h 55m\)/.test(lines(x.root.querySelector(".ctr"))[3] || "")],
+      [["2h 55m", "off to 00:00+"], true]);
+
+    // 6. Normal clock wedges show remaining time until on/off
+    x = render("10:00", { outage_active: false }, { blocks: ["hero"] });
+    eq("lit wedge 10:00 and future dark wedge 14:00 include remaining times on hover",
+      [/next outage at 13:30 \(in 3h 30m\)/.test(lines(x.root.querySelectorAll(".arc")[20])[3] || ""),
+        /Off at 13:30 \(in 3h 30m\), back at 17:00 \(in 7h 0m\)/.test(lines(x.root.querySelectorAll(".arc")[28])[3] || "")],
+      [true, true]);
+    x = render("14:00", { outage_active: false }, { gridDown: true, blocks: ["hero"] });
+    eq("future lit wedge 18:00 while off shows when power turns back on",
+      /Power on from 17:00 \(in 3h 0m\)/.test(lines(x.root.querySelectorAll(".arc")[36])[3] || ""), true);
+  }
+
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"
     : "test_dtek_card: ok — " + passed + " checks passed");
   process.exit(failed ? 1 : 0);

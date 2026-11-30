@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.19.0";
+const VERSION = "2.19.1";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -202,6 +202,8 @@ const HELP = {
     + "E.g. the 29.09.2026 emergency started at 11:05.",
   expected: "DTEK's estimate of when the power returns, and the countdown to it.\n"
     + "E.g. 29.09.2026: by 15:25; once that time passes it reads “overdue”.",
+  sched_overlap: "Applied schedule window overlapping this outage, and when it ends.\n"
+    + "E.g. emergency ends 23:13, but the schedule keeps power off until 01:30.",
   scope: "How many houses on our street DTEK lists an outage for.\n"
     + "E.g. 29.09.2026: only this building of 288, so a fault here, not on the line.",
   updated: "DTEK's own “information updated” stamp, normally only minutes old.\n"
@@ -455,18 +457,26 @@ const pad2 = (n) => String(n).padStart(2, "0");
 
 /**
  * A ` data-tip="..."` attribute: "<name> — <state>" (or just the name), then
- * HELP[key]. Line 1 is clipped at 90 characters, because a reason or a drift
- * warning is free text off DTEK's site and a tooltip box is not a page.
+ * HELP[key], and an optional single-line note footer when HELP has 2 lines.
+ * Line 1 and the optional note line are clipped at 90 characters.
  */
-function tipText(name, state, key) {
+function tipText(name, state, key, note) {
   let first = state === null || state === undefined || state === ""
     ? name : name + " " + MDASH + " " + state;
   if (first.length > 90) first = first.slice(0, 89) + "…";
-  return first + "\n" + HELP[key];
+  const body = HELP[key];
+  if (note && body.split("\n").length < 3) {
+    let clean = String(note).replace(/\s+/g, " ").trim();
+    if (clean) {
+      if (clean.length > 90) clean = clean.slice(0, 89) + "…";
+      return first + "\n" + body + "\n" + clean;
+    }
+  }
+  return first + "\n" + body;
 }
 
-function tip(name, state, key) {
-  return ' data-tip="' + esc(tipText(name, state, key)) + '"';
+function tip(name, state, key, note) {
+  return ' data-tip="' + esc(tipText(name, state, key, note)) + '"';
 }
 
 /** 17 -> "17h", 16.5 -> "16.5h". Half-hour states make the fractions real. */
@@ -987,6 +997,96 @@ function scheduleWindow(today, tomorrow, now) {
     open: end === 47 && !days[1],
     certain: CERTAIN.indexOf(today[Math.floor(slot / 2)]) >= 0,
   };
+}
+
+/**
+ * All maximal dark stretches across today (slots 0..47) and tomorrow (48..95),
+ * anchored at local midnight of `now`.
+ */
+function scheduleDarkStretches(today, tomorrow, now) {
+  if (typeof today !== "string" || today.length !== 24) return [];
+  const days = [today, typeof tomorrow === "string" && tomorrow.length === 24 ? tomorrow : null];
+  const dark = (i) => {
+    const row = days[Math.floor(i / 48)];
+    return !!row && halfDark(row[Math.floor((i % 48) / 2)], i % 2);
+  };
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const at = (i) => new Date(base + i * 18e5);
+  const out = [];
+  let openIdx = null;
+  for (let i = 0; i <= 96; i++) {
+    const isDark = i < 96 && dark(i);
+    if (isDark && openIdx === null) {
+      openIdx = i;
+    } else if (!isDark && openIdx !== null) {
+      const endSlot = i - 1;
+      let certain = false;
+      for (let k = openIdx; k <= endSlot; k++) {
+        const row = days[Math.floor(k / 48)];
+        if (row && CERTAIN.indexOf(row[Math.floor((k % 48) / 2)]) >= 0) {
+          certain = true;
+          break;
+        }
+      }
+      out.push({
+        start: at(openIdx),
+        end: at(i),
+        open: endSlot === 47 && !days[1],
+        certain,
+      });
+      openIdx = null;
+    }
+  }
+  return out;
+}
+
+/**
+ * Schedule dark stretch overlapping [now, max(now, noticeEnd)] that ends
+ * furthest in the future, or null when none overlaps.
+ */
+function overlappingScheduleWindow(today, tomorrow, now, noticeEnd) {
+  const nowMs = now.getTime();
+  const windowEndMs = noticeEnd ? Math.max(nowMs, noticeEnd.getTime()) : nowMs;
+  let best = null;
+  scheduleDarkStretches(today, tomorrow, now).forEach((w) => {
+    if (w.end.getTime() > nowMs && w.start.getTime() <= windowEndMs) {
+      if (!best || w.end.getTime() > best.end.getTime()) best = w;
+    }
+  });
+  return best;
+}
+
+/** Format a concise tooltip footer naming both emergency and schedule ends. */
+function formatOverlapNote(now, noticeEnd, schedWin, leftFn) {
+  let ePart;
+  if (noticeEnd) {
+    const eMins = Math.round((noticeEnd.getTime() - now.getTime()) / 60000);
+    if (eMins > 0) ePart = "Emergency ends " + fmtClock(noticeEnd) + " (" + fmtIn(eMins) + ")";
+    else if (eMins === 0) ePart = "Emergency due now";
+    else ePart = "Emergency overdue " + leftFn(-eMins * 60000);
+  } else {
+    ePart = "Emergency: no end time";
+  }
+  const sMins = Math.round((schedWin.end.getTime() - now.getTime()) / 60000);
+  const sPart = schedWin.open
+    ? "schedule to 00:00+ (" + fmtIn(sMins) + ")"
+    : "schedule ends " + fmtClock(schedWin.end) + " (" + fmtIn(sMins) + ")";
+  return ePart + "; " + sPart + ".";
+}
+
+/** Keep timestamps and remaining time visible within tipText's 90-char line 1. */
+function fitEmergencyLabel(rawReason, spanText, statusText) {
+  const prefixLen = ("DTEK notice " + MDASH + " ").length;
+  const suffix = ", " + spanText + " " + MIDDOT + " " + statusText;
+  const maxReason = 90 - prefixLen - suffix.length;
+  if (rawReason.length <= maxReason) return rawReason + suffix;
+  const trimmed = rawReason.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (trimmed && trimmed.length <= maxReason) return trimmed + suffix;
+  if (maxReason >= 8) {
+    const src = trimmed || rawReason;
+    return src.slice(0, maxReason - 1) + "…" + suffix;
+  }
+  return spanText + " " + MIDDOT + " " + statusText;
 }
 
 // --- the recurring week ----------------------------------------------------
@@ -2085,6 +2185,13 @@ class DtekShutdownsCard extends HTMLElement {
       ? fmtClock(schedNow.start.toISOString()) + DASH + schedEnd : null;
     const schedLeft = schedNow
       ? fmtIn(Math.round((schedNow.end.getTime() - now.getTime()) / 60000)) : null;
+    const left = (ms) => fmtIn(Math.round(ms / 60000)).replace(/^in /, "");
+    const noticeStart = dtekOutage ? parseDate(outageStart) : null;
+    const noticeEnd = dtekOutage ? parseDate(outageEnd) : null;
+    const schedOverlap = dtekOutage && inEffect && (inspecting || dbg !== "on")
+      ? overlappingScheduleWindow(rawToday, rawTmrw, now, noticeEnd) : null;
+    const overlapNote = schedOverlap
+      ? formatOverlapNote(now, noticeEnd, schedOverlap, left) : null;
     // Today and tomorrow on their own: the "days" block, and the week block's
     // view when DTEK applies a schedule but draws no recurring table.
     const applied = [];
@@ -2181,7 +2288,13 @@ class DtekShutdownsCard extends HTMLElement {
         if (outageEnd) bits.push("should end at " + fmtClock(outageEnd));
         lede = "DTEK reports an outage for " + queue
           + (reason ? " (" + reason + ")" : "")
-          + (bits.length ? ", " + bits.join(" and ") : "") + ".";
+          + (bits.length ? ", " + bits.join(" and ") : "") + "."
+          + (schedOverlap && (!noticeEnd || schedOverlap.end.getTime() > noticeEnd.getTime())
+            ? " Applied schedule also keeps it off until "
+              + (schedOverlap.open ? "midnight unless tomorrow's table extends it"
+                : fmtClock(schedOverlap.end) + " (" + fmtIn(Math.round((schedOverlap.end.getTime() - now.getTime()) / 60000)) + ")")
+              + "."
+            : "");
       } else if (schedNow) {
         lede = "The inverter sees no mains, as DTEK's schedule for " + queue
           + " has it: off " + schedSpan + ", back "
@@ -2203,7 +2316,13 @@ class DtekShutdownsCard extends HTMLElement {
       if (outageEnd) bits.push("expected back by " + fmtClock(outageEnd));
       lede = "DTEK says the power is off for " + queue
         + (bits.length ? " " + bits.join(", ") : "")
-        + ". The inverter still sees mains.";
+        + ". The inverter still sees mains."
+        + (schedOverlap && (!noticeEnd || schedOverlap.end.getTime() > noticeEnd.getTime())
+          ? " Applied schedule also keeps it off until "
+            + (schedOverlap.open ? "midnight unless tomorrow's table extends it"
+              : fmtClock(schedOverlap.end) + " (" + fmtIn(Math.round((schedOverlap.end.getTime() - now.getTime()) / 60000)) + ")")
+            + "."
+          : "");
     } else if (schedNow) {
       // DTEK's applied schedule has this half hour dark, and the inverter
       // still sees mains: the switching has not reached this line yet, or
@@ -2250,14 +2369,21 @@ class DtekShutdownsCard extends HTMLElement {
       const startText = fmtStamp(outageStart) || a.outage_start_raw;
       // [label, value, HELP key]
       if (startText) notice.push(["Started", startText, "started"]);
-      const end = parseDate(outageEnd);
-      if (end) {
-        const mins = Math.round((end.getTime() - now.getTime()) / 60000);
-        notice.push(["Expected back", "by " + fmtStamp(outageEnd) + " " + MIDDOT
+      const endLabel = schedOverlap ? "Notice ends" : "Expected back";
+      if (noticeEnd) {
+        const mins = Math.round((noticeEnd.getTime() - now.getTime()) / 60000);
+        notice.push([endLabel, "by " + fmtStamp(outageEnd) + " " + MIDDOT
           + " " + (mins >= 0 ? fmtIn(mins) : "overdue " + fmtIn(-mins).slice(3)),
           "expected"]);
       } else if (a.outage_end_raw) {
-        notice.push(["Expected back", "by " + a.outage_end_raw, "expected"]);
+        notice.push([endLabel, "by " + a.outage_end_raw, "expected"]);
+      }
+      if (schedOverlap) {
+        const sMins = Math.round((schedOverlap.end.getTime() - now.getTime()) / 60000);
+        notice.push(["Schedule ends", schedOverlap.open
+          ? "00:00+ (tomorrow unpublished)"
+          : "by " + fmtClock(schedOverlap.end) + " " + MIDDOT + " " + fmtIn(sMins),
+          "sched_overlap"]);
       }
       // The answer lists every house on the street, so this separates a fault
       // in this building from one on the line.
@@ -2321,7 +2447,6 @@ class DtekShutdownsCard extends HTMLElement {
     const todayRow = appliedToday ? { row: appliedToday, source: "applied schedule" }
       : weekLive && week[todayIdx] ? { row: week[todayIdx], source: "weekly table" }
       : null;
-    const left = (ms) => fmtIn(Math.round(ms / 60000)).replace(/^in /, "");
     // DTEK's live notice on the ring: an emergency outage has no schedule
     // behind it, and on 29.10.2026 the clock sat grey and said "OFF" while the
     // notice already had the power back by 17:54. Hours of today; the start is
@@ -2329,42 +2454,103 @@ class DtekShutdownsCard extends HTMLElement {
     // notice stopped at the top of the ring while the centre said 2h 33m. Past
     // 24 the span wraps on round to tomorrow's hours, at most a full turn from
     // its start. With no end time it runs to the hand.
-    const noticeStart = dtekOutage ? parseDate(outageStart) : null;
-    const noticeEnd = dtekOutage ? parseDate(outageEnd) : null;
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const toH = (t) => (t - midnight) / 36e5;
     const startH = noticeStart ? Math.min(24, Math.max(0, toH(noticeStart.getTime()))) : 0;
+    let eStatus = "no end time";
+    if (noticeEnd) {
+      const eMins = Math.round((noticeEnd.getTime() - now.getTime()) / 60000);
+      eStatus = eMins > 0 ? "ends " + fmtIn(eMins)
+        : eMins === 0 ? "due now"
+        : "overdue " + left(-eMins * 60000);
+    }
+    const spanText = fmtClock(outageStart) + DASH + (noticeEnd ? fmtClock(outageEnd) : "?");
+    const rawReason = reason || OUTAGE_TYPE[a.outage_type] || "Outage";
     const emergency = noticeStart ? {
       start: startH,
       end: noticeEnd ? Math.min(startH + 24, Math.max(0, toH(noticeEnd.getTime()))) : nowH,
-      label: (reason || OUTAGE_TYPE[a.outage_type] || "Outage") + ", "
-        + fmtClock(outageStart) + DASH + (noticeEnd ? fmtClock(outageEnd) : "?"),
+      label: fitEmergencyLabel(rawReason, spanText, eStatus),
+      note: overlapNote,
     } : null;
     if (emergency && emergency.end <= emergency.start) emergency.end = emergency.start;
     let center;
     if (noticeEnd) {
-      // The notice beats the schedule: it is about this outage, not a pattern.
-      const ms = noticeEnd.getTime() - now.getTime();
-      center = ms >= 60000
-        ? { big: left(ms), small: gridDown ? "until back" : "until it ends" }
-        : ms > -60000
-          ? { big: gridDown ? "OFF" : "NOW", small: "due back now" }
-          : { big: left(-ms), small: "overdue" };
+      // When a schedule keeps the grid off past the notice's end, count to the
+      // later schedule end so the centre never promises power early.
+      if (schedOverlap && schedOverlap.end.getTime() > noticeEnd.getTime()) {
+        const ms = schedOverlap.end.getTime() - now.getTime();
+        if (schedOverlap.open) {
+          center = ms >= 60000
+            ? { big: left(ms), small: "off to 00:00+", note: overlapNote }
+            : { big: "OFF", small: gridDown ? "no mains" : "no end time", note: overlapNote };
+        } else {
+          center = ms >= 60000
+            ? { big: left(ms), small: gridDown ? "until back" : "until it ends", note: overlapNote }
+            : { big: gridDown ? "OFF" : "NOW", small: "due back now", note: overlapNote };
+        }
+      } else {
+        const ms = noticeEnd.getTime() - now.getTime();
+        const cNote = overlapNote || (ms >= 60000
+          ? "DTEK notice ends at " + fmtClock(noticeEnd) + " (" + fmtIn(Math.round(ms / 60000)) + ")."
+          : ms > -60000
+            ? "DTEK notice due back at " + fmtClock(noticeEnd) + "."
+            : "DTEK notice was due back at " + fmtClock(noticeEnd) + " (" + left(-ms) + " overdue).");
+        center = ms >= 60000
+          ? { big: left(ms), small: gridDown ? "until back" : "until it ends", note: cNote }
+          : ms > -60000
+            ? { big: gridDown ? "OFF" : "NOW", small: "due back now", note: cNote }
+            : { big: left(-ms), small: "overdue", note: cNote };
+      }
+    } else if (dtekOutage && schedOverlap) {
+      if (!schedOverlap.open) {
+        const ms = schedOverlap.end.getTime() - now.getTime();
+        center = { big: left(ms), small: "sched ends", note: overlapNote };
+      } else {
+        center = { big: "OFF", small: gridDown ? "no mains" : "no end time", note: overlapNote };
+      }
     } else if (gridDown) {
       center = schedNow && !schedNow.open
-        ? { big: left(schedNow.end.getTime() - now.getTime()), small: "until back" }
-        : { big: "OFF", small: unscheduled ? "not announced" : "no mains" };
+        ? {
+          big: left(schedNow.end.getTime() - now.getTime()),
+          small: "until back",
+          note: "Schedule ends at " + schedEnd + " (" + schedLeft + ").",
+        }
+        : {
+          big: "OFF",
+          small: unscheduled ? "not announced" : "no mains",
+          note: schedNow && schedNow.open
+            ? "Off to 00:00+ (" + schedLeft + "); tomorrow not published yet."
+            : emergencyOn ? "Emergency outages active; no end time." : null,
+        };
     } else if (schedNow) {
-      center = { big: left(schedNow.end.getTime() - now.getTime()), small: "until it ends" };
+      center = {
+        big: left(schedNow.end.getTime() - now.getTime()),
+        small: "until it ends",
+        note: schedNow.open
+          ? "Off to 00:00+ (" + schedLeft + "); tomorrow not published yet."
+          : "Schedule ends at " + schedEnd + " (" + schedLeft + ").",
+      };
     } else if (toNext !== null && toNext <= 36 * 60) {
-      center = { big: left(toNext * 60000), small: win.certain ? "to outage" : "to maybe off" };
+      center = {
+        big: left(toNext * 60000),
+        small: win.certain ? "to outage" : "to maybe off",
+        note: "Next outage " + win.label + " (" + fmtIn(toNext) + ").",
+      };
     } else {
-      center = { big: "ON", small: emergencyOn ? "emergency outages"
-        : todayRow ? "nothing ahead" : "no schedule" };
+      center = {
+        big: "ON",
+        small: emergencyOn ? "emergency outages" : todayRow ? "nothing ahead" : "no schedule",
+        note: emergencyOn ? "Emergency outages active; power can go at any time." : null,
+      };
     }
 
     return {
       kind, pill, todayRow, center, nowH, emergency, weekStyle: cfg.week_style,
+      clockToday: todayRow ? todayRow.row : null,
+      clockTmrw: todayRow
+        ? (todayRow.source === "applied schedule" ? appliedTmrw : (weekLive ? week[(todayIdx + 1) % 7] || null : null))
+        : null,
+      gridDown, dtekOutage, noticeEnd,
       // Orange when only DTEK says it is off: a claim, not a measurement.
       accent: gridDown ? RED : dtekOutage || schedNow || emergencyOn ? ORANGE : GREEN,
       // The accent in words, for the eyebrow's tooltip.
@@ -2485,7 +2671,7 @@ class DtekShutdownsCard extends HTMLElement {
         + "</span></div>").join("")
       + "</div>"
       + (hasMap ? '<div class="map-slot map-host"></div>' : "")
-      + this._clock(d)
+      + this._clock(d, now)
       + qStrip
       + '<div class="tiles' + (d.lightToday === undefined ? "" : " four") + '">'
       // Measured, not planned: the meter is lit whenever mains is there.
@@ -3218,7 +3404,7 @@ class DtekShutdownsCard extends HTMLElement {
    * halves (DTEK's half-hour letters split it), the past dimmed, a hand at now
    * and the countdown in the middle. Drawn in the SVG's own 240-unit box.
    */
-  _clock(d) {
+  _clock(d, now) {
     const C = 120;
     const R1 = 104;
     const R0 = 84;
@@ -3232,6 +3418,11 @@ class DtekShutdownsCard extends HTMLElement {
         + " L " + at(R0, a1) + " A " + R0 + " " + R0 + " 0 0 0 " + at(R0, a0) + " Z";
     };
     const row = d.todayRow ? d.todayRow.row : null;
+    const darkStretches = d.clockToday ? scheduleDarkStretches(d.clockToday, d.clockTmrw, now) : [];
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const nowMs = now.getTime();
+    const leftFn = (ms) => fmtIn(Math.round(ms / 60000)).replace(/^in /, "");
+    const windowEndMs = d.noticeEnd ? Math.max(nowMs, d.noticeEnd.getTime()) : nowMs;
     let segs = "";
     for (let h = 0; h < 24; h++) {
       const letter = row ? row[h] : null;
@@ -3239,11 +3430,11 @@ class DtekShutdownsCard extends HTMLElement {
       // Under the emergency an hour the schedule has off still says so: the
       // ring shows both, and so must the words.
       const schedOff = st && CERTAIN.indexOf(letter) >= 0 && (halfDark(letter, 0) || halfDark(letter, 1));
-      const t = tip(pad2(h) + ":00" + DASH + pad2(h + 1) + ":00",
-                    d.emergencyOn
-                      ? (schedOff ? st.label + ", " + d.todayRow.source + "; Ukrenergo emergency outages too"
-                        : "possible outage, Ukrenergo emergency outages")
-                      : st ? st.label + ", " + d.todayRow.source : "no schedule published", "clock_hour");
+      const tipName = pad2(h) + ":00" + DASH + pad2(h + 1) + ":00";
+      const tipState = d.emergencyOn
+        ? (schedOff ? st.label + ", " + d.todayRow.source + "; Ukrenergo emergency outages too"
+          : "possible outage, Ukrenergo emergency outages")
+        : st ? st.label + ", " + d.todayRow.source : "no schedule published";
       for (const half of [0, 1]) {
         // Under Ukrenergo's emergency outages no hour is safe, whatever the
         // table says: every hour not already marked off reads as possible.
@@ -3251,6 +3442,67 @@ class DtekShutdownsCard extends HTMLElement {
           : halfDark(letter, half) ? (CERTAIN.indexOf(letter) >= 0 ? "out" : "maybe") : "on";
         const cls = d.emergencyOn && base !== "out" ? "maybe" : base;
         const past = h + (half + 1) / 2 <= d.nowH ? " past" : "";
+        const slot = h * 2 + half;
+        const slotStart = midnight + slot * 18e5;
+        const slotEnd = midnight + (slot + 1) * 18e5;
+        let note = null;
+        if (slotEnd > nowMs) {
+          if (!st || st.cls === "unknown") {
+            note = d.emergencyOn ? "Emergency outages active; power can go at any time." : null;
+          } else if (halfDark(letter, half)) {
+            const w = darkStretches.find((x) => x.start.getTime() <= slotStart && slotEnd <= x.end.getTime());
+            const overlapsNotice = d.dtekOutage && w && w.start.getTime() <= windowEndMs && w.end.getTime() > nowMs;
+            if (overlapsNotice) {
+              note = formatOverlapNote(now, d.noticeEnd, w, leftFn);
+            } else if (w && w.start.getTime() <= nowMs && nowMs < w.end.getTime()) {
+              const endMins = Math.round((w.end.getTime() - nowMs) / 60000);
+              if (d.emergencyOn) {
+                note = "Emergency: no end time; " + (w.open
+                  ? "schedule to 00:00+ (" + fmtIn(endMins) + ")."
+                  : "schedule ends " + fmtClock(w.end) + " (" + fmtIn(endMins) + ").");
+              } else if (w.open) {
+                note = "Off now to 00:00+ (" + fmtIn(endMins) + ", tomorrow unpublished).";
+              } else {
+                note = (d.gridDown ? "Power back at " : "Schedule ends at ") + fmtClock(w.end) + " (" + fmtIn(endMins) + ").";
+              }
+            } else if (w && w.start.getTime() > nowMs) {
+              const sMins = Math.round((w.start.getTime() - nowMs) / 60000);
+              const eMins = Math.round((w.end.getTime() - nowMs) / 60000);
+              note = w.open
+                ? "Off at " + fmtClock(w.start) + " (" + fmtIn(sMins) + "), runs to 00:00+."
+                : "Off at " + fmtClock(w.start) + " (" + fmtIn(sMins) + "), back at " + fmtClock(w.end) + " (" + fmtIn(eMins) + ").";
+            }
+          } else if (d.emergencyOn) {
+            note = "Emergency outages active; power can go at any time.";
+          } else {
+            let prevW = null;
+            let nextW = null;
+            darkStretches.forEach((x) => {
+              if (x.end.getTime() <= slotStart) prevW = x;
+              else if (!nextW && x.start.getTime() >= slotEnd) nextW = x;
+            });
+            if (slotStart <= nowMs) {
+              note = nextW
+                ? "Power on " + MIDDOT + " next outage at " + fmtClock(nextW.start)
+                  + " (" + fmtIn(Math.round((nextW.start.getTime() - nowMs) / 60000)) + ")."
+                : "Power on " + MIDDOT + " no outage ahead today.";
+            } else {
+              const litStart = prevW && prevW.end.getTime() > nowMs ? prevW.end : null;
+              if (litStart && nextW) {
+                note = "On from " + fmtClock(litStart) + " (" + fmtIn(Math.round((litStart.getTime() - nowMs) / 60000))
+                  + ") until " + fmtClock(nextW.start) + " (" + fmtIn(Math.round((nextW.start.getTime() - nowMs) / 60000)) + ").";
+              } else if (litStart) {
+                note = "Power on from " + fmtClock(litStart) + " (" + fmtIn(Math.round((litStart.getTime() - nowMs) / 60000)) + ").";
+              } else if (nextW) {
+                note = "Power on " + MIDDOT + " next outage at " + fmtClock(nextW.start)
+                  + " (" + fmtIn(Math.round((nextW.start.getTime() - nowMs) / 60000)) + ").";
+              } else {
+                note = "Power on " + MIDDOT + " no outage ahead today.";
+              }
+            }
+          }
+        }
+        const t = tip(tipName, tipState, "clock_hour", note);
         segs += '<path class="arc ' + cls + past + '" d="'
           + arc(h + half / 2, h + (half + 1) / 2, half ? 0 : GAP, half ? GAP : 0) + '"' + t + "></path>";
       }
@@ -3260,7 +3512,7 @@ class DtekShutdownsCard extends HTMLElement {
     // outage never asks SVG for an arc that ends where it starts.
     const e = d.emergency;
     if (e && e.end > e.start) {
-      const t = tip("DTEK notice", e.label, "clock_emergency");
+      const t = tip("DTEK notice", e.label, "clock_emergency", e.note);
       const span = (h0, h1, cls) => {
         if (h1 - h0 < 0.01) return "";
         if (h1 - h0 > 12) return span(h0, h0 + 12, cls) + span(h0 + 12, h1, cls);
@@ -3291,7 +3543,8 @@ class DtekShutdownsCard extends HTMLElement {
       + '<g class="hand" transform="rotate(' + ((d.nowH / 24) * 360).toFixed(1) + ' 120 120)">'
       + '<line x1="120" y1="' + (C - R0 + 10) + '" x2="120" y2="' + (C - R1 - 5) + '"></line>'
       + '<circle class="nub" cx="120" cy="' + (C - R1 - 5) + '" r="3"></circle></g>'
-      + '<g class="ctr"' + tip("Countdown", c.big + " " + c.small, "clock_center") + ">"
+      + '<g class="ctr"' + tip("Countdown", c.big + " " + c.small, "clock_center", c.note) + ">"
+      + '<circle cx="120" cy="120" r="' + (R0 - 6) + '" fill="transparent"></circle>'
       + '<text class="big' + (c.big.length > 5 ? " long" : "") + '" x="120" y="122" text-anchor="middle">'
       + esc(c.big) + "</text>"
       + '<text class="small" x="120" y="142" text-anchor="middle">' + esc(c.small) + "</text></g>"
