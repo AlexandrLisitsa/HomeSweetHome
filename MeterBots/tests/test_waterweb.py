@@ -1,9 +1,9 @@
-"""service/waterweb.py against a fake dneprvoda.com.ua on localhost, whose
-pages copy the real cabinet's structure as read on 2026-10-12 (the reading form
-opens inside a table, the meter row says "<serial> - <place>" then
-"(<internal id>)", the last reading is "dd-mm-yyyy - N", and the filed ones are
-"dd.mm.yyyy" / "Показники - N" under "Нові показники"). No network beyond
-127.0.0.1, no Telegram; stdlib only.
+"""service/waterweb.py against a fake dneprvoda.com.ua on localhost, covering
+both the 2026-12 redesigned indication form (cards with User[indicat][<id>],
+"САНУЗЕЛ (№<id>)", "Останні показники: N (dd.mm.yyyy)", newly filed plaque,
+and inline JS alert strings) and the 2026-10 legacy table layout
+(User[indicat][] + User[number][]). No network beyond 127.0.0.1, no Telegram;
+stdlib only.
 
     python tests/test_waterweb.py
 """
@@ -34,8 +34,15 @@ def check(name, cond, got=""):
 
 
 class State:
-    def __init__(self, quirk=None, prev=2861, filed=(("04.10.2026", 2861),)):
-        self.quirk, self.prev, self.filed = quirk, prev, list(filed)
+    def __init__(self, quirk=None, prev=2861, prev_date="04.10.2026", filed=(),
+                 legacy=False, badge_style="text", update_last=False):
+        self.quirk = quirk
+        self.prev = prev
+        self.prev_date = prev_date
+        self.filed = list(filed)
+        self.legacy = legacy
+        self.badge_style = badge_style
+        self.update_last = update_last
         self.posts, self.sessions, self.logins = [], set(), 0
 
 
@@ -53,11 +60,12 @@ LOGIN = ('<form id="login-form" action="/" method="post">'
          '<button type="submit" name="login-button">Вхід</button></form>')
 
 
-def indication(st):
+def legacy_indication(st):
     rows = []
     meters = [(METER, NUMBER)]
     if st.quirk == "two_meters":
         meters.append(("300001", "27897"))
+    prev_dash = st.prev_date.replace(".", "-")
     for serial, number in meters:
         shown = number if st.quirk != "number_mismatch" else "99999"
         label = serial if st.quirk != "other_meter" else "555555"
@@ -69,8 +77,8 @@ def indication(st):
             'class="form-control" name="User[indicat][]"><p class="help-block help-block-error"></p></div>'
             '<div class="form-group field-user-number"><input type="hidden" id="user-number" '
             'class="form-control" name="User[number][]" value="%s"><p class="help-block help-block-error"></p></div></td>'
-            '<td><b>04-10-2026</b>&nbsp; - %d</td></tr>'
-            % (label, number, ".".join(reversed(TODAY.split("-"))), TODAY, shown, st.prev))
+            '<td><b>%s</b>&nbsp; - %d</td></tr>'
+            % (label, number, ".".join(reversed(TODAY.split("-"))), TODAY, shown, prev_dash, st.prev))
     filed = "".join('<tr><td>%s</td><td>Показники - %d</td></tr>' % f for f in st.filed)
     return page(
         '<table><tr><td><a class="btn btn-success" href="/user/indication">Передати показники</a></td></tr>'
@@ -81,6 +89,69 @@ def indication(st):
         '<tr><td>Нові показники</td></tr>%s'
         '<tr><td><button type="submit" class="btn btn-primary" name="contact-button">Відправити</button>'
         '</form></td></tr></table>' % ("".join(rows), filed))
+
+
+def indication(st):
+    if st.legacy:
+        return legacy_indication(st)
+    rows = []
+    meters = [(METER, NUMBER)]
+    if st.quirk == "two_meters":
+        meters.append(("300001", "27897"))
+    for serial, number in meters:
+        shown = number if st.quirk != "number_mismatch" else "99999"
+        label = serial if st.quirk != "other_meter" else "555555"
+        rows.append(
+            '<div class="indication-row">'
+            '<div class="ind-row-info">'
+            '<span class="glyphicon glyphicon-tachometer"></span>'
+            '<b>%s</b><br>'
+            '<small style="color:#777;">САНУЗЕЛ (№%s)</small>'
+            '</div>'
+            '<div class="ind-row-input">'
+            '<div class="form-group field-user-indicat-%s">'
+            '<input type="number" id="user-indicat-%s" class="form-control ind-input meter-input" '
+            'name="User[indicat][%s]" placeholder="Введіть число" step="0.01">'
+            '<p class="help-block help-block-error"></p>'
+            '</div></div>'
+            '<div class="ind-row-last">'
+            '<small>Останні показники:</small><br>'
+            '<b>%d</b> <span style="font-size:0.85rem; color:#777;">(%s)</span>'
+            '</div>'
+            '</div>'
+            % (label, number, shown, shown, shown, st.prev, st.prev_date))
+    if st.badge_style == "paren":
+        plaque = "".join(
+            '<div class="alert alert-info">Нові показники: <b>%d</b> (%s)</div>' % (v, d)
+            for d, v in st.filed
+        )
+    else:
+        plaque = "".join(
+            '<div class="alert alert-success">%s Показники - %d</div>' % f
+            for f in st.filed
+        )
+    script = (
+        '<script>'
+        'jQuery(function ($) {'
+        '$("#inds-form").on("beforeSubmit", function () {'
+        'var errorHtml = \'<div class="alert alert-danger"><strong>Увага!</strong></div>\';'
+        'return true;});});'
+        '</script>'
+    )
+    return page(
+        '<div class="card-header">Тут ви можете ввести показники лічильника для передачі в службу</div>'
+        '<form id="inds-form" class="form" action="/user/indication" method="post">'
+        '<input type="hidden" name="_csrf" value="tok-123">'
+        '<div style="padding: 20px;">'
+        '%s'
+        '<!-- Новые переданные показания (плашка) -->'
+        '%s'
+        '<div class="form-group field-user-date">'
+        '<input type="hidden" id="user-date" class="form-control" name="User[date]" value="%s">'
+        '<p class="help-block help-block-error"></p></div>'
+        '<button type="submit" class="btn-transfer-meters" name="contact-button">Відправити</button>'
+        '</div></form>%s'
+        % ("".join(rows), plaque, TODAY, script))
 
 
 def serve(st):
@@ -150,8 +221,17 @@ def serve(st):
                 if st.quirk == "post_refused":
                     return self.send(200, page('<div class="alert alert-danger">Період подачі '
                                                'показників завершено</div>'))
-                st.filed.append((".".join(reversed(one["User[date]"].split("-"))),
-                                 int(one["User[indicat][]"])))
+                field = "User[indicat][]" if st.legacy else "User[indicat][%s]" % NUMBER
+                raw_val = one.get(field)
+                if raw_val is None:
+                    return self.send(400, "Missing %s" % field)
+                day_str = ".".join(reversed(one["User[date]"].split("-")))
+                val_int = int(raw_val)
+                if st.update_last:
+                    st.prev = val_int
+                    st.prev_date = day_str
+                else:
+                    st.filed.append((day_str, val_int))
                 return self.send(302, location="/user/indication")
             return self.send(404, "nope")
 
@@ -170,20 +250,24 @@ def run(st, value=None, **env):
         return waterweb.run(value)
     finally:
         httpd.shutdown()
+        httpd.server_close()
 
 
-print("reading the pages")
+print("reading the redesigned pages")
 st = State()
-form = waterweb.parse_form(indication(st), METER)
+html_doc = indication(st)
+form = waterweb.parse_form(html_doc, METER)
 check("the meter's internal id", form["number"] == NUMBER, form)
+check("uses keyed input field", (form["field_name"], form["use_number_field"]) == ("User[indicat][27896]", False), form)
 check("the form's date", form["date"] == TODAY, form)
 check("the last reading and its date", (form["previous"], form["previous_date"]) == (2861, "04.10.2026"), form)
-check("what is already filed", form["filed"] == [("04.10.2026", 2861)], form)
-check("csrf from the hidden field", waterweb.csrf(indication(st)) == "tok-123")
+check("nothing filed yet on empty plaque", form["filed"] == [], form)
+check("inline script alert does not trigger form_errors", waterweb.form_errors(html_doc) == "", waterweb.form_errors(html_doc))
+check("csrf from the hidden field", waterweb.csrf(html_doc) == "tok-123")
 check("csrf from the meta tag when there is no field",
       waterweb.csrf('<meta name="csrf-token" content="m-tok">') == "m-tok")
 check("attributes in any order", waterweb.csrf('<input value="v2" name="_csrf" type="hidden">') == "v2")
-check("logged in is the logout form", waterweb.logged_in(indication(st)) and not waterweb.logged_in(LOGIN))
+check("logged in is the logout form", waterweb.logged_in(html_doc) and not waterweb.logged_in(LOGIN))
 check("2026-11-02 is 02.11.2026 in the list", waterweb.dotted("2026-11-02") == "02.11.2026")
 for quirk, why in (("two_meters", "only one is supported"), ("other_meter", "is not on the form"),
                    ("number_mismatch", "files against")):
@@ -204,22 +288,54 @@ check("no password anywhere in the answer", PASSWORD not in repr(out), out)
 check("a trace of the steps", [t["step"] for t in out["trace"]][:3] == ["GET /", "POST /", "GET /user/indication"],
       out["trace"])
 
-print("submit")
+print("submit (redesigned)")
 st = State()
 out = run(st, 2875)
 check("ok", out.get("ok") is True, out)
 check("one post to the form", len(st.posts) == 1, st.posts)
 p = st.posts[0]
-check("with the reading, the form's date and the meter's id",
-      (p["User[indicat][]"], p["User[date]"], p["User[number][]"], p["_csrf"]) == ("2875", TODAY, NUMBER, "tok-123"), p)
+check("posts keyed field without User[number][]",
+      (p.get("User[indicat][27896]"), p.get("User[date]"), p.get("_csrf"), "User[number][]" not in p)
+      == ("2875", TODAY, "tok-123", True), p)
 check("listed by the cabinet afterwards", ("02.11.2026", 2875) in out["filed"], out)
 check("logged out at the end", "ok" not in st.sessions)
 check("no password anywhere in the answer", PASSWORD not in repr(out), out)
 
-st = State(filed=(("04.10.2026", 2861), ("02.11.2026", 2875)))
+st_paren = State(badge_style="paren")
+out_paren = run(st_paren, 2875)
+check("paren-style newly filed badge confirms submit",
+      out_paren.get("ok") is True and ("02.11.2026", 2875) in out_paren["filed"], out_paren)
+
+st_last = State(update_last=True)
+out_last = run(st_last, 2875)
+check("updated last reading with today's date confirms submit", out_last.get("ok") is True, out_last)
+out_last_again = run(st_last, 2875)
+check("idempotent when today's value is in last reading",
+      (out_last_again.get("ok"), out_last_again.get("already"), len(st_last.posts)) == (True, True, 1),
+      (out_last_again, st_last.posts))
+
+st = State(filed=(("02.11.2026", 2875),))
 out = run(st, 2875)
 check("the same reading already filed today: ok, not posted again",
       (out.get("ok"), out.get("already"), st.posts) == (True, True, []), (out, st.posts))
+
+print("legacy 2026-10 table compatibility")
+st_leg = State(legacy=True, filed=(("04.10.2026", 2861),))
+form_leg = waterweb.parse_form(indication(st_leg), METER)
+check("legacy parses User[indicat][] + User[number][]",
+      (form_leg["field_name"], form_leg["use_number_field"], form_leg["previous"], form_leg["filed"])
+      == ("User[indicat][]", True, 2861, [("04.10.2026", 2861)]), form_leg)
+out_leg = run(st_leg, 2875)
+check("legacy submit posts User[indicat][] and User[number][]",
+      out_leg.get("ok") is True and len(st_leg.posts) == 1
+      and (st_leg.posts[0].get("User[indicat][]"), st_leg.posts[0].get("User[number][]")) == ("2875", NUMBER),
+      (out_leg, st_leg.posts))
+for quirk, why in (("two_meters", "only one is supported"), ("number_mismatch", "files against")):
+    try:
+        waterweb.parse_form(indication(State(quirk, legacy=True)), METER)
+        check("legacy " + quirk + ": refused", False, "parsed")
+    except waterweb.SiteError as exc:
+        check("legacy " + quirk + ": refused", why in str(exc), str(exc))
 
 print("refusals: nothing is sent")
 cases = [

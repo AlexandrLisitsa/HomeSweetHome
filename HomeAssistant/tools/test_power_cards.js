@@ -788,6 +788,14 @@ async function inverterSuite() {
     check("other keys do nothing", ncalls() === n2 && r.c.dispatched.length === d2);
 
     // Range and tab.
+    eq("range buttons", r.el.ranges.querySelectorAll(".seg").map((b) => b.getAttribute("data-val")),
+      ["30m", "6h", "12h", "24h", "7d", "14d"]);
+    ["6h", "12h"].forEach((val) => {
+      fire(r.el.ranges.querySelector('[data-val="' + val + '"]'), "click");
+      eq("range click sets " + val, r.c._range, val);
+      eq("range pressed " + val, r.el.ranges.querySelectorAll(".seg").filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.getAttribute("data-val")), [val]);
+    });
     const seg = r.el.ranges.querySelector('[data-val="24h"]');
     r.c._view = { start: 0, end: 1, follow: false };
     fire(seg, "click");
@@ -1264,7 +1272,9 @@ async function inverterSuite() {
     const c = new Card();
     c.setConfig({});
     eq("_presetFor 10 min", c._presetFor(10 * 60000), "30m");
-    eq("_presetFor 2 h", c._presetFor(2 * 3600000), "24h");
+    eq("_presetFor 2 h", c._presetFor(2 * 3600000), "6h");
+    eq("_presetFor 8 h", c._presetFor(8 * 3600000), "12h");
+    eq("_presetFor 18 h", c._presetFor(18 * 3600000), "24h");
     eq("_presetFor beyond the longest", c._presetFor(400 * 3600000), "14d");
     c._setView(Date.now() - 1000, Date.now());
     check("_setView widens to a minute", c._view.end - c._view.start >= 59999);
@@ -1433,7 +1443,9 @@ async function batterySuite() {
     eq("30 min", h("0.5"), { text: "30m", known: true });
     eq("59.94 min rounds to 1h 0m", h("0.999"), { text: "1h 0m", known: true });
     eq("2.5 h", h("2.5"), { text: "2h 30m", known: true });
-    eq("200 h", h("200"), { text: "200h 0m", known: true });
+    eq("98.9 h is still an estimate", h("98.9"), { text: "98h 54m", known: true });
+    eq("99 h is the sensor's cap: 99h+", h("99"), { text: "99h+", known: true, capped: true });
+    eq("200 h (an unclamped sensor) is 99h+ too", h("200"), { text: "99h+", known: true, capped: true });
     eq("negative reads as 0m", h("-1"), { text: "0m", known: true });
     c._hass = mkHass({});
     eq("missing sensor is 'unknown'", c._hours("sensor.h"), { text: "unknown", known: false });
@@ -1591,6 +1603,10 @@ async function batterySuite() {
     eq("runtime clock hidden while charging", el.rtlAt.textContent, "");
     eq("rate: 60 A gains 1% every 2m 48s", el.ttfRate.textContent, "+1% every 2m 48s");
     eq("rate: no drain line while charging", el.rtlRate.textContent, "");
+    rerender(r, (s) => { s[E.ttf] = S("99"); });
+    eq("capped time to full reads 99h+, still green", [el.ttf.textContent, el.ttf.style.color], ["99h+", OK]);
+    eq("capped time to full has no clock", el.ttfAt.textContent, "");
+    rerender(r, (s) => { s[E.ttf] = S("3"); });
     check("rate: in the time-to-full tooltip", el.ttfTile.dataset.tip.includes("+1% every 2m 48s"),
       el.ttfTile.dataset.tip.split("\n")[0]);
     eq("charge chip lit", el.dot0.classList.contains("live"), true);
@@ -1738,8 +1754,19 @@ async function batterySuite() {
     eq("capacity meter opens SOC", r.c.dispatched.pop().detail.entityId, E.soc);
     fire(r.el.cvDelta, "click");
     eq("delta opens the delta sensor", r.c.dispatched.pop().detail.entityId, E.d);
+    eq("range buttons", r.el.ranges.querySelectorAll(".seg").map((b) => b.getAttribute("data-val")),
+      ["30m", "6h", "12h", "24h", "7d", "14d"]);
+    ["6h", "12h"].forEach((val) => {
+      fire(r.el.ranges.querySelector('[data-val="' + val + '"]'), "click");
+      eq("range " + val, r.c._range, val);
+    });
     fire(r.el.ranges.querySelector('[data-val="7d"]'), "click");
     eq("range", r.c._range, "7d");
+    eq("_presetFor 10 min", r.c._presetFor(10 * 60000), "30m");
+    eq("_presetFor 2 h", r.c._presetFor(2 * 3600000), "6h");
+    eq("_presetFor 8 h", r.c._presetFor(8 * 3600000), "12h");
+    eq("_presetFor 18 h", r.c._presetFor(18 * 3600000), "24h");
+    eq("_presetFor beyond the longest", r.c._presetFor(400 * 3600000), "14d");
     fire(r.el.tabs.querySelector('[data-val="delta"]'), "click");
     eq("tab", [r.c._sel, r.el.chName.textContent], ["delta", "Cell Delta"]);
 
@@ -1827,6 +1854,8 @@ async function loadSheddingSuite() {
     soc: "sensor.jkbms_gateway_bms_state_of_charge",
     rt: "sensor.battery_runtime_remaining",
     grid: "binary_sensor.house_on_battery",
+    down: "binary_sensor.grid_down",
+    range: "binary_sensor.powmr_inverter_grid_voltage_in_range",
   };
   const AC = "climate.hall_ac";
   const BOILER = "switch.boiler";
@@ -1883,6 +1912,8 @@ async function loadSheddingSuite() {
       [E.soc]: S(o.soc === undefined ? "60" : o.soc),
       [E.rt]: S(o.rt === undefined ? "2.5" : o.rt),
       [E.grid]: S(o.grid || "off"),
+      [E.down]: S(o.down || (o.grid === "on" ? "on" : "off")),
+      [E.range]: S(o.range || (o.grid === "on" ? "off" : "on")),
       [AC]: S("cool", { friendly_name: "Hall A/C", temperature: 24, hvac_modes: ["off", "cool", "heat", "fan_only"],
         fan_modes: ["auto", "low"] }),
       [BOILER]: S("on", { friendly_name: "Boiler" }),
@@ -2130,6 +2161,25 @@ async function loadSheddingSuite() {
     r = mk(states({ grid: "on" }), { blocks: ["hero"] });
     eq("grid down: armed", r.q("h1").textContent, "Armed");
     eq("grid tile", r.qa(".tile .v")[1].textContent, "down");
+    check("grid tile: red", r.qa(".tile .v")[1].classList.contains("z-bad"));
+    // Mains back in range, the inverter's 5 steady minutes still running:
+    // armed (the house is on the pack), but the tile does not say down.
+    r = mk(states({ grid: "on", down: "off", range: "on" }), { blocks: ["hero"] });
+    eq("returning: still armed", r.q("h1").textContent, "Armed");
+    eq("returning: grid tile", r.qa(".tile .v")[1].textContent, "returning");
+    check("returning: amber", r.qa(".tile .v")[1].classList.contains("z-warn"));
+    check("returning: lede says mains is back", r.q(".lede").textContent.indexOf("Mains is back") === 0);
+    // Mains present but out of range under protection.
+    r = mk(states({ grid: "on", down: "off", range: "off" }), { blocks: ["hero"] });
+    eq("unsafe: still armed", r.q("h1").textContent, "Armed");
+    eq("unsafe: grid tile", r.qa(".tile .v")[1].textContent, "unsafe");
+    check("unsafe: lede", r.q(".lede").textContent.indexOf("out of the safe range") > 0);
+    // A low grid with protection off: the house runs on it, so up.
+    r = mk(states({ grid: "off", down: "off", range: "off" }), { blocks: ["hero"] });
+    eq("low, on grid: up", r.qa(".tile .v")[1].textContent, "up");
+    // No grid_down entity at all: on battery reads down, as before.
+    r = mk(states({ grid: "on", extra: { "binary_sensor.grid_down": undefined } }), { blocks: ["hero"] });
+    eq("no grid_down: down", r.qa(".tile .v")[1].textContent, "down");
     r = mk(states({ grid: "off", devices: [dev("ac", AC, [{ soc: 80, action: "x" }]), dev("lamp", LAMP, [{ soc: 40, action: "x" }])],
       loads: { ac: { step_soc: 80 } } }), { blocks: ["hero"] });
     eq("grid up: standing by", r.q("h1").textContent, "Standing by");

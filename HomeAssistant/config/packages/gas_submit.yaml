@@ -1,17 +1,20 @@
 # ---------------------------------------------------------------------------
-# Gas reading to Gazmerezhi (@mygrmu_bot), once a month, confirmed from the phone
+# Gas reading to Gazmerezhi (@mygrmu_bot), once a month, confirmed from the
+# phone or the global Home Assistant popup
 #
 # On the 1st at 21:00 the phone gets the meter photo MeterCam last accepted,
 # stamped with when it was taken, and the number that would be sent -- the
 # camera's reading rounded DOWN to whole m3 (the operator takes whole m3; the
-# remainder carries into next month). Two buttons:
+# remainder carries into next month). Three buttons:
 #
 #     Submit             sends that number
 #     Correct & submit   a text field in the notification; sends what is typed
+#     Later +2h          snoozes the notification for 2 hours
 #
-# Nothing is sent without a button press. Days 2-4 repeat the ask at 21:00
-# while nothing has gone in; the Dniprovska filiia takes readings on the
-# 1st..5th.
+# Nothing is sent without a button press. Days 2-5 repeat the ask at 10:00
+# and 21:00 (plus 18:00 on the 5th, the final day) while nothing has gone in,
+# reusing cached previous readings from .state.json so retries do not re-walk
+# the Telegram bot.
 #
 # The reading goes to Gazmerezhi's Telegram bot, driven as the household's
 # own Telegram user by MeterBots (MeterBots/docs/gas-bot.md) -- every web
@@ -21,21 +24,13 @@
 #                                  Walking the bot takes up to a minute, past
 #                                  shell_command's fixed 60 s, so these are
 #                                  rest_commands with a 5-minute timeout.
-#   shell_command.gas_submit_*     /config/gas/gas_submit.py: the photo, and
-#                                  remembering which month went in. Seconds.
+#   shell_command.gas_submit_*     /config/gas/gas_submit.py: the photo,
+#                                  cached previous, and state file. Seconds.
 #
 # The phone is notify.meter_readings: a group with ONE phone, in the
 # git-ignored household_notify.yaml (it names the device). One phone, because
 # the notification carries the Submit buttons: on two phones, two presses
 # could send the reading twice.
-#
-# No entities: "already sent this month" lives in /config/gas/.state.json.
-#
-# secrets.yaml:  gasbot_token        MeterBots' GASBOT_TOKEN
-#                gasbot_status_url   http://<meterbots-ip>:8770/gas/bot/status
-#                gasbot_submit_url   http://<meterbots-ip>:8770/gas/bot/submit
-#                metercam_url        http://<metercam-ip>:8770 (the photo)
-#                metercam_token      MeterCam's METERCAM_TOKEN
 #
 # Write-up: HomeAssistant/docs/gas-reading-submission.md.
 # ---------------------------------------------------------------------------
@@ -58,19 +53,37 @@ rest_command:
 
 shell_command:
   gas_submit_prepare: "python3 /config/gas/gas_submit.py prepare"
-  gas_submit_record: "python3 /config/gas/gas_submit.py record {{ value | int }}"
+  gas_submit_record: >-
+    python3 /config/gas/gas_submit.py record {{ value | int }}
+    {{ reply | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+  gas_submit_cache: >-
+    python3 /config/gas/gas_submit.py cache {{ value | int }}
+  gas_submit_error: >-
+    python3 /config/gas/gas_submit.py error
+    {{ error | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+
+timer:
+  gas_submit_snooze:
+    name: "Gas reading snooze"
+    duration: "02:00:00"
+    restore: true
 
 script:
   gas_submit_ask:
     alias: "Gas reading — ask on the phone"
     description: >-
-      Fetches the photo and the number, asks the bot (dry run) for the last
-      reading, then sends the Submit / Correct notification. Run by hand to
-      re-ask; `force: true` asks even when this month's reading already went in.
+      Fetches the photo and the number, fetches or reuses the bot's last
+      reading, then sends the persistent Submit / Correct / Later notification.
+      Run by hand to re-ask; `force: true` asks even when already submitted.
     mode: single
     fields:
       force:
         description: Ask even if this month is already submitted
+        default: false
+        selector:
+          boolean:
+      refresh:
+        description: Query @mygrmu_bot again instead of using cached previous reading
         default: false
         selector:
           boolean:
@@ -90,46 +103,85 @@ script:
               data:
                 channel: Gas meter
                 tag: gas-submit
+                ttl: 0
+                priority: high
           - stop: "prepare failed"
       - if:
           - condition: template
             value_template: "{{ p.already_submitted and not (force | default(false)) }}"
         then:
           - stop: "already submitted this month"
+      - variables:
+          need_bot: "{{ (p.cached_prev is none) or (force | default(false)) or (refresh | default(false)) }}"
       # The bot's dry run: the previous reading, nothing sent. Its failure
       # must not swallow the photo, so the notification goes out regardless.
-      - service: rest_command.gas_bot_status
-        response_variable: st
-        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ need_bot }}"
+        then:
+          - service: rest_command.gas_bot_status
+            response_variable: st
+            continue_on_error: true
+          - variables:
+              st_ok: >-
+                {{ st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false)) }}
+              st_error: >-
+                {% if st_ok %}{% elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+                {%- elif st.content is mapping and st.content.error is defined %}Telegram bot: {{ st.content.error }}
+                {%- else %}MeterBots answered {{ st.status }}{% endif %}
+          - if:
+              - condition: template
+                value_template: "{{ st_ok and st.content.previous is not none }}"
+            then:
+              - service: shell_command.gas_submit_cache
+                data:
+                  value: "{{ (st.content.previous | float(0)) | round(0, 'floor') | int }}"
+                continue_on_error: true
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ not st_ok }}"
+                then:
+                  - service: shell_command.gas_submit_error
+                    data:
+                      error: "{{ st_error }}"
+                    continue_on_error: true
       - variables:
           bot_ok: >-
-            {{ st is defined and st.status == 200 and st.content is mapping
-               and (st.content.ok | default(false)) }}
+            {{ (not need_bot)
+               or (st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false))) }}
           bot_error: >-
-            {% if bot_ok %}{% elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+            {% if not need_bot %}
+            {%- elif bot_ok %}
+            {%- elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
             {%- elif st.content is mapping and st.content.error is defined %}Telegram bot: {{ st.content.error }}
             {%- else %}MeterBots answered {{ st.status }}{% endif %}
-          perv: >-
-            {{ (st.content.previous | float(0)) | round(0, 'floor') | int
-               if bot_ok and st.content.previous is not none else none }}
+          prev: >-
+            {% if need_bot and bot_ok and st.content.previous is not none %}
+              {{ (st.content.previous | float(0)) | round(0, 'floor') | int }}
+            {%- elif not need_bot and p.cached_prev is mapping and p.cached_prev.value is not none %}
+              {{ p.cached_prev.value | int }}
+            {%- else %}{{ none }}{% endif %}
           camera_below: >-
-            {{ perv is not none and p.value_floor is not none and p.value_floor < perv }}
+            {{ prev is not none and p.value_floor is not none and p.value_floor < prev }}
           ready: >-
             {{ p.value_floor is not none and not p.camera_stale and not camera_below
                and not bot_error and p.window_open }}
           max_value: >-
-            {{ ((p.value_floor if p.value_floor is not none else perv) + p.max_above_camera)
-               if (p.value_floor is not none or perv is not none) else 0 }}
+            {{ ((p.value_floor if p.value_floor is not none else prev) + p.max_above_camera)
+               if (p.value_floor is not none or prev is not none) else 0 }}
           problems: >-
             {% set out = [] %}
             {% if p.camera_error is defined %}{% set out = out + ['Camera: ' ~ p.camera_error] %}
-            {% elif camera_below %}{% set out = out + ['Camera: ' ~ p.value_floor ~ ' is below the last reading ' ~ perv] %}
+            {% elif camera_below %}{% set out = out + ['Camera: ' ~ p.value_floor ~ ' is below the last reading ' ~ prev] %}
             {% elif p.camera_stale %}{% set out = out + ['Camera: photo is ' ~ (p.age_s // 3600) ~ ' h old'] %}{% endif %}
             {% if bot_error %}{% set out = out + [bot_error] %}
             {% elif not p.window_open %}{% set out = out + ['Readings are taken on days ' ~ p.window ~ ' only'] %}{% endif %}
             {{ out | join('\n') }}
           message: |-
-            {% if p.value_floor is not none %}Send {{ p.value_floor }} m³? Camera {{ p.value_raw }}.{% else %}No camera reading.{% endif %}{% if perv is not none %} Last sent {{ perv }}.{% endif %}
+            {% if p.value_floor is not none %}Send {{ p.value_floor }} m³? Camera {{ p.value_raw }}.{% else %}No camera reading.{% endif %}{% if prev is not none %} Last sent {{ prev }}.{% endif %}
             {%- if p.already_submitted %}
             Already sent this month: {{ p.submitted_value }} m³.{% endif %}
             {%- if problems | length %}
@@ -143,20 +195,29 @@ script:
                 'title': 'Correct & submit', 'behavior': 'textInput',
                 'textInputButtonTitle': 'Submit',
                 'textInputPlaceholder': 'whole m³'} }}
-          # A closed window or an unreachable bot: no buttons, the message says why.
+          snooze_button: "{{ {'action': 'GAS_SNOOZE_2H', 'title': 'Later +2h'} }}"
           actions: >-
             {{ ([submit_button] if ready else [])
-               + ([edit_button] if (not bot_error and p.window_open) else []) }}
+               + ([edit_button] if (not bot_error and p.window_open) else [])
+               + ([snooze_button] if p.window_open else []) }}
       - service: notify.meter_readings
         data:
-          title: "Gas reading {{ p.taken_at }}"
+          title: "{{ 'Last day — ' if (p.urgent | default(false)) else '' }}Gas reading {{ p.taken_at }}"
           message: "{{ message }}"
           data:
             channel: Gas meter
             tag: gas-submit
             sticky: "true"
+            persistent: true
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=gas"
             image: "{{ p.image or '' }}"
             actions: "{{ actions }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
 
   gas_submit_send:
     alias: "Gas reading — send to Gazmerezhi"
@@ -187,6 +248,10 @@ script:
               data:
                 channel: Gas meter
                 tag: gas-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
           - stop: "outside the window"
       # Never twice in one month. The ask checks this, but a send can also
       # come from a second tap on an old notification, or "Try again" after
@@ -211,6 +276,10 @@ script:
               data:
                 channel: Gas meter
                 tag: gas-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
           - stop: "already submitted this month"
       - service: notify.meter_readings
         data:
@@ -219,6 +288,8 @@ script:
           data:
             channel: Gas meter
             tag: gas-submit
+            ttl: 0
+            priority: high
       - service: rest_command.gas_bot_submit
         data:
           value: "{{ value | int }}"
@@ -237,9 +308,19 @@ script:
           - condition: template
             value_template: "{{ ok }}"
         then:
+          - service: timer.cancel
+            target:
+              entity_id: timer.gas_submit_snooze
+            continue_on_error: true
           - service: shell_command.gas_submit_record
             data:
               value: "{{ value | int }}"
+              reply: "{{ reply }}"
+            continue_on_error: true
+        else:
+          - service: shell_command.gas_submit_error
+            data:
+              error: "{{ error }}"
             continue_on_error: true
       - service: notify.meter_readings
         data:
@@ -248,26 +329,46 @@ script:
           data:
             channel: Gas meter
             tag: gas-submit
+            persistent: false
+            sticky: "false"
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=gas"
             actions: >-
-              {{ [] if ok else [{'action': 'GAS_REASK', 'title': 'Try again'}] }}
+              {{ [] if ok else [{'action': 'GAS_REASK', 'title': 'Try again'}, {'action': 'GAS_SNOOZE_2H', 'title': 'Later +2h'}] }}
       - service: notify.persistent_notification
         data:
           title: "{{ 'Gas reading sent' if ok else 'Gas reading NOT sent' }}"
           message: "{{ ((value | int) ~ ' m³: ' ~ reply) if ok else error }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
 
 automation:
   - id: gas_submit_monthly
     alias: "Gas reading — monthly ask"
     description: >-
-      21:00 on the 1st, again on the 2nd-4th while nothing has been sent
-      (the script stops by itself once this month's reading went in).
+      21:00 on the 1st, 10:00 and 21:00 on the 2nd-5th (plus 18:00 on the 5th,
+      the final day) while nothing has been sent.
     mode: single
     trigger:
       - platform: time
+        at: "10:00:00"
+        id: morning
+      - platform: time
+        at: "18:00:00"
+        id: final
+      - platform: time
         at: "21:00:00"
+        id: evening
     condition:
       - condition: template
-        value_template: "{{ now().day in [1, 2, 3, 4] }}"
+        value_template: >-
+          {% set tid = trigger.id if trigger is defined and trigger.id is defined else 'evening' %}
+          {%- if tid == 'morning' %}{{ now().day in [2, 3, 4, 5] }}
+          {%- elif tid == 'final' %}{{ now().day == 5 }}
+          {%- else %}{{ now().day in [1, 2, 3, 4, 5] }}{% endif %}
     action:
       - service: script.gas_submit_ask
 
@@ -291,6 +392,7 @@ automation:
               - service: script.gas_submit_ask
                 data:
                   force: true
+                  refresh: true
           - conditions: "{{ act.startswith('GAS_SUBMIT_') }}"
             sequence:
               - service: script.gas_submit_send
@@ -321,9 +423,42 @@ automation:
                       data:
                         channel: Gas meter
                         tag: gas-submit
+                        persistent: true
+                        sticky: "true"
+                        ttl: 0
+                        priority: high
                         actions:
                           - action: "{{ act }}"
                             title: "Correct & submit"
                             behavior: textInput
                             textInputButtonTitle: Submit
                             textInputPlaceholder: "whole m³"
+                          - action: GAS_SNOOZE_2H
+                            title: "Later +2h"
+          - conditions: "{{ act == 'GAS_SNOOZE_2H' }}"
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.gas_submit_snooze
+                data:
+                  duration: "02:00:00"
+              - service: notify.meter_readings
+                data:
+                  message: clear_notification
+                  data:
+                    tag: gas-submit
+
+  - id: gas_submit_snooze_done
+    alias: "Gas reading — snooze retry"
+    mode: single
+    trigger:
+      - platform: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.gas_submit_snooze
+    condition:
+      - condition: time
+        after: "09:00:00"
+        before: "22:30:00"
+    action:
+      - service: script.gas_submit_ask
