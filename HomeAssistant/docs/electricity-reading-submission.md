@@ -64,26 +64,41 @@ registers:
 
 | When | What happens |
 | --- | --- |
-| Last day of the month, 21:10 (10 min after the gas ask, so the two never walk a bot at once) | `automation.electricity_reading_monthly_ask` runs `script.electricity_submit_ask` |
-| 1st–3rd, 21:10 | The same again, until this month's reading has gone in |
-| The second-to-last day | Inside YASNO's window too, but not asked; send by hand if needed |
+| Last day of the month, 21:10 (10 min after gas, so the two never walk a bot at once) | `automation.electricity_reading_monthly_ask` runs `script.electricity_submit_ask` |
+| 1st–3rd, 10:10 and 21:10 | Morning and evening reminders until this month's reading has gone in |
+| 3rd, 18:10 | Extra final-day escalation reminder before YASNO's window closes |
+| The second-to-last day | Inside YASNO's window too, but not asked; send from the HA popup or by hand if needed |
 
 `script.electricity_submit_ask`:
 1. Asks `electricity_submit.py prepare` which month the reading is for,
-   whether the window is open, and whether it's already been sent.
-2. Asks the bot for a dry run (`rest_command.yasno_bot_status`), which returns
-   the previous readings and sends nothing.
-3. Sends a sticky notification to the phone (`notify.meter_readings`): "Send day D, night N kWh? Last on
-   record d / n (date)", with two buttons:
+   whether the window is open, whether it's already been sent, and whether
+   previous readings are already cached in `/config/electricity/.state.json`.
+2. Asks the bot for a dry run (`rest_command.yasno_bot_status`) on the first ask
+   of the month (or when `force: true` / `refresh: true`), caches `previous` in
+   `.state.json`, and returns without sending anything. Subsequent scheduled
+   asks and snooze retries reuse the cache instead of re-walking Telegram.
+3. Sends a persistent, high-priority notification to the phone
+   (`notify.meter_readings`, `persistent: true`, `ttl: 0`, `priority: high`,
+   `clickAction: "/dashboard-home?meter_popup=electricity"`): "Send day D,
+   night N kWh? Last on record d / n (date)", with three buttons:
 
-   | Button | Action id | Sends |
+   | Button | Action id | Does |
    | --- | --- | --- |
-   | **Submit** | `ELEC_SUBMIT_<day>_<night>` | the two counted numbers |
-   | **Correct & submit** | `ELEC_EDIT_<max day>_<max night>` | what you type, as `DAY NIGHT`. Each value may be at most 300 kWh above what was counted |
+   | **Submit** | `ELEC_SUBMIT_<day>_<night>` | sends the two counted numbers |
+   | **Correct & submit** | `ELEC_EDIT_<max day>_<max night>` | sends what you type as `DAY NIGHT` (at most 300 kWh above what was counted) |
+   | **Later +2h** | `ELEC_SNOOZE_2H` | clears the notification and starts `timer.electricity_submit_snooze` (retries after 2 h during `09:00–22:30`) |
+
+   If an unsubmitted notification is manually swiped away during daytime
+   (`09:00–20:30`), `automation.meter_readings_notification_cleared` schedules a
+   2-hour retry automatically.
 
    **Submit** is only offered when the registers have values, neither is
-   below the previous reading, the bot answered, and the window is open.
-   Otherwise the message says what's missing.
+   below the previous reading, the bot answered (or cache holds `previous`), and
+   the window is open. Otherwise the message says what's missing.
+4. Refreshes `sensor.meter_readings_status` so the global admin-only popup
+   ([`meter-reading-popup.js`](../config/www/meter-reading-popup.js)) stays in
+   sync across every Home Assistant view, with `+2h` / `Tomorrow 10:00` snooze
+   and a corner pill to reopen.
 
 `automation.electricity_reading_notification_buttons` handles the buttons and
 calls `script.electricity_submit_send`. That script:

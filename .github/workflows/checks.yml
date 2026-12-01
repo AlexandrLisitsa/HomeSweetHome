@@ -61,6 +61,8 @@ jobs:
         run: python HomeAssistant/tools/test_gas_submit.py
       - name: Monthly electricity reading window and buttons
         run: python HomeAssistant/tools/test_electricity_submit.py
+      - name: Monthly cold-water reading, manual/camera and status aggregator
+        run: python HomeAssistant/tools/test_water_submit.py
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -76,6 +78,8 @@ jobs:
         run: node HomeAssistant/tools/test_card_tooltips.js
       - name: Floor plan card
         run: node HomeAssistant/tools/test_floorplan_card.js
+      - name: Global meter-reading popup overlay
+        run: node HomeAssistant/tools/test_meter_popup.js
       # The entity check inside it skips here: the registry is gitignored.
       - name: Floor plan rooms.py agrees with the dashboard and its images
         run: python FloorPlan/tools/check_rooms.py

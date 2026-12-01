@@ -2,6 +2,8 @@
 
     python3 /config/gas/gas_submit.py prepare          # photo + value + state
     python3 /config/gas/gas_submit.py record 2262      # remember it was sent
+    python3 /config/gas/gas_submit.py cache 2230       # cache bot's previous reading
+    python3 /config/gas/gas_submit.py error <msg>      # record latest error
 
 Prints one JSON object on stdout and always exits 0, so Home Assistant's
 shell_command hands the answer to the automation (response_variable) instead
@@ -33,6 +35,7 @@ import secrets as pysecrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -62,10 +65,22 @@ class Fail(Exception):
     """A failure worth a sentence in the notification."""
 
 
+def _secrets_path():
+    return Path(os.environ.get("GAS_SECRETS") or SECRETS_PATH)
+
+
+def _www_dir():
+    return Path(os.environ.get("GAS_WWW") or WWW_DIR)
+
+
+def _state_path():
+    return Path(os.environ.get("GAS_STATE") or STATE_PATH)
+
+
 def read_secrets(*keys):
     """Flat scalars from secrets.yaml; a line scan, like dtek_poll.py."""
     try:
-        text = SECRETS_PATH.read_text(encoding="utf-8")
+        text = _secrets_path().read_text(encoding="utf-8")
     except OSError:
         return {}
     out = {}
@@ -96,15 +111,17 @@ def period(today):
 
 def load_state():
     try:
-        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        return json.loads(_state_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
 def save_state(state):
-    tmp = STATE_PATH.with_suffix(".part")
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
     tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
-    os.replace(tmp, STATE_PATH)
+    os.replace(tmp, path)
 
 
 def fetch_photo(base, token=None):
@@ -120,13 +137,14 @@ def fetch_photo(base, token=None):
     except (urllib.error.URLError, OSError, TypeError, ValueError) as exc:
         raise Fail("MeterCam has no accepted frame: %s" % exc)
     taken = datetime.fromtimestamp(at_epoch, KYIV)
-    WWW_DIR.mkdir(parents=True, exist_ok=True)
+    www = _www_dir()
+    www.mkdir(parents=True, exist_ok=True)
     # The random part: /local/ needs no login, so the name must not be
     # guessable from the date alone.
     name = "%s-%s.jpg" % (taken.strftime("%Y-%m-%d-%H-%M"), pysecrets.token_hex(8))
-    (WWW_DIR / name).write_bytes(blob)
+    (www / name).write_bytes(blob)
     cutoff = time.time() - PHOTO_KEEP_DAYS * 86400
-    for old in WWW_DIR.glob("*.jpg"):
+    for old in www.glob("*.jpg"):
         try:
             if old.stat().st_mtime < cutoff:
                 old.unlink()
@@ -137,10 +155,15 @@ def fetch_photo(base, token=None):
             "image": "/local/gas_meter/" + name}
 
 
-def cmd_prepare(cfg):
-    today = datetime.now(KYIV)
-    out = {"ok": True, "period": period(today), "window_open": today.day in WINDOW_DAYS,
-           "window": "%d..%d" % (WINDOW_DAYS.start, WINDOW_DAYS.stop - 1)}
+def cmd_prepare(cfg, today=None):
+    today = today or datetime.now(KYIV)
+    per = period(today)
+    open_now = today.day in WINDOW_DAYS
+    out = {"ok": True, "period": per, "window_open": open_now,
+           "window": "%d..%d" % (WINDOW_DAYS.start, WINDOW_DAYS.stop - 1),
+           "days_left": (5 - today.day) if open_now else None,
+           "urgent": today.day == 5,
+           "deadline_day": 5}
     try:
         out.update(fetch_photo(cfg["metercam"], cfg.get("metercam_token")))
         out["value_floor"] = int(math.floor(out["value_raw"]))
@@ -150,41 +173,101 @@ def cmd_prepare(cfg):
                     "value_raw": None, "value_floor": None, "image": None,
                     "taken_at": today.strftime("%Y-%m-%d %H-%M")})
 
-    sent = load_state().get("submitted", {}).get(out["period"])
+    state = load_state()
+    photo_meta = {
+        "image": out.get("image"),
+        "taken_at": out.get("taken_at"),
+        "value_raw": out.get("value_raw"),
+        "value_floor": out.get("value_floor"),
+        "age_s": out.get("age_s"),
+        "stale": out["camera_stale"],
+        "error": out.get("camera_error"),
+    }
+    state.setdefault("photo", {})[per] = photo_meta
+    try:
+        save_state(state)
+    except OSError:
+        pass
+
+    sent = state.get("submitted", {}).get(per)
     out["already_submitted"] = sent is not None
     out["submitted_value"] = sent
     out["max_above_camera"] = MAX_ABOVE_CAMERA
+    out["cached_prev"] = state.get("prev", {}).get(per)
+    out["last_error"] = state.get("errors", {}).get(per)
+    out["last_reply"] = state.get("replies", {}).get(per)
     return out
 
 
-def cmd_record(raw_value):
+def cmd_record(raw_value, reply="", today=None):
     """The bot accepted `raw_value`: remember the month, stop the reminders."""
     try:
         value = int(float(str(raw_value).replace(",", ".")))
     except ValueError:
         raise Fail("'%s' is not a number" % raw_value)
-    today = datetime.now(KYIV)
+    today = today or datetime.now(KYIV)
+    per = period(today)
     state = load_state()
-    state.setdefault("submitted", {})[period(today)] = value
+    state.setdefault("submitted", {})[per] = value
     state["last"] = {"value": value, "at": today.isoformat(timespec="seconds")}
+    clean_reply = urllib.parse.unquote(str(reply or "")).strip()
+    if clean_reply:
+        state.setdefault("replies", {})[per] = clean_reply
+    if isinstance(state.get("errors"), dict):
+        state["errors"].pop(per, None)
     save_state(state)
-    return {"ok": True, "value": value, "period": period(today)}
+    return {"ok": True, "value": value, "period": per}
 
 
-def main():
+def cmd_cache(raw_prev, today=None):
+    """Cache the bot's previous reading for this period."""
+    try:
+        value = int(float(str(raw_prev).replace(",", ".")))
+    except ValueError:
+        raise Fail("'%s' is not a number" % raw_prev)
+    today = today or datetime.now(KYIV)
+    per = period(today)
+    state = load_state()
+    entry = {"value": value}
+    state.setdefault("prev", {})[per] = entry
+    if isinstance(state.get("errors"), dict):
+        state["errors"].pop(per, None)
+    save_state(state)
+    return {"ok": True, "period": per, "prev": entry}
+
+
+def cmd_error(encoded_msg="", today=None):
+    """Store the latest bot error for this period."""
+    today = today or datetime.now(KYIV)
+    per = period(today)
+    msg = urllib.parse.unquote(str(encoded_msg or "")).strip()[:300]
+    state = load_state()
+    state.setdefault("errors", {})[per] = msg
+    save_state(state)
+    return {"ok": True, "period": per, "error": msg}
+
+
+def main(argv=None, now=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=("prepare", "record"))
-    ap.add_argument("value", nargs="?")
-    args = ap.parse_args()
+    ap.add_argument("command", choices=("prepare", "record", "cache", "error"))
+    ap.add_argument("values", nargs="*")
+    args = ap.parse_args(argv)
     try:
         if args.command == "prepare":
             # Inside the try: a missing metercam_url must come back as JSON
             # the script can show, not as a traceback.
-            out = cmd_prepare(config())
-        else:
-            if args.value is None:
+            out = cmd_prepare(config(), today=now)
+        elif args.command == "record":
+            if len(args.values) not in (1, 2):
                 raise Fail("record needs a value")
-            out = cmd_record(args.value)
+            out = cmd_record(*args.values, today=now)
+        elif args.command == "cache":
+            if len(args.values) != 1:
+                raise Fail("cache needs a previous value")
+            out = cmd_cache(args.values[0], today=now)
+        else:
+            msg = args.values[0] if args.values else ""
+            out = cmd_error(msg, today=now)
     except Fail as exc:
         out = {"ok": False, "error": str(exc)}
     except Exception as exc:        # noqa: BLE001 -- the automation needs JSON

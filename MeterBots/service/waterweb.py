@@ -4,19 +4,22 @@ Why the website and not a bot: the utility's Telegram bot (@dniprovoda_bot,
 ТОВ «ЄРЦ КП») answers every message with "заблоковано" since the 2024 ban on
 Telegram for state-linked bodies, and Viber has no client API for a user's own
 account. The cabinet (dneprvoda.com.ua, a Yii2 site, no captcha as of
-2026-10-12) is an ordinary HTML form:
+2026-12) is an ordinary HTML form:
 
     GET  /                    login page, carries _csrf
     POST /                    _csrf, LoginForm[email], LoginForm[passw]
     GET  /user/indication     the reading form: the meter, its internal id,
-                              the last reading, and "Нові показники" -- the
-                              readings already filed through the cabinet
-    POST /user/indication     _csrf, User[date], User[indicat][], User[number][]
+                              the last reading ("Останні показники"), and
+                              any newly filed readings ("Нові показники" or
+                              the newly filed card)
+    POST /user/indication     _csrf, User[date], User[indicat][<id>] (2026-12
+                              layout) or legacy User[indicat][], User[number][]
 
 Readings are whole m³. Every step checks the page before the next one, and a
-submit only counts once the cabinet LISTS it under "Нові показники" with
-today's date: what the POST answers is not trusted, the record is. `status`
-logs in, reads the form and the last reading, and posts nothing.
+submit only counts once the cabinet LISTS it under the filed readings (or as
+today's reading) with today's date: what the POST answers is not trusted, the
+record is. `status` logs in, reads the form and the last reading, and posts
+nothing.
 
 Configuration, all in the environment (.env next to docker-compose.yml):
 
@@ -49,7 +52,7 @@ LOCK = threading.Lock()
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/128.0 Safari/537.36")
 
-# The page's words, as of 2026-10-12.
+# The page's words, as of 2026-10-12 / 2026-12-01 redesign.
 TXT_FORM = "Тут ви можете ввести показники"
 TXT_NEW = "Нові показники"
 
@@ -82,10 +85,14 @@ def settings():
 # Reading the pages. Pure functions: the tests feed them HTML.
 # ---------------------------------------------------------------------------
 
+def _strip_scripts(page):
+    return re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page)
+
+
 def _inputs(page):
     """Every <input>, as a dict of its attributes (any order, any quoting)."""
     out = []
-    for tag in re.findall(r"<input\b[^>]*>", page, re.I):
+    for tag in re.findall(r"<input\b[^>]*>", _strip_scripts(page), re.I):
         attrs = dict((k.lower(), html.unescape(v[1:-1]))
                      for k, v in re.findall(r'([\w\-\[\]]+)\s*=\s*("[^"]*"|\'[^\']*\')', tag))
         out.append(attrs)
@@ -94,7 +101,7 @@ def _inputs(page):
 
 def text_of(page):
     """The page as a person reads it: tags dropped, entities decoded, spaces folded."""
-    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page)
+    page = _strip_scripts(page)
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
 
 
@@ -110,41 +117,107 @@ def logged_in(page):
     return "/site/logout" in page
 
 
+def _parse_filed(chunk, allow_bare_space=False):
+    """Extract (dd.mm.yyyy, m3) pairs from a newly-filed readings fragment."""
+    out = []
+
+    def add(day, val):
+        item = (day, int(val))
+        if item not in out:
+            out.append(item)
+
+    for d, v in re.findall(
+        r"(\d{2}\.\d{2}\.\d{4})\s*(?:Показники\s*[-–—]\s*|[-–—:]\s*)(\d+)(?:[.,]\d+)?",
+        chunk,
+    ):
+        add(d, v)
+    for v, d in re.findall(r"(\d+)(?:[.,]\d+)?\s*\((\d{2}\.\d{2}\.\d{4})\)", chunk):
+        add(d, v)
+    if allow_bare_space:
+        for d, v in re.findall(r"(\d{2}\.\d{2}\.\d{4})\s+(\d+)(?:[.,]\d+)?", chunk):
+            add(d, v)
+    return out
+
+
 def parse_form(page, meter):
     """The reading form for `meter`, or a SiteError saying what is missing.
 
-    Returns {date, number, previous, previous_date, filed: [(dd.mm.yyyy, m3)]}.
+    Returns {date, number, field_name, use_number_field, previous,
+    previous_date, filed: [(dd.mm.yyyy, m3)]}.
     """
     text = text_of(page)
     if TXT_FORM not in text:
         raise SiteError("no reading form on the page")
-    numbers = [a.get("value", "") for a in _inputs(page) if a.get("name") == "User[number][]"]
-    readings = [a for a in _inputs(page) if a.get("name") == "User[indicat][]"]
-    dates = [a.get("value", "") for a in _inputs(page) if a.get("name") == "User[date]"]
-    if len(numbers) != 1 or len(readings) != 1:
-        # Several meters share one form, in an order this has never seen.
-        # Filling the wrong row files someone's water against another meter.
-        raise SiteError("the form has %d meters; only one is supported" % len(numbers))
-    label = re.search(r"\b%s\s*-\s*[^()]*\((\d+)\)" % re.escape(meter), text)
+    inputs = _inputs(page)
+    keyed = []
+    for a in inputs:
+        m = re.fullmatch(r"User\[indicat\]\[(\d+)\]", a.get("name", ""))
+        if m:
+            keyed.append((m.group(1), a["name"]))
+    dates = [a.get("value", "") for a in inputs if a.get("name") == "User[date]"]
+    if keyed:
+        if len(keyed) != 1:
+            # Several meters share one form, in an order this has never seen.
+            # Filling the wrong row files someone's water against another meter.
+            raise SiteError("the form has %d meters; only one is supported" % len(keyed))
+        number, field_name = keyed[0]
+        use_number_field = False
+    else:
+        numbers = [a.get("value", "") for a in inputs if a.get("name") == "User[number][]"]
+        readings = [a for a in inputs if a.get("name") == "User[indicat][]"]
+        if len(numbers) != 1 or len(readings) != 1:
+            raise SiteError("the form has %d meters; only one is supported" % len(numbers))
+        number, field_name = numbers[0], "User[indicat][]"
+        use_number_field = True
+    label = re.search(r"\b%s\b[^()]{0,80}\(\s*№?\s*(\d+)\s*\)" % re.escape(meter), text)
     if not label:
         raise SiteError("meter %s is not on the form" % meter)
-    if label.group(1) != numbers[0]:
+    if label.group(1) != number:
         raise SiteError("meter %s is listed as (%s) but the form files against %s"
-                        % (meter, label.group(1), numbers[0]))
+                        % (meter, label.group(1), number))
     if len(dates) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dates[0]):
         raise SiteError("no reading date on the form")
-    last = re.search(r"\b(\d{2})-(\d{2})-(\d{4})\s*-\s*(\d+)\b", text)
-    tail = text.split(TXT_NEW, 1)[1] if TXT_NEW in text else ""
-    filed = [(d, int(v)) for d, v in re.findall(r"(\d{2}\.\d{2}\.\d{4})\s*Показники\s*-\s*(\d+)", tail)]
-    return {"date": dates[0], "number": numbers[0],
-            "previous": int(last.group(4)) if last else None,
-            "previous_date": "%s.%s.%s" % last.group(1, 2, 3) if last else None,
+    prev_new = re.search(
+        r"Останні показники:\s*(\d+)(?:[.,]\d+)?\s*\((\d{2}\.\d{2}\.\d{4})\)", text
+    )
+    if prev_new:
+        previous, previous_date = int(prev_new.group(1)), prev_new.group(2)
+    else:
+        last = re.search(r"\b(\d{2})-(\d{2})-(\d{4})\s*-\s*(\d+)\b", text)
+        previous = int(last.group(4)) if last else None
+        previous_date = "%s.%s.%s" % last.group(1, 2, 3) if last else None
+
+    filed = []
+    if TXT_NEW in text:
+        for item in _parse_filed(text.split(TXT_NEW, 1)[1]):
+            if item not in filed:
+                filed.append(item)
+    clean_page = _strip_scripts(page)
+    if "ind-row-last" in clean_page:
+        pos = clean_page.rfind("ind-row-last")
+        close = clean_page.find("</div>", pos)
+        if close != -1:
+            tail_html = clean_page[close + len("</div>"):]
+            end_m = re.search(
+                r'field-user-date|name\s*=\s*["\']User\[date\]["\']', tail_html, re.I
+            )
+            badge_html = tail_html[:end_m.start()] if end_m else tail_html
+            for item in _parse_filed(text_of(badge_html), allow_bare_space=True):
+                if item not in filed:
+                    filed.append(item)
+
+    return {"date": dates[0], "number": number, "field_name": field_name,
+            "use_number_field": use_number_field,
+            "previous": previous, "previous_date": previous_date,
             "filed": filed}
 
 
 def form_errors(page):
     """What the site said was wrong, from Yii's error blocks and alerts."""
-    found = re.findall(r'(?is)<(?:p|div)[^>]*class="[^"]*(?:help-block-error|alert)[^"]*"[^>]*>(.*?)</(?:p|div)>', page)
+    found = re.findall(
+        r'(?is)<(?:p|div)[^>]*class="[^"]*(?:help-block-error|alert)[^"]*"[^>]*>(.*?)</(?:p|div)>',
+        _strip_scripts(page),
+    )
     return "; ".join(t for t in (text_of(f) for f in found) if t)
 
 
@@ -243,6 +316,8 @@ def _run(cfg, value=None):
         site.fail("%s is %s m³ above the previous reading %s; refusing a jump that size"
                   % (value, value - prev, prev))
     on_file = [v for d, v in form["filed"] if d == today]
+    if prev is not None and form["previous_date"] == today and prev not in on_file:
+        on_file.append(prev)
     if value in on_file:
         # Filed already today: a retried tap must not file it twice.
         site.logout(page)
@@ -255,14 +330,18 @@ def _run(cfg, value=None):
     token = csrf(page)
     if not token:
         site.fail("no _csrf on the reading form")
-    answer, _ = site.post("/user/indication", {
-        "_csrf": token, "User[date]": form["date"], "User[indicat][]": str(value),
-        "User[number][]": form["number"], "contact-button": ""})
+    payload = {"_csrf": token, "User[date]": form["date"],
+               form["field_name"]: str(value), "contact-button": ""}
+    if form["use_number_field"]:
+        payload["User[number][]"] = form["number"]
+    answer, _ = site.post("/user/indication", payload)
 
     # The record, not the answer: read the form again and find it listed.
     after, after_page = site.form(cfg)
     site.logout(after_page)
-    if (today, value) not in after["filed"]:
+    confirmed = ((today, value) in after["filed"]
+                 or (after["previous"] == value and after["previous_date"] == today))
+    if not confirmed:
         why = form_errors(answer)
         site.fail("the cabinet does not list %s for %s after the submit%s"
                   % (value, today, ": " + why if why else ""))

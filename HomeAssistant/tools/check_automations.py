@@ -285,11 +285,14 @@ for kind, pkgfile, script, sub, want_msg in (
          "This month's reading already went in (day 38500, night 6450 kWh)."),
         ("gas", "gas_submit.yaml", "gas_submit_send",
          {"ok": True, "already_submitted": True, "submitted_value": 2262},
-         "This month's reading already went in (2262 m³).")):
+         "This month's reading already went in (2262 m³)."),
+        ("water", "water_submit.yaml", "water_submit_send",
+         {"ok": True, "already_submitted": True, "submitted_value": 2875},
+         "This month's reading already went in (2875 m³).")):
     pkg = yaml.load((CONFIG / "packages" / pkgfile).read_text(encoding="utf-8"), HaLoader)
     seq = pkg["script"][script]["sequence"]
     prep = next(i for i, st in enumerate(seq) if st.get("service") == "shell_command.%s_submit_prepare" % kind)
-    send = next(i for i, st in enumerate(seq) if str(st.get("service", "")).endswith("_bot_submit"))
+    send = next(i for i, st in enumerate(seq) if str(st.get("service", "")).endswith(("_bot_submit", "_web_submit")))
     check(kind + ": the state is read before anything is sent", prep < send, True)
     guard = seq[prep + 2]["if"][0]["value_template"]
     stop = seq[prep + 2]["then"]
@@ -306,12 +309,19 @@ for kind, pkgfile, script, sub, want_msg in (
 
 asks = {}
 for kind, pkgfile, aid in (("gas", "gas_submit.yaml", "gas_submit_monthly"),
-                           ("electricity", "electricity_submit.yaml", "electricity_submit_monthly")):
+                           ("electricity", "electricity_submit.yaml", "electricity_submit_monthly"),
+                           ("water", "water_submit.yaml", "water_submit_monthly")):
     pkg = yaml.load((CONFIG / "packages" / pkgfile).read_text(encoding="utf-8"), HaLoader)
     auto = next(a for a in pkg["automation"] if a["id"] == aid)
-    asks[kind] = [t["at"] for t in auto["trigger"] if t.get("platform") == "time"]
-check("gas asks at 21:00, electricity 10 minutes later", (asks["gas"], asks["electricity"]),
-      (["21:00:00"], ["21:10:00"]))
+    asks[kind] = sorted(t["at"] for t in auto["trigger"] if t.get("platform") == "time")
+check("gas / electricity / water are staggered 10 minutes apart",
+      (asks["gas"], asks["electricity"], asks["water"]),
+      (["10:00:00", "18:00:00", "21:00:00"],
+       ["10:10:00", "18:10:00", "21:10:00"],
+       ["10:20:00", "18:20:00", "21:20:00"]))
+all_ask_times = asks["gas"] + asks["electricity"] + asks["water"]
+check("no two monthly asks share the same trigger time",
+      len(all_ask_times), len(set(all_ask_times)))
 # --- gas camera watch ---------------------------------------------------------
 print("\n10. gas camera: an alert when nothing has been accepted for hours")
 pkg = yaml.load((CONFIG / "packages" / "metercam_watch.yaml").read_text(encoding="utf-8"), HaLoader)
