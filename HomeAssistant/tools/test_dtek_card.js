@@ -1209,6 +1209,41 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
       /Power on from 17:00 \(in 3h 0m\)/.test(lines(x.root.querySelectorAll(".arc")[36])[3] || ""), true);
   }
 
+  console.log("human-readable Feed Stale reason on hero tile and source card");
+  {
+    const feedTile = (x) => x.root.querySelectorAll(".tile").find((t) => t.querySelector(".k").textContent === "Feed");
+    const rsn = (x) => {
+      const el = feedTile(x).querySelector(".s.rsn");
+      return el ? el.textContent : null;
+    };
+    const impervaErr = 'NotJson: DTEK answered 200 text/html, 850 bytes, not JSON: <html style="height:100%"><head><META NAME="ROBOTS" CONTENT="NOINDEX, NOFOLLOW">';
+    let x = render("20:42", { stale: true, error: impervaErr }, { blocks: ["hero", "source"] });
+    eq("Feed tile shows Stale, humanized anti-bot reason, and Last poll",
+      [x.tile("Feed"), rsn(x)],
+      [["Stale", "Last poll 20:42"], "DTEK blocked poll (anti-bot check)"]);
+    const feedTip = feedTile(x).getAttribute("data-tip").split("\n")[0];
+    eq("Feed tile tooltip includes humanized reason and strips raw HTML",
+      [/DTEK blocked poll \(anti-bot check\)/.test(feedTip), /<html|NotJson:/.test(feedTip)],
+      [true, false]);
+    const blurb = x.text(".blurb");
+    eq("source card blurb explains anti-bot challenge without raw HTML/NotJson dump",
+      [/anti-bot challenge/.test(blurb), /<html|NotJson:/.test(blurb)],
+      [true, false]);
+
+    for (const [label, err, want] of [
+      ["HTTP 403", "HTTPError: HTTP Error 403: Forbidden", "DTEK refused access (HTTP 403)"],
+      ["timeout", "URLError: <urlopen error timed out>", "DTEK did not respond (timeout)"],
+      ["DNS/network", "URLError: <urlopen error [Errno -2] Name or service not known>", "Cannot reach DTEK (network error)"],
+      ["empty error", null, "No recent update from poller"],
+    ]) {
+      const s = render("20:42", { stale: true, error: err }, { blocks: ["hero"] });
+      eq("stale reason (" + label + ")", rsn(s), want);
+    }
+
+    const ok = render("20:42", { stale: false, error: null }, { blocks: ["hero"] });
+    eq("healthy feed shows no stale reason element", rsn(ok), null);
+  }
+
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"
     : "test_dtek_card: ok — " + passed + " checks passed");
   process.exit(failed ? 1 : 0);

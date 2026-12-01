@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.19.1";
+const VERSION = "2.19.2";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1087,6 +1087,83 @@ function fitEmergencyLabel(rawReason, spanText, statusText) {
     return src.slice(0, maxReason - 1) + "…" + suffix;
   }
   return spanText + " " + MIDDOT + " " + statusText;
+}
+
+/**
+ * Translate a raw poller `error` attribute into a short tile reason and a
+ * plain-language explanation for the source card (no stack trace or raw HTML).
+ */
+function humanizeFeedError(err) {
+  const raw = String(err || "").trim();
+  if (!raw) return { short: "No recent update from poller", detail: null };
+  const lower = raw.toLowerCase();
+  if (/incapsula|noindex,\s*nofollow|cloudflare|just a moment|attention required|bot check|captcha/.test(lower)) {
+    return {
+      short: "DTEK blocked poll (anti-bot check)",
+      detail: "DTEK's website is blocking automated checks with an anti-bot challenge",
+    };
+  }
+  if (/no csrf-token|without the site['’]?s markup/.test(lower)) {
+    return {
+      short: "DTEK blocked session setup (WAF)",
+      detail: "DTEK's page did not return a session token (likely an anti-bot check)",
+    };
+  }
+  const httpM = raw.match(/\bHTTP\s+Error\s+(\d{3})\b/i);
+  if (httpM) {
+    const code = httpM[1];
+    if (code === "403") {
+      return { short: "DTEK refused access (HTTP 403)", detail: "DTEK's website refused the request (HTTP 403)" };
+    }
+    if (code === "429") {
+      return { short: "DTEK rate-limited requests (HTTP 429)", detail: "DTEK temporarily rate-limited polling (HTTP 429)" };
+    }
+    if (code === "400") {
+      return { short: "DTEK rejected session (HTTP 400)", detail: "DTEK rejected the poller session (HTTP 400)" };
+    }
+    if (code.startsWith("5")) {
+      return { short: "DTEK server error (HTTP " + code + ")", detail: "DTEK's server returned an error (HTTP " + code + ")" };
+    }
+    return { short: "DTEK returned HTTP " + code, detail: "DTEK's website returned HTTP " + code };
+  }
+  if (/^notjson:|not json/.test(lower)) {
+    return {
+      short: "DTEK returned web page, not data",
+      detail: "DTEK's endpoint returned an HTML page instead of schedule data",
+    };
+  }
+  if (/timed out|timeouterror/.test(lower)) {
+    return {
+      short: "DTEK did not respond (timeout)",
+      detail: "DTEK's website timed out before answering",
+    };
+  }
+  if (/urlerror|sslerror|connectionerror|gaierror|name or service not known|temporary failure in name resolution|connection refused|connection reset|remotedisconnected|network is unreachable|eof occurred/.test(lower)) {
+    return {
+      short: "Cannot reach DTEK (network error)",
+      detail: "Home Assistant could not reach DTEK's website over the network",
+    };
+  }
+  if (/no house |rejected the lookup/.test(lower)) {
+    return {
+      short: "Address not matched on DTEK",
+      detail: "DTEK did not match the configured home address",
+    };
+  }
+  if (/missing dtek_|no dtek_city/.test(lower)) {
+    return {
+      short: "Address missing in HA secrets",
+      detail: "the DTEK address is missing from Home Assistant secrets",
+    };
+  }
+  const clean = raw
+    .replace(/^[A-Za-z_][A-Za-z0-9_.]*:\s*/, "")
+    .replace(/<[^>]*>?/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return { short: "Poller error (check HA logs)", detail: "the DTEK poll failed (check HA logs)" };
+  const short = clean.length > 48 ? clean.slice(0, 47) + "…" : clean;
+  return { short, detail: short };
 }
 
 // --- the recurring week ----------------------------------------------------
@@ -2544,6 +2621,7 @@ class DtekShutdownsCard extends HTMLElement {
       };
     }
 
+    const feedInfo = stale ? humanizeFeedError(a.error) : null;
     return {
       kind, pill, todayRow, center, nowH, emergency, weekStyle: cfg.week_style,
       clockToday: todayRow ? todayRow.row : null,
@@ -2576,12 +2654,14 @@ class DtekShutdownsCard extends HTMLElement {
       stale,
       warnings,
       feedLabel: stale ? "Stale" : warnings.length ? "Drift" : "Healthy",
+      feedReason: feedInfo ? feedInfo.short : null,
       // The bright variants: this colour is text, and must read at 4.5:1.
       feedColor: stale || warnings.length ? "var(--ds-warn-hi)" : "var(--ds-ok-hi)",
       feedSentence: stale
-        ? "The poller has not returned fresh data"
-          + (a.error ? " (" + a.error + ")" : "")
-          + ", so the times below may be out of date."
+        ? (feedInfo && feedInfo.detail
+          ? "The poller has not returned fresh data because " + feedInfo.detail
+            + ", so the times below may be out of date."
+          : "The poller has not returned fresh data recently, so the times below may be out of date.")
         : warnings.length
           ? "The feed answered, but DTEK sent something the poller could not "
             + "fully read, so some values below are shown as DTEK wrote them."
@@ -2599,13 +2679,19 @@ class DtekShutdownsCard extends HTMLElement {
 
   _hero(d, now) {
     // One tooltip per tile; the label, value and sub-line inherit it.
-    const tile = (k, v, s, key, color) =>
-      '<div class="tile"' + tip(k, v === null ? s : v + " " + MIDDOT + " " + s, key)
-      + '><span class="k">' + esc(k) + "</span>"
-      + '<span class="v' + (v === null ? " dim" : "") + '"'
-      + (color ? ' style="color:' + color + '"' : "") + ">"
-      + esc(v === null ? MDASH : v) + "</span>"
-      + '<span class="s">' + esc(s) + "</span></div>";
+    const tile = (k, v, s, key, color, extra) => {
+      const tipVal = v === null
+        ? (extra ? extra + " " + MIDDOT + " " + s : s)
+        : v + (extra ? " " + MIDDOT + " " + extra : "") + " " + MIDDOT + " " + s;
+      return '<div class="tile"' + tip(k, tipVal, key)
+        + '><span class="k">' + esc(k) + "</span>"
+        + '<span class="v' + (v === null ? " dim" : "") + '"'
+        + (color ? ' style="color:' + color + '"' : "") + ">"
+        + esc(v === null ? MDASH : v) + "</span>"
+        + '<span class="s">' + esc(s) + "</span>"
+        + (extra ? '<span class="s rsn">' + esc(extra) + "</span>" : "")
+        + "</div>";
+    };
 
     const hasMap = !!(d.allQueues && d.queueCodes && d.queueCodes.length);
     const statusByQ = {};
@@ -2690,7 +2776,7 @@ class DtekShutdownsCard extends HTMLElement {
                : d.weekLive ? "nothing in the table" : "no schedule published", "next")
       + tile("Off this week", d.weekOff,
              d.weekShare ? d.weekShare + " of the week" : "not published", "week_off")
-      + tile("Feed", d.feedLabel, "Last poll " + d.lastPoll, "feed", d.feedColor)
+      + tile("Feed", d.feedLabel, "Last poll " + d.lastPoll, "feed", d.feedColor, d.feedReason)
       + "</div></div></ha-card>";
   }
 
@@ -5330,6 +5416,7 @@ a:hover { text-decoration: underline; }
 }
 .tile .v { font: 600 18px/1.2 var(--ds-mono); font-variant-numeric: tabular-nums; color: var(--ds-text); }
 .tile .s { font-size: 12px; color: var(--ds-muted); }
+.tile .s.rsn { color: var(--ds-text2); line-height: 1.3; }
 
 /* --- headings shared by the lower blocks --- */
 .head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
