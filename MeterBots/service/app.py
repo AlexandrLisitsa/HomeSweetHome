@@ -22,7 +22,7 @@ from flask import Flask, jsonify, request
 
 from . import gasbot, tgclient, waterweb, yasnobot
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 APP = Flask(__name__)
 

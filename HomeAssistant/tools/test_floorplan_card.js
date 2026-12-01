@@ -66,6 +66,8 @@ function house(over) {
     if (b.entities[1]) st[b.entities[1]] = S("48", { unit_of_measurement: "%" });
   }
   for (const p of CFG.presence) st[p.entity] = S("off", { device_class: "occupancy" });
+  // The 3D printer switched off, as it mostly is.
+  for (const p of CFG.printers || []) Object.assign(st, printer(p, { online: "off", status: "offline" }));
   // Night: the noon picture hidden.
   st[CFG.sun] = S("below_horizon", { elevation: -30 });
   Object.assign(st, {
@@ -97,6 +99,12 @@ function render(over) {
   return { L, card, hass, root, $: (s) => root.querySelector(s), $$: (s) => root.querySelectorAll(s) };
 }
 
+/** Moves the card's clock `ms` ahead: a new modal ignores clicks for its first 600 ms. */
+function age(L, ms) {
+  const Base = L.sandbox.Date;
+  L.sandbox.Date = class extends Base { static now() { return Base.now() + ms; } };
+}
+
 /** Everything drawn under `n`, styles too: serialize() alone leaves styles out. */
 function snapshot(n) {
   if (n.nodeType === 3) return n.data;
@@ -116,6 +124,28 @@ const spotOf = (r, entity) => {
   return r.card._lights[CFG.lights.findIndex((l) => l.entity === entity)].spot;
 };
 const labelOf = (r, entity) => r.card._devices.find((D) => D.cfg.entity === entity).label.textContent;
+
+/**
+ * The printer's entities: `o` names a state by its key in the printer's config
+ * (online, status, bed, ...); everything else idle, cold, closed and dark.
+ */
+function printer(p, o) {
+  const C = { unit_of_measurement: "°C" };
+  const v = Object.assign({ online: "on", status: "idle", progress: "0", remaining: "0", stage: "idle",
+    bed: "22", bed_target: "0", nozzle: "24", nozzle_target: "0",
+    door: "off", light: "off", error: "off", hms: "off", camera: "idle" }, o);
+  const st = {
+    [p.entity]: S(v.status, {}, o.since ? { last_changed: o.since } : {}),
+    [p.online]: S(v.online, {}),
+  };
+  const units = { progress: { unit_of_measurement: "%" }, remaining: { unit_of_measurement: "h" },
+    bed: C, bed_target: C, nozzle: C, nozzle_target: C };
+  for (const k of ["progress", "remaining", "stage", "bed", "bed_target", "nozzle", "nozzle_target",
+    "door", "light", "error", "hms", "camera"]) {
+    if (p[k]) st[p[k]] = S(v[k], units[k] || {});
+  }
+  return st;
+}
 
 /* --- the rooms' tint ------------------------------------------------------- */
 
@@ -510,6 +540,434 @@ group = "pause: ";
   L.sandbox.document.hidden = false;
   L.sandbox.onVis();
   check("tab back: moving", !paused());
+}
+
+/* --- the 3D printer -------------------------------------------------------- */
+
+group = "printer: ";
+{
+  const PR = (CFG.printers || [])[0];
+  check("the dashboard has the printer", !!PR);
+  if (PR) {
+    const at = (o) => {
+      const r = render(printer(PR, o));
+      const R = r.card._printers[0];
+      return {
+        r, R,
+        state: R.spot.dataset.state,
+        text: R.label.textContent,
+        level: Number(R.spot.style.getPropertyValue("--level")),
+        glow: R.spot.style.getPropertyValue("--glow"),
+        motion: ["pulse", "breathe", "alert", "halo"].filter((m) => R.spot.classList.contains(m)),
+        on: R.btn.classList.contains("on"),
+        off: R.btn.classList.contains("off"),
+        pip: R.pip.hidden ? "" : R.pip.classList.contains("amber") ? "amber" : R.pip.classList.contains("done") ? "done" : "door",
+        puffs: !!R.flow && on(R.flow),
+        light: R.overlay ? Number(R.overlay.style.opacity) : null,
+        chip: r.$(".status").hidden ? null : r.$(".status").textContent,
+      };
+    };
+
+    const off = at({ online: "off", status: "offline", door: "on", light: "off" });
+    eq("off: grey, dimmed, no ring, no glow, says Off", [off.state, off.text, off.level, off.motion, off.on, off.off],
+      ["off", "Off", 0, [], false, true]);
+    eq("off: no door pip from a stale sensor, no heat", [off.pip, off.puffs], ["", false]);
+    const lost = at({ online: "on", status: "unavailable" });
+    eq("status lost: off too", lost.state, "off");
+
+    const ready = at({});
+    eq("on, idle: green Ready, full ring, still", [ready.state, ready.text, ready.level, ready.motion, ready.on, ready.off],
+      ["ready", "Ready", 1, [], true, false]);
+    check("on and off look different", ready.glow !== off.glow && ready.level !== off.level);
+
+    const heating = at({ status: "prepare", bed: "48", bed_target: "65" });
+    eq("heating: amber breathing, ring towards the target", [heating.state, heating.text, heating.motion],
+      ["heating", "Heating 48→65°", ["breathe"]]);
+    check("heating: ring 48/65", Math.abs(heating.level - 48 / 65) < 0.01, String(heating.level));
+    const nozzle = at({ status: "running", bed: "65", bed_target: "65", nozzle: "150", nozzle_target: "220" });
+    eq("heating the nozzle at the start of a job", nozzle.text, "Heating 150→220°");
+    eq("preparing with nothing to heat yet", at({ status: "prepare" }).text, "Preparing");
+
+    const printing = at({ status: "running", progress: "42", remaining: "1.1667", bed: "65", bed_target: "65",
+      nozzle: "220", nozzle_target: "220" });
+    eq("printing: blue pulse, ring = progress, % and time left",
+      [printing.state, printing.text, printing.level, printing.motion], ["printing", "42% · 1 h 10 m", 0.42, ["pulse"]]);
+    eq("printing: under an hour left", at({ status: "running", progress: "90", remaining: "0.4" }).text, "90% · 24 min");
+
+    const paused = at({ status: "pause", progress: "42" });
+    eq("paused: amber, ring held, still", [paused.state, paused.text, paused.level, paused.motion],
+      ["paused", "Paused 42%", 0.42, []]);
+
+    const cooling = at({ status: "finish", progress: "100", bed: "55" });
+    eq("finished, plate warm: ice-blue Cooling, steady halo", [cooling.state, cooling.text, cooling.motion],
+      ["cooling", "Cooling 55°", ["halo"]]);
+    check("cooling: the ring drains as the plate cools",
+      at({ status: "finish", bed: "45" }).level < cooling.level);
+    const done = at({ status: "finish", progress: "100", bed: "35" });
+    eq("plate cool: green Take it off with a check", [done.state, done.text, done.pip], ["done", "Take it off", "done"]);
+    const old = at({ status: "finish", bed: "22", since: new Date(Date.now() - 3 * 3600 * 1000).toISOString() });
+    eq("hours later it is just Ready", [old.state, old.pip], ["ready", ""]);
+
+    const err = at({ status: "running", progress: "42", hms: "on" });
+    eq("an HMS error: red, blinking, Error", [err.state, err.text, err.motion], ["error", "Error", ["alert"]]);
+    eq("an error puts a chip on the plan", err.chip, "3D printer: error");
+    eq("a failed job", at({ status: "failed" }).text, "Failed");
+    const outage = render(Object.assign(printer(PR, { hms: "on" }), { [P.down]: S("on", {}), [P.runtime]: S("3.4", {}) }));
+    check("an outage outranks the printer's chip", /Grid down/.test(outage.$(".status").textContent));
+
+    const doorIdle = at({ door: "on" });
+    eq("door open, idle and cold: a plain pip, no heat", [doorIdle.pip, doorIdle.puffs], ["door", false]);
+    const doorPrinting = at({ status: "running", progress: "10", door: "on", bed: "65", nozzle: "220" });
+    eq("door open while printing: amber pip, heat drifts out", [doorPrinting.pip, doorPrinting.puffs], ["amber", true]);
+    const doorCooling = at({ status: "finish", door: "on", bed: "50", nozzle: "40" });
+    eq("door open on a warm plate after a job: heat, plain pip", [doorCooling.pip, doorCooling.puffs], ["door", true]);
+    eq("door shut while printing: no pip, no heat",
+      [printing.pip, printing.puffs], ["", false]);
+    check("door: said in the tooltip", /door open while it works/.test(doorPrinting.R.btn.dataset.tip));
+
+    eq("chamber light off: no overlay", ready.light, 0);
+    const lit = at({ light: "on" });
+    eq("chamber light on: its overlay at full strength by night", lit.light, 1);
+    check("chamber light: the row switch says On", lit.R.sw.classList.contains("on"));
+
+    // Tap opens the camera, hold opens the status; the row switch toggles the light.
+    const press = (hold) => {
+      const r = render(printer(PR, {}));
+      const R = r.card._printers[0];
+      const seen = [];
+      r.card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+      fire(R.btn, "pointerdown", { button: 0 });
+      if (hold) r.L.flushTimers();
+      fire(R.btn, "pointerup");
+      return [r.hass.calls.length, seen];
+    };
+    eq("without the console card or a router, a tap opens its camera", press(false), [0, [PR.camera]]);
+    eq("a hold opens its status", press(true), [0, [PR.entity]]);
+
+    // With the console card loaded, a tap opens it in a modal over the plan.
+    check("the printer names its console and dashboard", PR.panel === "p2s-printer-console-card"
+      && PR.dashboard === "/dashboard-printer");
+    const modal = () => {
+      const L = loadCard("floorplan-card.js");
+      class Console { constructor() { this.configs = []; } setConfig(c) { this.configs.push(c); } }
+      const registry = { get: (t) => (t === PR.panel ? Console : undefined) };
+      L.sandbox.window.customElements = registry;
+      L.sandbox.document.createElement = ((make) => (t) => {
+        const e = make(t);
+        if (t === PR.panel) { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+        return e;
+      })(L.sandbox.document.createElement);
+      const card = new L.Card();
+      card.setConfig(JSON.parse(JSON.stringify(CFG)));
+      card.hass = mkHass(house(printer(PR, {})));
+      L.flushTimers();
+      const R = card._printers[0];
+      const tap = (el) => { fire(el, "pointerdown", { button: 0 }); fire(el, "pointerup"); };
+      return { L, card, R, tap, dialog: () => card.shadowRoot.querySelector("dialog.panel") };
+    };
+    const m = modal();
+    const seen = [];
+    m.card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    m.tap(m.R.btn);
+    const dlg = m.dialog();
+    check("a tap opens the console modal", !!dlg && dlg.hasAttribute("open"));
+    eq("…and no entity dialog", seen, []);
+    const consoleEl = dlg && dlg.querySelector(PR.panel);
+    check("the modal holds the console card, configured", !!consoleEl && consoleEl.configs.length === 1);
+    check("the printer's modal is a fixed box its console fills", dlg.classList.contains("fill"));
+    check("the console gets hass", !!consoleEl && consoleEl.hass === m.card._hass);
+    const h2 = mkHass(house(printer(PR, { status: "running" })));
+    m.card.hass = h2;
+    check("…and every new hass", consoleEl.hass === h2);
+    check("the modal has a close button with a name", !!dlg.querySelector(".panel-close")
+      && dlg.querySelector(".panel-close").getAttribute("aria-label") === "Close");
+
+    // A phone's click after the opening tap lands on the console: it must reach nothing.
+    const got = [];
+    consoleEl.addEventListener("click", () => got.push("console"));
+    fire(consoleEl, "click");
+    fire(dlg, "click");
+    fire(dlg.querySelector(".panel-close"), "click");
+    eq("for 600 ms a click inside the new modal reaches nothing", [got, !!m.dialog(), seen], [[], true, []]);
+    age(m.L, 700);
+    fire(consoleEl, "click");
+    eq("after that the console gets its clicks", got, ["console"]);
+    fire(dlg.querySelector(".panel-close"), "click");
+    check("the cross closes it and removes the console", !m.dialog() && !m.card._panel);
+
+    m.tap(m.R.btn);
+    m.tap(m.R.btn);
+    eq("a second tap still leaves one modal", m.card.shadowRoot.querySelectorAll("dialog.panel").length, 1);
+    // The browser fires a dialog's close a task after close(): the first modal's late event
+    // must not close the second.
+    const second = m.dialog();
+    m.card._closePanel();
+    m.tap(m.R.btn);
+    const third = m.dialog();
+    fire(second, "close");
+    check("a closed modal's late close event leaves the new one open", !!m.dialog() && m.dialog() === third);
+    age(m.L, 1400);
+    fire(m.dialog().querySelector(".panel-body"), "click");
+    check("a click inside keeps it open", !!m.dialog());
+    fire(m.dialog(), "click");
+    check("a click on the backdrop closes it", !m.dialog());
+    m.tap(m.R.btn);
+    fire(m.dialog(), "click");
+    check("…but not the phone's click right after the opening tap", !!m.dialog());
+    m.card._closePanel();
+
+    m.tap(m.R.btn);
+    fire(m.dialog(), "close");
+    check("Esc (the dialog's close) removes it", !m.dialog() && !m.card._panel);
+
+    m.tap(m.R.rowLamp);
+    check("the phone row's icon opens it too", !!m.dialog());
+    m.card.disconnectedCallback();
+    check("leaving the page closes it", !m.dialog());
+
+    // The console card missing but a router there: the tap goes to the printer's dashboard.
+    const L2 = loadCard("floorplan-card.js");
+    const pushed = [];
+    const events = [];
+    L2.sandbox.window.history = { pushState: (_s, _t, url) => pushed.push(url) };
+    L2.sandbox.window.dispatchEvent = (ev) => events.push(ev.type);
+    const c2 = new L2.Card();
+    c2.setConfig(JSON.parse(JSON.stringify(CFG)));
+    c2.hass = mkHass(house(printer(PR, {})));
+    L2.flushTimers();
+    fire(c2._printers[0].btn, "pointerdown", { button: 0 });
+    fire(c2._printers[0].btn, "pointerup");
+    eq("without the console card a tap goes to its dashboard", [pushed, events], [[PR.dashboard], ["location-changed"]]);
+    const r = render(printer(PR, {}));
+    fire(r.card._printers[0].sw, "click");
+    eq("the row switch toggles the chamber light", r.hass.calls.map((c) => c[1] + " " + c[2].entity_id),
+      ["toggle " + PR.light]);
+    // The error chip opens the printer console, like the icon; without it, the HMS dialog.
+    const cm = modal();
+    cm.card.hass = mkHass(house(printer(PR, { error: "on" })));
+    cm.L.flushTimers();
+    const chipSeen = [];
+    cm.card.addEventListener("hass-more-info", (e) => chipSeen.push(e.detail.entityId));
+    const chipEl = cm.card.shadowRoot.querySelector(".status");
+    check("the printer error shows its chip", !chipEl.hidden && /3D printer: error/.test(chipEl.textContent));
+    eq("…whose tooltip says a tap opens the console", chipEl.dataset.tip.split("\n").pop(),
+      "Tap: opens the printer console over the plan.");
+    fire(chipEl, "click");
+    const chipDlg = cm.dialog();
+    eq("the printer chip opens the printer console in its fixed box, no dialog",
+      [!!chipDlg && !!chipDlg.querySelector(PR.panel), !!chipDlg && chipDlg.classList.contains("fill"), chipSeen],
+      [true, true, []]);
+    const chip = render(printer(PR, { error: "on" }));
+    const opened = [];
+    chip.card.addEventListener("hass-more-info", (e) => opened.push(e.detail.entityId));
+    fire(chip.$(".status"), "click");
+    eq("without the console card or a router, the chip opens the HMS errors", opened, [PR.hms]);
+  }
+}
+
+/* --- a device with a console opens it in a modal --------------------------- */
+
+group = "consoles: ";
+{
+  const WITH = CFG.devices.filter((d) => d.panel);
+  eq("the A/Cs, the router, the inverter and the pack have a console",
+    WITH.map((d) => [d.entity, d.panel, d.dashboard]),
+    [["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
+      ["sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed", "router-console-card",
+        "/dashboard-network/router"],
+      ["climate.daewoo_a_c", "climate-console-card", "/dashboard-climate/living-room"],
+      [P.hub_entity, "powmr-inverter-console-card", "/dashboard-inverter/0"],
+      [P.battery_entity, "jkbms-battery-console-card", "/dashboard-inverter/battery"]]);
+  eq("each A/C opens its own tab", WITH.filter((d) => d.panel === "climate-console-card")
+    .map((d) => d.panel_config.tab), ["bedroom", "hall"]);
+  const TAGS = new Set(WITH.map((d) => d.panel));
+
+  // A fresh card per press (see the lamp's): a tap's cancelled hold timer still fires on a flush.
+  const mount = () => {
+    const L = loadCard("floorplan-card.js");
+    L.sandbox.window.customElements = { get: (t) => (TAGS.has(t) ? class {} : undefined) };
+    L.sandbox.document.createElement = ((make) => (t) => {
+      const e = make(t);
+      if (TAGS.has(t)) { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+      return e;
+    })(L.sandbox.document.createElement);
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house());
+    L.flushTimers();
+    const seen = [];
+    card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    return { L, card, seen, dialog: () => card.shadowRoot.querySelector("dialog.panel") };
+  };
+  for (const dev of WITH) {
+    const who = dev.panel_config.tab || dev.panel;
+    let m = mount();
+    let D = m.card._devices.find((x) => x.cfg.entity === dev.entity);
+    fire(D.btn, "pointerdown", { button: 0 });
+    fire(D.btn, "pointerup");
+    const dlg = m.dialog();
+    const el = dlg && dlg.querySelector(dev.panel);
+    eq(who + ": a tap opens its console with its config", el && el.configs, [dev.panel_config]);
+    check(who + ": the console gets hass", !!el && el.hass === m.card._hass);
+    check(who + ": the modal sizes to the console (not a fixed box)", !dlg.classList.contains("fill"));
+    eq(who + ": …and no entity dialog or service call", [m.seen, m.card._hass.calls.length], [[], 0]);
+    const tip = D.btn.dataset.tip.split("\n");
+    eq(who + ": its tooltip ends with the console's tap line, once",
+      [tip[tip.length - 1], tip.filter((l) => /^Tap\b/.test(l)).length],
+      ["Tap: opens its console over the plan. Hold it for 500 ms: opens its dialog.", 1]);
+    fire(dlg, "close");
+    check(who + ": closing removes it", !m.dialog());
+
+    m = mount();
+    D = m.card._devices.find((x) => x.cfg.entity === dev.entity);
+    fire(D.btn, "pointerdown", { button: 0 });
+    m.L.flushTimers();
+    fire(D.btn, "pointerup");
+    eq(who + ": a hold still opens its dialog, no modal", [m.seen, !!m.dialog()], [[dev.entity], false]);
+
+    m = mount();
+    D = m.card._devices.find((x) => x.cfg.entity === dev.entity);
+    fire(D.rowLamp, "pointerdown", { button: 0 });
+    fire(D.rowLamp, "pointerup");
+    check(who + ": its phone row's icon opens it too", !!m.dialog());
+  }
+
+  // A phone row is mostly its name: with a console, the name opens it too.
+  for (const dev of WITH) {
+    const m = mount();
+    const D = m.card._devices.find((x) => x.cfg.entity === dev.entity);
+    fire(D.name, "click");
+    eq((dev.panel_config.tab || dev.panel) + ": its row's name opens the console, no dialog",
+      [!!m.dialog() && !!m.dialog().querySelector(dev.panel), m.seen], [true, []]);
+  }
+  {
+    const m = mount();
+    const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+    fire(plug.name, "click");
+    eq("a plug's row name still opens its dialog", [m.seen, !!m.dialog()], [[plug.cfg.entity], false]);
+  }
+
+  // A plug has no console: its tap still toggles it, and its tooltip keeps its own tap line.
+  const m = mount();
+  const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+  fire(plug.btn, "pointerdown", { button: 0 });
+  fire(plug.btn, "pointerup");
+  eq("a plug's tap still toggles it", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
+    [["toggle " + plug.cfg.entity], false]);
+  check("a plug's tooltip does not promise a console", !/console/.test(plug.btn.dataset.tip));
+}
+
+/* --- climate badges: the Rooms console, and a short pill on a phone ---------- */
+
+group = "climate badges: ";
+{
+  eq("every badge opens the Climate console's Rooms tab",
+    CFG.badges.map((b) => [b.room, b.panel, b.panel_config, b.dashboard]),
+    CFG.badges.map((b) => [b.room, "climate-console-card", { tab: "rooms", fx: ["tinted_rooms"] },
+      "/dashboard-climate/rooms"]));
+  const mountB = (over) => {
+    const L = loadCard("floorplan-card.js");
+    L.sandbox.window.customElements = { get: (t) => (t === "climate-console-card" ? class {} : undefined) };
+    L.sandbox.document.createElement = ((make) => (t) => {
+      const e = make(t);
+      if (t === "climate-console-card") { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+      return e;
+    })(L.sandbox.document.createElement);
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(over));
+    L.flushTimers();
+    const seen = [];
+    card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    return { L, card, seen, dialog: () => card.shadowRoot.querySelector("dialog.panel") };
+  };
+  const press = (el, hold) => {
+    const m = mountB();
+    const target = el(m.card);
+    fire(target, "pointerdown", { button: 0 });
+    if (hold) m.L.flushTimers();
+    fire(target, "pointerup");
+    const dlg = m.dialog();
+    const con = dlg && dlg.querySelector("climate-console-card");
+    return { seen: m.seen, configs: con ? con.configs : null, fill: !!dlg && dlg.classList.contains("fill") };
+  };
+  CFG.badges.forEach((b, i) => {
+    const tap = press((c) => c._badges[i].el, false);
+    eq(b.room + ": a tap opens the Rooms console, no dialog", [tap.configs, tap.seen, tap.fill],
+      [[b.panel_config], [], false]);
+    const hold = press((c) => c._badges[i].el, true);
+    eq(b.room + ": a hold opens the temperature's dialog, no console", [hold.seen, hold.configs],
+      [[b.entities[0]], null]);
+    const row = press((c) => c._badges[i].row, false);
+    eq(b.room + ": its phone row opens the console too", [row.configs, row.seen], [[b.panel_config], []]);
+  });
+
+  const t0 = CFG.badges[0].entities[0];
+  const h0 = CFG.badges[0].entities[1];
+  const m = mountB({ [t0]: S("24.6", { unit_of_measurement: "°C" }), [h0]: S("48.2", { unit_of_measurement: "%" }) });
+  const B = m.card._badges[0];
+  eq("the full text: one decimal and the humidity", B.full.textContent, "24.6 °C · 48%");
+  eq("the phone pill: the rounded temperature", B.short.textContent, "25 °C");
+  eq("the row keeps the full text", B.rowValue.textContent, "24.6 °C · 48%");
+  eq("its tooltip ends with the console's tap line", B.el.dataset.tip.split("\n").pop(),
+    "Tap: opens its console over the plan. Hold it for 500 ms: opens its dialog.");
+  check("a badge is a button with a name", B.el.getAttribute("role") === "button"
+    && /^Climate 24\.6 °C · 48%$/.test(B.el.getAttribute("aria-label")));
+  const gone = mountB({ [t0]: S("unavailable", { unit_of_measurement: "°C" }) });
+  eq("an unavailable sensor: a dash in the pill", gone.card._badges[0].short.textContent, "—");
+
+  // The stylesheet: on a phone's whole-flat view the badge is the short pill, elsewhere the full text.
+  const css = m.card.shadowRoot.querySelector("style").textContent;
+  check("the phone overview no longer hides badges", !/\.narrow:not\(\.zoomed\) \.badge\s*\{\s*display:\s*none/.test(css)
+    && !/\.narrow:not\(\.zoomed\) \.pct, \.narrow:not\(\.zoomed\) \.badge/.test(css));
+  check("…it shows the short text there, at 10 px", /\.narrow:not\(\.zoomed\) \.badge \.short \{ display: inline; \}/.test(css)
+    && /\.narrow:not\(\.zoomed\) \.badge \.full \{ display: none; \}/.test(css)
+    && /\.narrow:not\(\.zoomed\) \.badge \{[^}]*font-size: 10px/.test(css));
+  check("…and the full text everywhere else", /\.badge \.short \{ display: none; \}/.test(css));
+}
+
+/* --- the outage chip opens the Shutdowns console --------------------------- */
+
+group = "outage chip: ";
+{
+  eq("the power block names the Shutdowns console", [P.panel, P.panel_config, P.dashboard],
+    ["dtek-shutdowns-card", { blocks: ["hero", "timeline", "week", "source"] }, "/dashboard-dtek/shutdowns"]);
+  const chip = (over, defined) => {
+    const L = loadCard("floorplan-card.js");
+    if (defined) {
+      L.sandbox.window.customElements = { get: (t) => (t === P.panel ? class {} : undefined) };
+      L.sandbox.document.createElement = ((make) => (t) => {
+        const e = make(t);
+        if (t === P.panel) { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+        return e;
+      })(L.sandbox.document.createElement);
+    }
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(over));
+    L.flushTimers();
+    const seen = [];
+    card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    const $ = (s) => card.shadowRoot.querySelector(s);
+    fire($(".status"), "click");
+    const dlg = $("dialog.panel");
+    const el = dlg && dlg.querySelector(P.panel);
+    return { seen, dlg, el, tip: $(".status").dataset.tip };
+  };
+  const down = { [P.down]: S("on", {}), [P.runtime]: S("3.4", {}) };
+  const d = chip(down, true);
+  eq("Grid down: a tap opens the Shutdowns console, no dialog", [d.el && d.el.configs, d.seen],
+    [[P.panel_config], []]);
+  check("…sized to the console, not a fixed box", !!d.dlg && !d.dlg.classList.contains("fill"));
+  eq("…and its tooltip says so, last", d.tip.split("\n").pop(), "Tap: opens the Shutdowns console over the plan.");
+  const back = chip({ [P.down]: S("on", {}), [P.returning]: S("on", {}), [P.runtime]: S("3.4", {}) }, true);
+  check("Grid returning: the same", !!back.el && back.seen.length === 0);
+  const dtekNow = new Date();
+  const at = (h) => { const t = new Date(dtekNow); t.setHours(h, 0, 0, 0); return t.toISOString(); };
+  const dt = chip({ [P.dtek_start]: S(at(23)), [P.dtek_end]: S(at(23)) }, true);
+  if (dt.tip) check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
+  const missing = chip(down, false);
+  eq("without the console card the chip opens the runtime, as before", missing.seen, [P.runtime]);
 }
 
 /* --- report ---------------------------------------------------------------- */

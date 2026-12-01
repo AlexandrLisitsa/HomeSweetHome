@@ -1,0 +1,141 @@
+# ---------------------------------------------------------------------------
+# Global meter-reading status, popup snooze timer and Android swipe retry
+#
+# Feeds sensor.meter_readings_status from the pure local status aggregator
+# (/config/meters/meter_readings_status.py), coordinates popup snooze across
+# desktop/phone sessions via timer.meter_popup_snooze, and schedules a +2h
+# daytime notification retry when a reading notification is manually swiped
+# away in Android without confirmation.
+# ---------------------------------------------------------------------------
+
+command_line:
+  - sensor:
+      name: "Meter readings status"
+      unique_id: meter_readings_status
+      icon: mdi:counter
+      command: "python3 /config/meters/meter_readings_status.py"
+      scan_interval: 1800
+      command_timeout: 30
+      value_template: "{{ value_json.pending_count }}"
+      json_attributes:
+        - pending_count
+        - pending
+        - electricity
+        - gas
+        - water
+
+timer:
+  meter_popup_snooze:
+    name: "Meter popup snooze"
+    duration: "02:00:00"
+    restore: true
+
+script:
+  meter_popup_snooze:
+    alias: "Meter readings — snooze popup"
+    description: >-
+      Snoozes the global Home Assistant meter-reading modal for 2 hours, until
+      10:00 next morning, or clears the snooze timer.
+    mode: single
+    fields:
+      mode:
+        description: "2h, tomorrow, or clear"
+        default: "2h"
+        selector:
+          select:
+            options:
+              - "2h"
+              - "tomorrow"
+              - "clear"
+    sequence:
+      - choose:
+          - conditions: "{{ (mode | default('2h')) == 'clear' }}"
+            sequence:
+              - service: timer.cancel
+                target:
+                  entity_id: timer.meter_popup_snooze
+          - conditions: "{{ (mode | default('2h')) == 'tomorrow' }}"
+            sequence:
+              - variables:
+                  secs: >-
+                    {% set t10 = today_at('10:00:00') %}
+                    {% set dt = t10 if now() < t10 else (t10 + timedelta(days=1)) %}
+                    {{ [(as_timestamp(dt) - as_timestamp(now())) | round(0) | int, 300] | max }}
+              - service: timer.start
+                target:
+                  entity_id: timer.meter_popup_snooze
+                data:
+                  duration: "{{ secs | int }}"
+        default:
+          - service: timer.start
+            target:
+              entity_id: timer.meter_popup_snooze
+            data:
+              duration: "02:00:00"
+
+automation:
+  - id: meter_readings_status_refresh
+    alias: "Meter readings — refresh status"
+    mode: single
+    trigger:
+      - platform: time
+        at: "00:01:00"
+      - platform: homeassistant
+        event: start
+    action:
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+
+  - id: meter_readings_notification_cleared
+    alias: "Meter readings — retry after swipe"
+    description: >-
+      When an unsubmitted reading notification is manually swiped out of the
+      Android shade during daytime, schedule a 2-hour retry (if a snooze timer
+      is not already running).
+    mode: queued
+    trigger:
+      - platform: event
+        event_type: mobile_app_notification_cleared
+    condition:
+      - condition: template
+        value_template: >-
+          {{ (trigger.event.data.tag | default('')) in ['electricity-submit', 'gas-submit', 'water-submit'] }}
+      - condition: time
+        after: "09:00:00"
+        before: "20:30:00"
+    action:
+      - variables:
+          tag: "{{ trigger.event.data.tag | default('') }}"
+          pending: "{{ state_attr('sensor.meter_readings_status', 'pending') | default([], true) }}"
+      - choose:
+          - conditions: >-
+              {{ tag == 'electricity-submit'
+                 and 'electricity' in pending
+                 and is_state('timer.electricity_submit_snooze', 'idle') }}
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.electricity_submit_snooze
+                data:
+                  duration: "02:00:00"
+          - conditions: >-
+              {{ tag == 'gas-submit'
+                 and 'gas' in pending
+                 and is_state('timer.gas_submit_snooze', 'idle') }}
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.gas_submit_snooze
+                data:
+                  duration: "02:00:00"
+          - conditions: >-
+              {{ tag == 'water-submit'
+                 and 'water' in pending
+                 and is_state('timer.water_submit_snooze', 'idle') }}
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.water_submit_snooze
+                data:
+                  duration: "02:00:00"

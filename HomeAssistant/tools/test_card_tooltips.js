@@ -55,6 +55,8 @@ const FILES = {
   "custom:jkbms-battery-console-card": "jkbms-battery-console-card.js",
   "custom:dtek-shutdowns-card": "dtek-shutdowns-card.js",
   "custom:load-shedding-card": "load-shedding-card.js",
+  "custom:p2s-printer-console-card": "p2s-printer-console-card.js",
+  "custom:router-console-card": "router-console-card.js",
 };
 
 const INTERACTIVE = "[data-more], [data-act], [role=button], [role=switch], button, select, input, textarea";
@@ -67,9 +69,11 @@ const READ_ONLY = {
   "climate-console-card.js": [".badge", ".tile", ".well", ".row", ".fval", ".zone", ".vbox",
     ".st-v", ".ch-name", ".win", ".dial", ".dial-v", ".rmark", ".fine", "#bed-fan-fine",
     ".cost-c", ".feat-l"],
-  "dtek-shutdowns-card.js": [".eyebrow", ".ident", ".banner", "h1", ".reason", ".tile", ".c", ".dtot",
+  "dtek-shutdowns-card.js": [".eyebrow", ".ident", ".banner", "h1", ".reason", ".tile", ".c", ".bulb", ".dtot", ".dlit", ".lc-win", ".lc-stat",
     ".legend span", ".stamp", ".kv div", ".arc", ".ctr", ".tlname", ".blk"],
   "floorplan-card.js": [".badge", ".row .value", ".pct"],
+  "p2s-printer-console-card.js": [".pill", ".doorchip", ".kv", ".slot", ".tag", ".vpbox", ".cambox", ".pct", ".pbar"],
+  "router-console-card.js": [".pill", ".tile", ".plot"],
 };
 
 /** Selectors that are in scope by the rules above but exempt by the standard. */
@@ -80,6 +84,8 @@ const EXEMPT = {
   "climate-console-card.js": [],
   "dtek-shutdowns-card.js": [],
   "floorplan-card.js": [],
+  "p2s-printer-console-card.js": [],
+  "router-console-card.js": [],
 };
 
 /**
@@ -87,6 +93,12 @@ const EXEMPT = {
  * its full layout. Return a map of entity id -> state object.
  */
 const FIXTURES = {
+  // A made-up address in the CGNAT range: the real one never goes in git.
+  "router-console-card.js": () => ({
+    "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed": S("2311.4", { unit_of_measurement: "KiB/s" }),
+    "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_upload_speed": S("187.2", { unit_of_measurement: "KiB/s" }),
+    "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_external_ip": S("100.64.0.10"),
+  }),
   // A night charge two minutes into a grid return: both plans charging, so
   // the AC charge chip's sub-labels draw, and the pill's countdown runs.
   "powmr-inverter-console-card.js": () => {
@@ -105,6 +117,17 @@ const FIXTURES = {
     };
   },
   "jkbms-battery-console-card.js": () => ({}),
+  // Mid-print: the camera, every HUD tag and the feeding slot draw.
+  "p2s-printer-console-card.js": () => ({
+    "sensor.p2s_print_status": S("running"),
+    "sensor.p2s_print_progress": S("46"),
+    "sensor.p2s_task_name": S("Cable clips x8"),
+    "sensor.p2s_current_layer": S("66"),
+    "sensor.p2s_total_layer_count": S("142"),
+    "sensor.p2s_ams_1_tray_1": S("Generic PLA", { active: true, color: "#898989FF", empty: false,
+      name: "Generic PLA", type: "PLA", remain: -1 }),
+    "camera.p2s_camera": S("streaming", { entity_picture: "/api/camera_proxy/camera.p2s_camera?token=x" }),
+  }),
   // The seeded rules (packages/load_shedding.yaml), with the hall A/C's +3°
   // step from docs/load-shedding.md, mid-outage at 61 %: the hall A/C stepped
   // down, the bedroom A/C about to, LED ambient held.
@@ -186,11 +209,20 @@ const FIXTURES = {
         banner_title: "Шановні клієнти!", banner_scope: "city", banner_emergency: true,
         banner_text: "За рішенням Укренерго запроваджено екстрені відключення по місту Дніпро.",
         banner_checked_at: new Date(now).toISOString(), banner_error: null,
+        all_queues: {
+          "1.1": { t: "nnnnnnyyyyyyyyyyyyyyyyyy", m: null, y: null },
+          "3.1": { t: "yyyyyyyyyyyyysnnnyyyyyyy", m: null, y: null },
+          "8.1": { t: "yyyyyyyynnnnyyyyyyyyyyyy", m: null, y: null },
+          "14.1": { t: "yyyyyyyyyyyyyyyyynnnnyyy", m: null, y: "EmergencyShutdowns" },
+        },
       }),
       "binary_sensor.dtek_emergency_shutdowns": S("on", {}),
       "binary_sensor.grid_down": S("off", {}),
       "binary_sensor.grid_outage_unscheduled": S("off", {}),
       "binary_sensor.dtek_data_stale": S("off", {}),
+      // Today's light at the meter: the hero tile, and today's week row.
+      "sensor.grid_light_today": S("14.3333", { friendly_name: "Grid light today",
+        unit_of_measurement: "h", state_class: "measurement" }),
     };
   },
   // A dimmable lamp at 25 %, relays on/off only, readings with their units.
@@ -215,6 +247,14 @@ const FIXTURES = {
     });
     // Someone in the hallway, so a presence sensor's "Detected" tooltip is checked.
     (cfg.presence || []).forEach((p, i) => { out[p.entity] = S(i ? "off" : "on", {}); });
+    // The printer mid-job with its door open and its light on, so every note shows.
+    (cfg.printers || []).forEach((p) => {
+      Object.assign(out, {
+        [p.entity]: S("running", {}), [p.online]: S("on", {}), [p.door]: S("on", {}), [p.light]: S("on", {}),
+        [p.progress]: S("42", { unit_of_measurement: "%" }), [p.remaining]: S("1.2", { unit_of_measurement: "h" }),
+        [p.bed]: S("65", { unit_of_measurement: "°C" }), [p.nozzle]: S("220", { unit_of_measurement: "°C" }),
+      });
+    });
     if (cfg.sun) out[cfg.sun] = S("above_horizon", { elevation: 25 });
     // An outage: on battery with hours left, the LED strip stepped down and an
     // A/C plug cut by load shedding, so every outage tooltip is checked.
@@ -518,6 +558,48 @@ hoverSurvivesUpdate("powmr-inverter-console-card.js", cfgOf("powmr-inverter-cons
 hoverSurvivesUpdate("load-shedding-card.js", cfgOf("load-shedding-card.js"),
   FIXTURES["load-shedding-card.js"](), ".tile",
   { "sensor.jkbms_gateway_bms_state_of_charge": S("47") });
+
+// Verify interactive v2 region map + inspected queue mode tooltips on dtek-shutdowns-card.js.
+{
+  const L = loadCard("dtek-shutdowns-card.js");
+  const card = new L.Card();
+  card.setConfig({
+    blocks: ["hero", "timeline", "week"],
+    map_data: {
+      version: 2,
+      vb: [620, 400],
+      dnipro_cam: { cx: 316.88, cy: 170.34, scale: 6.62 },
+      raions: ["M0,0 L100,0 Z"],
+      ob_rivers: ["M10,10 L100,10"],
+      dn_rivers: ["M20,20 L80,20"],
+      cities: [{ name: "Дніпро", x: 310, y: 200, tier: 1 }],
+      hromadas: [
+        { id: "h0", short: "Кам'янська", name: "Кам'янська міська громада", rayon: "Кам'янський", path: "M10,0 L30,0 L30,20 L10,20 Z", cx: 20, cy: 10, d: "8.1", s: { "8.1": 80, "14.1": 20 }, c: { "8.1": 4, "14.1": 1 }, n: 5 },
+        { id: "h1", short: "Дніпровська", name: "Дніпровська міська громада", rayon: "Дніпровський", path: "M40,0 L60,0 L60,20 L40,20 Z", cx: 50, cy: 10, d: "14.1", s: { "14.1": 100 }, c: { "14.1": 4 }, n: 4 },
+        { id: "h2", short: "Солонянська", name: "Солонянська громада", rayon: "Дніпровський", path: "M70,0 L90,0 L90,20 L70,20 Z", cx: 80, cy: 10, d: "3.1", s: { "3.1": 65, "8.1": 35 }, c: {}, n: 0 },
+      ],
+      districts: [
+        { id: "d0", short: "Центральний", name: "Центральний район", bank: false, path: "M40,0 L60,0 L60,20 L40,20 Z", cx: 50, cy: 10, d: "14.1", s: { "14.1": 65, "3.1": 35 }, c: { "14.1": 6, "3.1": 3 }, n: 10 },
+      ],
+      quarters: [
+        { id: "q0_0", name: "Центр", district: "Центральний", streets: "просп. Яворницького", path: "M45,5 L55,5 L55,15 L45,15 Z", cx: 50, cy: 10, d: "8.1", s: { "8.1": 100 }, c: { "8.1": 3 }, n: 3 },
+      ],
+    },
+  });
+  card.hass = mkHass(house(FIXTURES["dtek-shutdowns-card.js"]({})));
+  L.flushTimers();
+  const root = card.shadowRoot;
+  if (root.querySelectorAll("[title], title").length) {
+    fail("dtek-shutdowns-card.js#map-inspect", "title", ["native title rendered on map"]);
+  }
+  const pill8 = root.querySelector('.q-pill[data-val="8.1"]');
+  if (pill8) pill8.click();
+  inScope(root, "dtek-shutdowns-card.js").forEach((el) => {
+    checked++;
+    const p = tipProblems(tipOf(el));
+    if (p.length) fail("dtek-shutdowns-card.js#map-inspect", describe(el), p);
+  });
+}
 
 if (failures.length) {
   console.log("test_card_tooltips: " + failures.length + " problem(s) in " + checked + " checks");

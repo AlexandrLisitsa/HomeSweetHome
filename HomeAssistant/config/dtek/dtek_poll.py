@@ -40,7 +40,29 @@ Plus one GET of the home page, ~72 KB gzipped, for the announcement banner:
 Ukrenergo's city-wide emergency outages ("екстрені відключення по місту
 Дніпро") are announced ONLY there, in a hand-written <div id="modal-attention">
 that no AJAX answer mentions, and that leaves every house entry blank. See
-fetch_banner().
+fetch_banner(). Since 03.11.2026 the CDN answers that GET with a bot check, so
+the banner is usually unread.
+
+Plus one GET of YASNO's public planned-outages JSON (~6 KB, no cookies, no
+challenge), whose per-queue `today.status` turns to "EmergencyShutdowns" when
+emergency outages hit that queue. That is what raises the emergency flag now;
+the banner is a second source if it ever comes back. See yasno_verdict().
+
+Plus one GET of YASNO's `settings` for the same region and dso (~0.5 KB): its
+`startupModalMessage` is the popup static.yasno.ua/dnipro/outages opens with,
+and it is YASNO's copy of DTEK's banner. On 11.11.2026 it said "У м. Дніпро
+застосовуються екстрені відключення електроенергії. Тут графіки не діють."
+while every queue above read ScheduleApplies -- the feed covers the whole
+region, which still ran schedules, so it never marks a city-only emergency.
+The notice is judged by banner_emergency(), the banner's own strict rules.
+See apply_yasno().
+
+During emergency outages (first seen 26.11.2026), DTEK can also drop the full
+street roster and queue assignments from getHomeNum on affected streets,
+returning only houses with an active outage (all with `sub_type_reason: []`)
+or an empty `data` map. When our house is absent from such an outage-only
+answer, fetch_entry() treats it as "no outage recorded" with `queues: []`
+rather than failing as a misspelt address; see outage_only_street().
 
 THE OTHER THING THAT IS NOT OBVIOUS: the getHomeNum answer carries six booleans
 next to `data` -- showCurOutageParam, showCurSchedule, showTableSchedule,
@@ -59,10 +81,12 @@ valid grid -- that is this same bug inverted, and harder to notice.
 """
 import argparse
 import gzip
+import html as htmllib
 import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, time as dtime, timedelta
@@ -76,6 +100,20 @@ SHUTDOWNS_URL = BASE + "/ua/shutdowns"
 AJAX_URL = BASE + "/ua/ajax"
 # The home page, for the announcement banner only. See fetch_banner().
 BANNER_URL = BASE + "/ua"
+# YASNO's public outage feed for Dnipro (region 3) and DTEK Dnipro Grids
+# (dso 301): the per-queue status YASNO's own site and app show. Read for
+# EmergencyShutdowns only. See yasno_verdict().
+YASNO_URL = ("https://app.yasno.ua/api/blackout-service/public/shutdowns/"
+             "regions/3/dsos/301/planned-outages")
+# The same area's settings: {"startupModalMessage": "<p>...</p>"}, the notice
+# YASNO's outage page opens with. See apply_yasno().
+YASNO_SETTINGS_URL = ("https://app.yasno.ua/api/blackout-service/public/shutdowns/"
+                      "regions/3/dsos/301/settings")
+# Every status YASNO has been seen to use. Anything else is reported in
+# `warnings` and never raises the flag.
+YASNO_STATUSES = frozenset(("ScheduleApplies", "WaitingForSchedule",
+                            "NoOutages", "EmergencyShutdowns"))
+YASNO_EMERGENCY = "EmergencyShutdowns"
 KYIV = ZoneInfo("Europe/Kyiv")
 TIMEOUT = 15
 
@@ -92,6 +130,12 @@ CACHE_PATH = Path(os.environ.get("DTEK_CACHE") or HERE / ".cache.json")
 # ha_pull.sh and .gitignore: promoting one to tools/fixtures/ is a decision.
 CAPTURE_DIR = Path(os.environ.get("DTEK_CAPTURES") or HERE / "captures")
 CAPTURE_KEEP = 30
+# Non-JSON answers from the AJAX endpoint (see NotJson), kept apart and fewer:
+# a long blip writes one per attempt.
+NONJSON_KEEP = 10
+# How long fetch_entry() waits before its one retry after a non-JSON answer.
+# Well inside the sensor's 60 s command_timeout.
+RETRY_PAUSE = 10
 SECRETS_PATH = Path(os.environ.get("DTEK_SECRETS") or HERE.parent / "secrets.yaml")
 
 # The seven states DTEK uses, from preset.time_type, compressed to one character
@@ -147,14 +191,27 @@ EMERGENCY_SUB_TYPE = ("Екстренні відключення (Аварійн
 # two, any case ending -- the sub_type above spells it with two.
 EMERGENCY_RE = re.compile(r"екстрен\w*\s+відключен", re.IGNORECASE)
 # The region this distributor covers. A region-wide announcement covers the
-# city too; a country-wide one is not about this address and must not count.
+# city too.
 REGION_RE = re.compile(r"дніпропетровськ\w*|дніпропетровщин\w*", re.IGNORECASE)
+# The whole country, which covers this address as well: "по всій Україні".
+COUNTRY_RE = re.compile(r"україн|країн|по\s+всій|всіх\s+регіон", re.IGNORECASE)
+# Somewhere that is neither: "у Києві та Київській області", "в Харкові". A
+# preposition followed by a capitalised name, or any oblast. Checked after the
+# three above, so "у Дніпрі" and "в Україні" never get this far. Case matters
+# for the name -- that is what tells "у Києві" from "у вашій оселі" -- so only
+# the prepositions are case-blind. A sentence that names no place at all is
+# DTEK's own popup speaking about its own area, and counts as country-wide:
+# "За наказом НЕК Укренерго введені екстрені відключення електроенергії."
+# (03.11.2026) names nothing and was about us.
+OTHER_PLACE_RE = re.compile(
+    r"(?i:област)|(?<!\w)(?i:у|в|на|по|до|із|з)\s+"
+    r"(?:(?i:місту|місті|міста|м\.)\s*)?[А-ЯІЇЄҐ]")
 # The banner raises an alert, so a sentence counts only when it says the
 # outages are on NOW: an in-force verb, and none of the words that turn the
 # same phrase into advice, history or an all-clear -- "щоб уникнути екстрених
 # відключень, економте", "вчора діяли", "скасовано". Stems, any ending.
 BANNER_ACTIVE_RE = re.compile(
-    r"запровадж|застосов|(?<!\w)ді[юєя]|трива|введен|вводят|оголош|розпочат"
+    r"запровадж|впровадж|застосов|(?<!\w)ді[юєя]|трива|введен|вводят|оголош|розпочат"
     r"|продовжу", re.IGNORECASE)
 BANNER_NOT_NOW_RE = re.compile(
     r"скасов|відмін|заверш|припин|(?<!\w)не\s+ді|більше\s+не|вчора|минул"
@@ -274,6 +331,8 @@ class Session:
         self.bootstrapped = True
 
     def post(self, fields):
+        """One AJAX call. A body that is not JSON raises NotJson, after the
+        body is kept in captures/ so the next blip can be looked at."""
         req = urllib.request.Request(
             AJAX_URL, data=encode_form(fields).encode("ascii"), method="POST")
         req.add_header("Content-Type",
@@ -281,8 +340,48 @@ class Session:
         req.add_header("X-Requested-With", "XMLHttpRequest")
         req.add_header("X-CSRF-Token", self.csrf or "")
         req.add_header("Referer", SHUTDOWNS_URL)
-        log("POST %s method=%s" % (AJAX_URL, dict(fields).get("method")))
-        return json.loads(self._open(req).read().decode("utf-8"))
+        method = dict(fields).get("method")
+        log("POST %s method=%s" % (AJAX_URL, method))
+        resp = self._open(req)
+        raw = resp.read()
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError:
+            err = NotJson(resp.status, resp.headers.get("Content-Type"), raw)
+            save_nonjson_capture(raw, method, err, datetime.now(KYIV))
+            raise err from None
+
+
+class NotJson(ValueError):
+    """The AJAX endpoint answered, but not with JSON.
+
+    Seen 04.11.2026 21:53-22:58: an hour of these, then JSON again with nothing
+    changed on our side. The body was thrown away, so all the dashboard had was
+    "JSONDecodeError: Expecting value". This names what came back instead, and
+    stays a ValueError so refresh_schedule() still shrugs it off.
+    """
+
+    def __init__(self, status, ctype, raw):
+        text = raw.decode("utf-8", "replace")
+        m = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+        hint = " ".join((m.group(1) if m else text).split())[:80]
+        super().__init__("DTEK answered %s %s, %d bytes, not JSON%s" % (
+            status, (ctype or "no type").split(";")[0], len(raw),
+            ": %s" % hint if hint else ""))
+
+
+def save_nonjson_capture(raw, method, err, now):
+    """The raw body of a non-JSON answer. Best effort, like save_capture()."""
+    stamp = now.isoformat()[:19].replace(":", "").replace("-", "")
+    try:
+        CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+        path = CAPTURE_DIR / ("nonjson_%s_%s.txt" % (stamp, method or "none"))
+        path.write_bytes(("# %s\n" % err).encode("utf-8") + raw)
+        log("captured %s" % path.name)
+        for old in sorted(CAPTURE_DIR.glob("nonjson_*.txt"))[:-NONJSON_KEEP]:
+            old.unlink()
+    except OSError as exc:
+        log("non-JSON capture not written: %s" % exc)
 
 
 def encode_form(fields):
@@ -545,6 +644,13 @@ def drift_warnings(entry, answer, start, end):
     return out
 
 
+def _entry_active(entry):
+    """True when a getHomeNum house record carries an active outage."""
+    return isinstance(entry, dict) and any(
+        (entry.get(k) or "").strip()
+        for k in ("sub_type", "start_date", "end_date"))
+
+
 def street_scope(answer):
     """(houses with an outage record, houses listed) for the whole street.
 
@@ -555,9 +661,123 @@ def street_scope(answer):
     data = (answer or {}).get("data")
     if not isinstance(data, dict) or not data:
         return None, None
-    hit = sum(1 for e in data.values() if isinstance(e, dict) and any(
-        (e.get(k) or "").strip() for k in ("sub_type", "start_date", "end_date")))
+    hit = sum(1 for e in data.values() if _entry_active(e))
     return hit, len(data)
+
+
+def queue_sort_key(code):
+    """Numeric sort key so '2.1' precedes '10.1' and '14.1'."""
+    clean = str(code).replace("GPV", "")
+    m = re.match(r"^(\d+)\.(\d+)$", clean)
+    if m:
+        return (0, int(m.group(1)), int(m.group(2)), clean)
+    return (1, 0, 0, clean)
+
+
+def is_cek_queue(code):
+    """True for CEK queues (GPV1001.1..GPV1006.2), kept separate from DTEK."""
+    clean = str(code).replace("GPV", "")
+    m = re.match(r"^(\d+)\.", clean)
+    return bool(m and int(m.group(1)) >= 1000)
+
+
+def yasno_slots_to_day(day_block, expected_date):
+    """Convert a YASNO day slot list into a 24-char DTEK letter string, or None."""
+    if not isinstance(day_block, dict):
+        return None
+    if day_block.get("status") != "ScheduleApplies":
+        return None
+    if str(day_block.get("date") or "")[:10] != expected_date.isoformat():
+        return None
+    slots = day_block.get("slots")
+    if not isinstance(slots, list) or not slots:
+        return None
+
+    halves = ["yes"] * 48
+    for sl in slots:
+        if not isinstance(sl, dict):
+            continue
+        stype = sl.get("type")
+        if stype in ("Definite", "Outage", "No"):
+            kind = "no"
+        elif stype in ("Possible", "Maybe"):
+            kind = "maybe"
+        else:
+            continue
+        start = max(0, min(1440, int(sl.get("start") or 0)))
+        end = max(0, min(1440, int(sl.get("end") or 0)))
+        for idx in range(48):
+            a, b = idx * 30, (idx + 1) * 30
+            if start < b and end > a:
+                if halves[idx] != "no":
+                    halves[idx] = kind
+
+    out = []
+    for hour in range(24):
+        h0, h1 = halves[hour * 2], halves[hour * 2 + 1]
+        if h0 == "yes" and h1 == "yes":
+            st = "yes"
+        elif h0 == "no" and h1 == "no":
+            st = "no"
+        elif h0 != "yes" and h1 != "yes":
+            st = "maybe"
+        elif h0 == "no":
+            st = "first"
+        elif h1 == "no":
+            st = "second"
+        elif h0 == "maybe":
+            st = "mfirst"
+        else:
+            st = "msecond"
+        out.append(STATE_LETTER[st])
+    return "".join(out)
+
+
+def build_all_queues(fact, preset, now, week_ok, is_cek):
+    """Build compact per-queue schedules across every published queue for the map."""
+    days = (fact or {}).get("data") or {}
+    pdata = (preset or {}).get("data") or {}
+    codes = set()
+    if isinstance(days, dict) and days:
+        for day_map in days.values():
+            if isinstance(day_map, dict):
+                codes.update(day_map.keys())
+    if week_ok and isinstance(pdata, dict) and pdata:
+        codes.update(pdata.keys())
+
+    codes = sorted((c for c in codes if is_cek_queue(c) == bool(is_cek)),
+                   key=queue_sort_key)
+    if not codes:
+        return {}
+
+    today_day = tmrw_day = None
+    if isinstance(days, dict) and days:
+        keys = sorted(days, key=int)
+        dates = [datetime.fromtimestamp(int(k), KYIV).date() for k in keys]
+        today_idx = next((i for i, d in enumerate(dates) if d == now.date()), None)
+        if today_idx is not None:
+            today_day = days[keys[today_idx]]
+            if today_idx + 1 < len(keys) and dates[today_idx + 1] == now.date() + timedelta(days=1):
+                tmrw_day = days[keys[today_idx + 1]]
+
+    out = {}
+    for code in codes:
+        q = code.replace("GPV", "")
+        rec = {}
+        if today_day is not None:
+            t_str = encode_day(day_states(today_day, [code]))
+            if t_str and not (set(t_str) <= {"?"}):
+                rec["t"] = t_str
+        if tmrw_day is not None:
+            m_str = encode_day(day_states(tmrw_day, [code]))
+            if m_str and not (set(m_str) <= {"?"}):
+                rec["m"] = m_str
+        if week_ok:
+            w = week_states(preset, [code])
+            if w:
+                rec["w"] = w
+        out[q] = rec
+    return out
 
 
 def resolve(entry, answer, fact, preset, now):
@@ -611,6 +831,7 @@ def resolve(entry, answer, fact, preset, now):
         # has read 24.07.2026 since the day they suspended them.
         updated_at=(answer or {}).get("updateTimestamp"),
         dtek_flags=flags,
+        all_queues=build_all_queues(fact, preset, now, week_ok, bool(entry.get("cek"))),
     )
 
     # fact.data is [] whenever stabilisation schedules are not in force, which
@@ -671,15 +892,46 @@ def house_entry(data, house):
     return None
 
 
+def outage_only_street(data):
+    """True when getHomeNum sent only active outage records, not the full street.
+
+    Observed 26.11.2026 during Dnipro emergency outages: DTEK stopped carrying
+    the schedule/queue address roster for streets under emergency outages, so
+    `data` shrank from 287 houses to only those with a live outage (all with
+    `sub_type_reason: []`). Once our house's own outage cleared, it vanished
+    from `data`. An empty dict or list with result=True is the 0-outage limit
+    of the same mode.
+
+    On a normal street, entries carry `sub_type_reason` and/or inactive houses,
+    so this returns False and a misspelt house number still fails loudly.
+    """
+    if data in ({}, []):
+        return True
+    if not isinstance(data, dict):
+        return False
+    return all(
+        _entry_active(v) and not any(v.get("sub_type_reason") or ())
+        for v in data.values()
+    )
+
+
 def fetch_entry(session, city, street, house):
     """getHomeNum -> (entry, answer), re-establishing a stale session once.
 
     Exactly one retry. A tight loop against a CDN is how a five-minute poll
-    turns into a block, and nothing here is worth that.
+    turns into a block, and nothing here is worth that. A non-JSON answer gets
+    that retry too, RETRY_PAUSE later; the page it would take to re-bootstrap
+    is bot-checked, so waiting is all there is.
     """
     for attempt in (1, 2):
         try:
             answer = session.post(address_fields(city, street, house))
+        except NotJson as exc:
+            if attempt == 2:
+                raise
+            log("%s -- retrying in %d s" % (exc, RETRY_PAUSE))
+            time.sleep(RETRY_PAUSE)
+            continue
         except urllib.error.HTTPError as exc:
             if exc.code != 400 or attempt == 2:
                 raise
@@ -688,11 +940,21 @@ def fetch_entry(session, city, street, house):
             continue
 
         if answer.get("result"):
-            entry = house_entry(answer.get("data"), house)
+            data = answer.get("data")
+            entry = house_entry(data, house)
             if entry is None:
-                raise RuntimeError(
-                    "no house %r on %r in %r -- check the spelling against "
-                    "--find" % (house, street, city))
+                if outage_only_street(data):
+                    # Leave sub_type_reason empty intentionally: DTEK's `fact`
+                    # can still hold a schedule while emergency outages void it.
+                    log("house %r absent from outage-only answer (%d entries) "
+                        "-- treating as no outage" % (house, len(data)))
+                    entry = {"sub_type": "", "start_date": "", "end_date": "",
+                             "type": "", "sub_type_reason": [],
+                             "voluntarily": None, "cek": None}
+                else:
+                    raise RuntimeError(
+                        "no house %r on %r in %r -- check the spelling against "
+                        "--find" % (house, street, city))
             # The answer, not just the entry: the visibility flags sit beside
             # `data` and are the whole point of visibility().
             return entry, answer
@@ -783,7 +1045,10 @@ class _BannerText(HTMLParser):
 
 
 def banner_scope(text, city):
-    """Which part of the country the banner names: city, region, or other.
+    """Which place the banner names: city, region, country, or other.
+
+    "country" is the whole of Ukraine, or no place at all (see OTHER_PLACE_RE);
+    "other" is a named place that is not ours. Only "other" is not about us.
 
     The city comes from secrets.yaml ("м. Дніпро" or "Дніпро"), matched with at
     most a two-letter case ending: Дніпро, Дніпра, Дніпрі and Дніпром, but not
@@ -799,6 +1064,8 @@ def banner_scope(text, city):
             return "city"
     if REGION_RE.search(text):
         return "region"
+    if COUNTRY_RE.search(text) or not OTHER_PLACE_RE.search(text):
+        return "country"
     return "other"
 
 
@@ -806,13 +1073,19 @@ def banner_emergency(text, city):
     """(scope, emergency) for a banner, judged one sentence at a time.
 
     A sentence raises the flag only if it has the outage words, an in-force
-    verb, none of the not-now words, AND names our city or region itself --
-    "Шановні дніпряни! ... екстрені відключення по всій Україні" names the
-    city in one sentence and the country in the other, and is not about us.
-    Leaning towards a missed flag over a false one is deliberate: the text is
-    on the dashboard either way, and the flag is what an alert would hang off.
+    verb, none of the not-now words, AND is about a place that includes us:
+    our city, our region, the whole country, or no place named. A sentence
+    that names somewhere else ("у Києві") never does, even when another
+    sentence names our city -- the place is read off the sentence that says
+    the outages are on. Leaning towards a missed flag over a false one is
+    deliberate: the text is on the dashboard either way, and the flag is what
+    an alert hangs off.
     """
-    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+    # "м. Київ" is not a sentence end: split there and "Київ застосовуються
+    # екстрені відключення" names no place, which reads as country-wide.
+    held = re.sub(r"(?i)(?<!\w)(м|с|смт|вул|обл|р-н)\.[ \t\xa0]+", "\\1.\x00", text)
+    for sentence in (s.replace("\x00", " ")
+                     for s in re.split(r"(?<=[.!?])\s+|\n", held)):
         if (EMERGENCY_RE.search(sentence) and BANNER_ACTIVE_RE.search(sentence)
                 and not BANNER_NOT_NOW_RE.search(sentence)):
             scope = banner_scope(sentence, city)
@@ -865,6 +1138,220 @@ def fetch_banner(session, city):
     return parse_banner(html, city)
 
 
+# --- YASNO's per-queue status ------------------------------------------------
+
+def yasno_verdict(data, queues, today):
+    """Whether YASNO says emergency outages are on for this address today.
+
+    `data` is the planned-outages answer: {"3.1": {"today": {"date": ...,
+    "status": ...}, "tomorrow": {...}, "updatedOn": ...}, ...}. `queues` are
+    ours as DTEK names them ("GPV3.1"), possibly empty when DTEK is unread.
+    `today` is the Kyiv date.
+
+    Strict on purpose, like banner_emergency(): the flag needs the exact
+    status, on a `today` block that really is today, for one of our queues.
+    With no queue known it needs EVERY queue in emergency -- a city-wide
+    order -- because an emergency can cover only part of the city (YASNO marks
+    it per queue). An unknown status is a warning, never the flag.
+    """
+    if not isinstance(data, dict) or not data:
+        raise ValueError("YASNO answer is not a non-empty object")
+    ours = [q.replace("GPV", "") for q in queues or []]
+    warnings = []
+    per_queue = {}
+    for name, block in data.items():
+        day = (block or {}).get("today") or {}
+        status = day.get("status")
+        if status not in YASNO_STATUSES:
+            warnings.append("yasno: unknown status %r for queue %s" % (status, name))
+        dated = str(day.get("date") or "")[:10] == today.isoformat()
+        per_queue[name] = status if dated else None
+    if ours and not any(q in data for q in ours):
+        warnings.append("yasno: our queue %s is not in the answer" % "/".join(ours))
+
+    emergency_queues = sorted(q for q, s in per_queue.items() if s == YASNO_EMERGENCY)
+    if ours:
+        emergency = any(per_queue.get(q) == YASNO_EMERGENCY for q in ours)
+    else:
+        emergency = bool(per_queue) and len(emergency_queues) == len(per_queue)
+    mine = data.get(ours[0]) if ours else None
+    return {
+        "yasno_status_today": ((mine or {}).get("today") or {}).get("status"),
+        "yasno_status_tomorrow": ((mine or {}).get("tomorrow") or {}).get("status"),
+        "yasno_updated_on": (mine or {}).get("updatedOn"),
+        "yasno_emergency": emergency,
+        "yasno_emergency_queues": emergency_queues,
+        "yasno_warnings": warnings,
+    }
+
+
+def fetch_yasno():
+    """GET the planned-outages JSON. One attempt; a page that is not JSON (an
+    error page, a challenge) raises rather than reading as "no emergency"."""
+    log("GET %s" % YASNO_URL)
+    req = urllib.request.Request(YASNO_URL)
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", USER_AGENT)
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def yasno_notice_text(markup):
+    """YASNO's notice HTML as plain text, one line per paragraph.
+
+    "<p>У&nbsp;м.&nbsp;Дніпро&nbsp;...</p><p>У&nbsp;Дніпропетровській...</p>"
+    -> "У м. Дніпро ...\\nУ Дніпропетровській ...". Lines are what
+    banner_emergency() splits on, so each paragraph is judged on its own.
+    """
+    s = re.sub(r"(?i)<br\s*/?>|</p\s*>|</div\s*>|</li\s*>", "\n", markup or "")
+    s = htmllib.unescape(re.sub(r"<[^>]*>", "", s))
+    lines = (re.sub(r"\s+", " ", x.replace("\xa0", " ")).strip() for x in s.split("\n"))
+    return "\n".join(x for x in lines if x)
+
+
+def fetch_yasno_notice():
+    """GET the settings JSON and return its notice as plain text ("" when YASNO
+    shows none). Not JSON, or no startupModalMessage key at all, raises: an
+    error page must not read as "no notice" and clear a real one."""
+    log("GET %s" % YASNO_SETTINGS_URL)
+    req = urllib.request.Request(YASNO_SETTINGS_URL)
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", USER_AGENT)
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(data, dict) or "startupModalMessage" not in data:
+        raise ValueError("YASNO settings carry no startupModalMessage")
+    return yasno_notice_text(data.get("startupModalMessage") or "")
+
+
+YASNO_FIELDS = ("yasno_status_today", "yasno_status_tomorrow", "yasno_updated_on",
+                "yasno_emergency", "yasno_emergency_queues")
+
+
+def yasno_all_queues(data, today):
+    """Extract per-queue YASNO status and 24-char schedule fallback for every queue."""
+    if not isinstance(data, dict):
+        return {}
+    tomorrow = today + timedelta(days=1)
+    out = {}
+    for name in sorted(data, key=queue_sort_key):
+        block = data.get(name) or {}
+        if not isinstance(block, dict):
+            continue
+        t_blk = block.get("today") or {}
+        m_blk = block.get("tomorrow") or {}
+        rec = {}
+        if str(t_blk.get("date") or "")[:10] == today.isoformat() and t_blk.get("status"):
+            rec["y"] = t_blk.get("status")
+        if str(m_blk.get("date") or "")[:10] == tomorrow.isoformat() and m_blk.get("status"):
+            rec["yt"] = m_blk.get("status")
+        t_str = yasno_slots_to_day(t_blk, today)
+        if t_str:
+            rec["t"] = t_str
+        m_str = yasno_slots_to_day(m_blk, tomorrow)
+        if m_str:
+            rec["m"] = m_str
+        out[name] = rec
+    return out
+
+
+def apply_yasno(payload, cache, now, city=None):
+    """Read YASNO and publish its verdict on `payload`, whether the DTEK poll
+    worked or not -- the two sources fail independently.
+
+    A failed read keeps the last verdict, with yasno_checked_at saying how old
+    it is; the binary sensor stops trusting it after 20 minutes. A change of
+    status keeps the raw answer next to DTEK's captures.
+
+    The notice (fetch_yasno_notice) is read the same way but on its own: its
+    own checked_at, so one endpoint failing never makes the other look fresh.
+    It is judged exactly as DTEK's banner is, by banner_emergency() with the
+    city from secrets.yaml (None when unreadable, which leaves only the
+    no-place and country rules).
+    """
+    try:
+        text = fetch_yasno_notice()
+        scope, emergency = banner_emergency(text, city) if text else (None, False)
+        prev_text = (cache.get("yasno_notice") or {}).get("text")
+        cache["yasno_notice"] = {"text": text or None, "scope": scope,
+                                 "emergency": emergency}
+        cache["yasno_notice_checked_at"] = now.isoformat()
+        payload["yasno_notice_error"] = None
+        if prev_text != (text or None):
+            save_yasno_capture({"settings_notice": text}, cache["yasno_notice"], now,
+                               "notice")
+    except Exception as exc:                      # noqa: BLE001 - see poll()
+        log("yasno notice not read: %r" % exc)
+        payload["yasno_notice_error"] = "%s: %s" % (type(exc).__name__, exc)
+    notice = cache.get("yasno_notice") or {}
+    payload["yasno_notice_text"] = notice.get("text")
+    payload["yasno_notice_scope"] = notice.get("scope")
+    payload["yasno_notice_emergency"] = bool(notice.get("emergency"))
+    payload["yasno_notice_checked_at"] = cache.get("yasno_notice_checked_at")
+
+    try:
+        raw = fetch_yasno()
+        verdict = yasno_verdict(raw, payload.get("queues") or [], now.date())
+        y_queues = yasno_all_queues(raw, now.date())
+        prev = (cache.get("yasno") or {}).get("yasno_status_today")
+        prev_em = (cache.get("yasno") or {}).get("yasno_emergency")
+        cache["yasno"] = verdict
+        cache["yasno_queues"] = y_queues
+        cache["yasno_checked_at"] = now.isoformat()
+        payload["yasno_error"] = None
+        if (prev, prev_em) != (verdict["yasno_status_today"], verdict["yasno_emergency"]):
+            save_yasno_capture(raw, verdict, now)
+    except Exception as exc:                      # noqa: BLE001 - see poll()
+        log("yasno not read: %r" % exc)
+        payload["yasno_error"] = "%s: %s" % (type(exc).__name__, exc)
+    verdict = cache.get("yasno") or {}
+    for key in YASNO_FIELDS:
+        payload[key] = verdict.get(key)
+    payload["yasno_emergency"] = bool(verdict.get("yasno_emergency"))
+    payload["yasno_checked_at"] = cache.get("yasno_checked_at")
+
+    base_queues = payload.get("all_queues") or {}
+    yq_map = {} if payload.get("cek") else (cache.get("yasno_queues") or {})
+    merged_queues = {}
+    for q in sorted(set(base_queues) | set(yq_map), key=queue_sort_key):
+        merged = dict(base_queues.get(q) or {})
+        yq = yq_map.get(q) or {}
+        for k in ("y", "yt"):
+            if yq.get(k) is not None:
+                merged[k] = yq[k]
+        for k in ("t", "m"):
+            if not merged.get(k) and yq.get(k):
+                merged[k] = yq[k]
+        merged_queues[q] = merged
+    payload["all_queues"] = merged_queues
+
+    # Replace, never accumulate: a stale payload is last run's, YASNO's old
+    # warnings included.
+    payload["warnings"] = [w for w in payload.get("warnings") or []
+                           if not w.startswith("yasno:")] + list(
+                               verdict.get("yasno_warnings") or [])
+    return payload
+
+
+def save_yasno_capture(raw, verdict, now, label=None):
+    """The raw YASNO answer whenever our status (or the notice) changes. Best
+    effort. Rotated independently of DTEK's own captures."""
+    stamp = now.isoformat()[:19].replace(":", "").replace("-", "")
+    try:
+        CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+        path = CAPTURE_DIR / ("yasno_%s_%s.json" % (
+            stamp, label or verdict.get("yasno_status_today") or "none"))
+        path.write_text(json.dumps({"_meta": {"captured_at": now.isoformat(),
+                                              "verdict": verdict},
+                                    "planned_outages": raw},
+                                   ensure_ascii=False, indent=1), encoding="utf-8")
+        log("captured %s" % path.name)
+        for old in sorted(CAPTURE_DIR.glob("yasno_*.json"))[:-CAPTURE_KEEP]:
+            old.unlink()
+    except OSError as exc:
+        log("yasno capture not written: %s" % exc)
+
+
 def status_for(payload):
     if not payload.get("outage_active"):
         return "ok"
@@ -896,7 +1383,9 @@ def save_capture(answer, payload, session, house):
         path.write_text(json.dumps(body, ensure_ascii=False, indent=1),
                         encoding="utf-8")
         log("captured %s" % path.name)
-        for old in sorted(CAPTURE_DIR.glob("*.json"))[:-CAPTURE_KEEP]:
+        dtek_caps = sorted(p for p in CAPTURE_DIR.glob("*.json")
+                           if not p.name.startswith("yasno_"))
+        for old in dtek_caps[:-CAPTURE_KEEP]:
             old.unlink()
     except OSError as exc:
         log("capture not written: %s" % exc)
@@ -946,7 +1435,11 @@ def poll(cache):
                    banner_checked_at=cache.get("banner_checked_at"))
 
     prev = cache.get("last_good") or {}
-    if ((prev.get("status"), prev.get("warnings"), prev.get("banner_text"))
+    # last_good also carries YASNO's warnings (apply_yasno() adds them after
+    # this); they have their own captures, so they must not trigger DTEK's.
+    prev_warnings = [w for w in prev.get("warnings") or []
+                     if not w.startswith("yasno:")]
+    if ((prev.get("status"), prev_warnings, prev.get("banner_text"))
             != (payload["status"], payload["warnings"], payload["banner_text"])):
         save_capture(answer, payload, session, house)
 
@@ -1017,6 +1510,16 @@ def main(argv=None):
         payload["stale"] = True
         payload["error"] = "%s: %s" % (type(exc).__name__, exc)
         payload.setdefault("fetched_at", None)
+
+    # YASNO after both branches: its emergency flag must not depend on DTEK.
+    # The city judges YASNO's notice; unreadable secrets only cost the notice.
+    try:
+        city = read_secrets()[0]
+    except Exception as exc:                      # noqa: BLE001 - see above
+        log("city not read for the yasno notice: %r" % exc)
+        city = None
+    apply_yasno(payload, cache, datetime.now(KYIV).replace(microsecond=0), city)
+    save_cache(cache)
 
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     return 0

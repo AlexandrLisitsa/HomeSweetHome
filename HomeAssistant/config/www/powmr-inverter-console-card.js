@@ -79,7 +79,7 @@ import { cardTip } from "./card-tip.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "2.14.2";
+const VERSION = "2.15.0";
 
 /*
  * Brand colours stay literal: they identify a leg of the diagram (amber =
@@ -243,8 +243,9 @@ const HELP = {
   adaptive_charge: "Charges at night at the lowest current that still fills the pack by 06:30."
     + "\nE.g. half full at 23:00 needs ~21 A, so 30 A, not 60 A; re-sized every 10 min."
     + "\nNeeds Auto with the charger on, or Night only; an outage pauses it until it is over.",
-  chip_precharge: "Arms a full pack before each scheduled DTEK outage; idle until DTEK publishes one."
-    + "\nE.g. outage at 10:00: fills overnight at night rates, or by day at the amps it needs.",
+  chip_precharge: "Fills the pack before DTEK outages: gently on schedule, as fast as it can in an emergency."
+    + "\nE.g. 10:00 outage: fills overnight at night rates; emergency: 60 A whenever mains is up."
+    + "\nDTEK \"stabilisation\" outages are the schedule; other emergencies get 60 A. Planned don't.",
   adaptive_plan: "What adaptive night charge is doing: the current it set and when the charge ends."
     + "\nE.g. 20 A → 07:00 at night, tonight by day, full within 1 % of a full pack.",
   precharge_plan: "What pre-charge is doing for the next DTEK outage: the amps and the outage start."
@@ -384,7 +385,8 @@ const ENERGY = [
  */
 const RANGES = {
   "30m": { hours: 0.5, points: 900, label: "last 30 minutes" },
-  "1h": { hours: 1, points: 900, label: "last hour" },
+  "6h": { hours: 6, points: 1500, label: "last 6 hours" },
+  "12h": { hours: 12, points: 1500, label: "last 12 hours" },
   "24h": { hours: 24, points: 1500, label: "last 24 hours" },
   "7d": { hours: 168, points: 1500, label: "last 7 days" },
   "14d": { hours: 336, points: 1500, label: "last 14 days" },
@@ -567,7 +569,7 @@ ha-card {
   border: 1px solid #1C1E24; border-radius: 16px;
   background: linear-gradient(180deg, #0E1014 0%, #0A0B0E 100%); padding: 12px 14px; }
 .bar-l { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.segs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: #0A0B0E; border: 1px solid #1C1E24; }
+.segs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: #0A0B0E; border: 1px solid #1C1E24; }
 .seg { padding: 7px 15px; border: none; border-radius: 9px; cursor: pointer; background: transparent;
   color: #6E737E; font-family: var(--mono); font-size: calc(12px * var(--s)); letter-spacing: .02em; transition: all .15s; }
 .seg:hover { color: #B9BEC7; }
@@ -824,6 +826,9 @@ svg.ch { width: 100%; height: ${CH_H}px; display: block; }
   .title { font-size: calc(24px * var(--s)); }
   .root { padding: 18px 14px 22px; }
   .panel { padding: 16px; }
+}
+@container pmcard (max-width: 640px) {
+  .seg { padding: 6px 10px; }
 }
 
 /*
@@ -1118,7 +1123,9 @@ class PowmrInverterConsoleCard extends HTMLElement {
     el.fxDot.hidden = !last;
     if (last) {
       el.fxDot.style.left = (last[0] / CH_W * 100).toFixed(3) + "%";
-      el.fxDot.style.top = (last[1] / CH_H * 100).toFixed(3) + "%";
+      // px, not %: .plot also holds the x-axis row, so it is taller than the
+      // CH_H-px chart and a percentage of it lands the dot too low.
+      el.fxDot.style.top = Math.max(0, Math.min(CH_H, last[1])).toFixed(1) + "px";
       el.fxDot.style.setProperty("--fxc", col);
     }
   }

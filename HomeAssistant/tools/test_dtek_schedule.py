@@ -375,6 +375,10 @@ check("no street data -> scope unknown", p.street_scope({}), (None, None))
 print("\n12. automatic captures")
 with tempfile.TemporaryDirectory() as tmp:
     p.CAPTURE_DIR = Path(tmp) / "captures"
+    p.CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+    for i in range(p.CAPTURE_KEEP):
+        (p.CAPTURE_DIR / ("yasno_20261108T%02d0000_EmergencyShutdowns.json" % i)).write_text(
+            "{}", encoding="utf-8")
 
     class _Session:
         fact, preset = GOLDEN["fact"], GOLDEN["preset"]
@@ -383,8 +387,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for i in range(p.CAPTURE_KEEP + 3):
         payload["fetched_at"] = "2026-09-29T14:%02d:00+03:00" % i
         p.save_capture(ans, payload, _Session, "1")
-    files = sorted(p.CAPTURE_DIR.glob("*.json"))
+    files = sorted(f for f in p.CAPTURE_DIR.glob("*.json")
+                   if not f.name.startswith("yasno_"))
+    yasno_files = sorted(p.CAPTURE_DIR.glob("yasno_*.json"))
     check("keeps the last %d" % p.CAPTURE_KEEP, len(files), p.CAPTURE_KEEP)
+    check("yasno captures survive DTEK rotation", len(yasno_files), p.CAPTURE_KEEP)
     got = json.loads(files[-1].read_text(encoding="utf-8"))
     check("fixture-shaped", sorted(got), ["_meta", "fact", "getHomeNum", "preset"])
     check("the banner rides in _meta", sorted(got["_meta"]["banner"]),
@@ -459,8 +466,9 @@ check("DST day: wall clock, offsets as they fall", r["windows"],
 # --- 14. the announcement banner ------------------------------------------
 # Ukrenergo's city-wide emergency outages exist only in the home page's
 # #modal-attention popup; on 01.11.2026 every house entry was blank under one.
-# The fixture is that day's modal, verbatim. The flag must be about THIS city
-# or region: a country-wide notice is shown, never flagged.
+# The fixtures are those days' modals, verbatim. The flag must be about a
+# place that includes us -- city, region, the whole country, or no place named
+# -- never about somewhere else.
 print("\n14. announcement banner")
 FIX = Path(__file__).resolve().parent / "fixtures"
 REAL = (FIX / "dtek_banner_20261101.html").read_text(encoding="utf-8")
@@ -477,6 +485,11 @@ check("the city without the м. prefix", p.parse_banner(REAL, "Дніпро")["e
 check("no modal on the page = no banner", p.parse_banner("<div class='x'>екстрені відключення</div>", "Дніпро"), None)
 check("an empty modal = no banner",
       p.parse_banner('<div id="modal-attention"><div class="m-attention__text"><p> </p></div></div>', "Дніпро"), None)
+# 03.11.2026: Ukrenergo's order, no place named. Missed before; must alert.
+NIGHT = p.parse_banner((FIX / "dtek_banner_20261103.html").read_text(encoding="utf-8"), "м. Дніпро")
+check("03.11.2026 first line", NIGHT["text"].split("\n")[0],
+      "За наказом НЕК Укренерго введені екстрені відключення електроенергії.")
+check("03.11.2026 is country-wide and counts", (NIGHT["scope"], NIGHT["emergency"]), ("country", True))
 
 
 def said(text, city="м. Дніпро"):
@@ -488,14 +501,26 @@ def said(text, city="м. Дніпро"):
 for text, want in [
     ("Діють екстрені відключення у Дніпрі.", ("city", True)),
     ("Екстренні відключення світла в Дніпрі тривають.", ("city", True)),
+    ("За розпорядженням НЕК Укренерго в Дніпрі, а також Дніпровському, "
+     "Павлоградському, Синельниківському та Самарівському районах впровадженні "
+     "екстрені відключення світла. Графіки тут не працюють.", ("city", True)),
     ("Діють екстрені відключення по Дніпропетровській області.", ("region", True)),
     ("На Дніпропетровщині застосовано екстрені відключення.", ("region", True)),
-    ("Екстрені відключення по всій Україні.", ("other", False)),
+    # Country-wide, or no place named: DTEK's own popup, so it includes us.
+    ("Діють екстрені відключення по всій Україні.", ("country", True)),
+    ("В Україні запроваджено екстрені відключення.", ("country", True)),
+    ("За наказом Укренерго застосовано екстрені відключення.", ("country", True)),
+    ("Екстрені відключення по всій Україні.", ("country", False)),
+    # Somewhere else named: shown, never flagged.
     ("Екстрені відключення у Києві та Київській області.", ("other", False)),
+    ("У Києві діють екстрені відключення.", ("other", False)),
+    ("В Харкові запроваджено екстрені відключення.", ("other", False)),
+    ("По Київській області застосовано екстрені відключення.", ("other", False)),
+    ("Діють екстрені відключення на Одещині.", ("other", False)),
     # DTEK's own name starts with the city's stem and must not count as it.
-    ("ДТЕК Дніпровські електромережі: екстрені відключення в Україні.", ("other", False)),
+    ("ДТЕК Дніпровські електромережі: екстрені відключення в Україні.", ("country", False)),
     ("Графіки стабілізаційних відключень у Дніпрі скасовано.", ("city", False)),
-    ("Шановні клієнти! Оновлено сайт.", ("other", False)),
+    ("Шановні клієнти! Оновлено сайт.", ("country", False)),
     # False positives: the words are there, the outages are not on now.
     ("Щоб уникнути екстрених відключень у Дніпрі, економте світло.", ("city", False)),
     ("Для запобігання екстреним відключенням у Дніпрі вимикайте бойлери.", ("city", False)),
@@ -505,9 +530,10 @@ for text, want in [
     ("У Дніпрі більше не діють екстрені відключення.", ("city", False)),
     ("Можливі екстрені відключення у Дніпрі через атаки.", ("city", False)),
     ("Екстрені відключення у Дніпрі.", ("city", False)),
-    # City and outage words in different sentences: not about this city.
+    # The place is read off the sentence that says it is on: the country here.
     ("Шановні дніпряни! Шановні клієнти Дніпра! Діють екстрені відключення по всій Україні.",
-     ("city", False)),
+     ("country", True)),
+    ("Шановні клієнти Дніпра! У Києві діють екстрені відключення.", ("city", False)),
     # ...but our city named in the sentence that says it is on, with the
     # all-clear about somewhere else in another sentence, still counts.
     ("У Києві екстрені відключення скасовано. У Дніпрі діють екстрені відключення.",
@@ -559,6 +585,362 @@ with tempfile.TemporaryDirectory() as tmp:
     check("one capture per banner change", [t and t[:12] for t in captured],
           ["За рішенням ", None])
 p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture = saved
+
+
+# --- 15. YASNO's per-queue status ----------------------------------------
+#
+# The real answer of 04.11.2026 (stabilisation schedules, every queue
+# ScheduleApplies), then the same answer bent into the cases that matter.
+
+print("\n15. YASNO status")
+YASNO = json.loads((FIX / "yasno_planned_20261104.json").read_text(encoding="utf-8"))
+Y_DAY = date(2026, 11, 4)
+
+
+def bent(statuses, day="2026-11-04"):
+    data = copy.deepcopy(YASNO)
+    for q, s in statuses.items():
+        data[q]["today"]["status"] = s
+        data[q]["today"]["date"] = day + "T00:00:00+02:00"
+    return data
+
+
+v = p.yasno_verdict(YASNO, ["GPV3.1"], Y_DAY)
+check("real answer: no emergency", (v["yasno_emergency"], v["yasno_status_today"],
+                                     v["yasno_emergency_queues"], v["yasno_warnings"]),
+      (False, "ScheduleApplies", [], []))
+check("real answer: tomorrow and updatedOn ride along",
+      (v["yasno_status_tomorrow"], v["yasno_updated_on"] is not None), ("WaitingForSchedule", True))
+check("our queue in emergency",
+      p.yasno_verdict(bent({"3.1": "EmergencyShutdowns"}), ["GPV3.1"], Y_DAY)["yasno_emergency"], True)
+check("only another queue in emergency",
+      p.yasno_verdict(bent({"5.2": "EmergencyShutdowns"}), ["GPV3.1"], Y_DAY)["yasno_emergency"], False)
+check("a two-line house: either line counts",
+      p.yasno_verdict(bent({"4.1": "EmergencyShutdowns"}), ["GPV3.1", "GPV4.1"], Y_DAY)["yasno_emergency"], True)
+ALL = {q: "EmergencyShutdowns" for q in YASNO}
+check("no queue known: every queue in emergency counts",
+      p.yasno_verdict(bent(ALL), [], Y_DAY)["yasno_emergency"], True)
+check("no queue known: some queues are not enough",
+      p.yasno_verdict(bent({"3.1": "EmergencyShutdowns"}), [], Y_DAY)["yasno_emergency"], False)
+check("yesterday's emergency is not today's",
+      p.yasno_verdict(bent({"3.1": "EmergencyShutdowns"}, day="2026-11-03"), ["GPV3.1"], Y_DAY)["yasno_emergency"], False)
+odd = p.yasno_verdict(bent({"3.1": "Blackout"}), ["GPV3.1"], Y_DAY)
+check("an unknown status is a warning, not the flag",
+      (odd["yasno_emergency"], len(odd["yasno_warnings"])), (False, 1))
+check("our queue missing from the answer is a warning",
+      len(p.yasno_verdict(YASNO, ["GPV9.9"], Y_DAY)["yasno_warnings"]), 1)
+for bad in ({}, [], "<html>"):
+    try:
+        p.yasno_verdict(bad, ["GPV3.1"], Y_DAY)
+        check("%r raises" % (bad,), "no error", "ValueError")
+    except ValueError:
+        check("%r raises" % (bad,), "ValueError", "ValueError")
+
+# apply_yasno: publishes the verdict, keeps it through a failed read, and adds
+# its warnings to `warnings` without repeating them.
+saved_y = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice)
+y_caps = []
+p.save_yasno_capture = lambda raw, verdict, now, label=None: (
+    None if label else y_caps.append(verdict["yasno_status_today"]))
+p.fetch_yasno_notice = lambda: ""            # no network; the notice has its own section
+NOW = datetime(2026, 11, 4, 12, 0, tzinfo=p.KYIV)
+y_cache = {}
+p.fetch_yasno = lambda: bent({"3.1": "EmergencyShutdowns"})
+on = p.apply_yasno({"queues": ["GPV3.1"], "warnings": []}, y_cache, NOW)
+check("published", (on["yasno_emergency"], on["yasno_status_today"], on["yasno_error"]),
+      (True, "EmergencyShutdowns", None))
+check("checked_at is the read's time", on["yasno_checked_at"], NOW.isoformat())
+
+
+def y_boom():
+    raise OSError("timed out")
+
+
+p.fetch_yasno = y_boom
+later = p.apply_yasno({"queues": ["GPV3.1"], "warnings": []}, y_cache,
+                      NOW + timedelta(minutes=5))
+check("a failed read keeps the last verdict", later["yasno_emergency"], True)
+check("...says why", later["yasno_error"], "OSError: timed out")
+check("...and keeps the old checked_at", later["yasno_checked_at"], NOW.isoformat())
+p.fetch_yasno = lambda: bent({"3.1": "Blackout"})
+w = p.apply_yasno({"queues": ["GPV3.1"], "warnings": ["dtek: x"]}, y_cache, NOW)
+check("its warnings join DTEK's", w["warnings"][0] == "dtek: x" and len(w["warnings"]) == 2, True)
+check("one capture per status change", y_caps, ["EmergencyShutdowns", "Blackout"])
+p.fetch_yasno = lambda: YASNO
+cleared = p.apply_yasno({"queues": ["GPV3.1"], "warnings": list(w["warnings"])}, y_cache, NOW)
+check("a resolved YASNO warning goes away, DTEK's stays", cleared["warnings"], ["dtek: x"])
+
+# A lasting YASNO warning must not make poll() capture DTEK's answer every run.
+saved = (p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture)
+d_caps = []
+p.Session, p.save_cache = _Fake, lambda c: None
+p.save_capture = lambda a, payload, s, h: d_caps.append(1)
+p.read_secrets = lambda: ("м. Дніпро", "вул. Тестова", "1")
+p.fetch_banner = lambda s, c: None
+p.fetch_yasno = lambda: bent({"3.1": "Blackout", "3.2": "Blackout"})
+d_cache = {}
+for _ in range(3):
+    p.apply_yasno(p.poll(d_cache), d_cache, NOW)
+check("a lasting YASNO warning: one DTEK capture, not one per run", len(d_caps), 1)
+p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture = saved
+
+# --- 15b. YASNO's notice (settings.startupModalMessage) ---------------------
+# 11.11.2026: every queue read ScheduleApplies while this said Dnipro was under
+# emergency outages. Judged by banner_emergency(), the banner's own rules.
+print("\n15b. YASNO notice")
+CITY = "м. Дніпро"
+NOTICE_HTML = ("<p>У&nbsp;м.&nbsp;Дніпро&nbsp;застосовуються&nbsp;екстрені&nbsp;"
+               "відключення&nbsp;електроенергії.&nbsp;Тут&nbsp;графіки&nbsp;не&nbsp;"
+               "діють.</p><p>У&nbsp;Дніпропетровській&nbsp;області&nbsp;діють&nbsp;"
+               "графіки&nbsp;стабілізаційних&nbsp;відключень.</p>")
+NOTICE = p.yasno_notice_text(NOTICE_HTML)
+check("HTML -> one line per paragraph, nbsp gone", NOTICE,
+      "У м. Дніпро застосовуються екстрені відключення електроенергії. Тут графіки не діють."
+      "\nУ Дніпропетровській області діють графіки стабілізаційних відключень.")
+check("tags, <br> and entities", p.yasno_notice_text("<div>a&amp;b<br/>c</div>"), "a&b\nc")
+check("empty -> ''", p.yasno_notice_text(""), "")
+check("11.11 notice -> city, emergency", p.banner_emergency(NOTICE, CITY), ("city", True))
+for label, text in [
+        ("region runs schedules only", "У Дніпропетровській області діють графіки "
+                                       "стабілізаційних відключень."),
+        # Was a flag: the splitter cut after "м.", leaving a placeless sentence.
+        ("Kyiv's emergency", "У м. Київ застосовуються екстрені відключення електроенергії."),
+        ("Lviv, the banner's wording", "За наказом НЕК Укренерго в м. Львів введені "
+                                       "екстрені відключення."),
+        ("advice", "Щоб уникнути екстрених відключень, економте електроенергію."),
+        ("all-clear", "У м. Дніпро екстрені відключення скасовано.")]:
+    check("%s -> no flag" % label, p.banner_emergency(text, CITY)[1], False)
+
+n_caps = []
+p.save_yasno_capture = lambda raw, verdict, now, label=None: (
+    n_caps.append(label) if label else None)
+p.fetch_yasno = lambda: YASNO
+p.fetch_yasno_notice = lambda: NOTICE
+n_cache = {}
+on = p.apply_yasno({"queues": ["GPV1.1"], "warnings": []}, n_cache, NOW, CITY)
+check("published", (on["yasno_notice_emergency"], on["yasno_notice_scope"],
+                    on["yasno_notice_error"], on["yasno_emergency"]),
+      (True, "city", None, False))
+check("text and checked_at", (on["yasno_notice_text"], on["yasno_notice_checked_at"]),
+      (NOTICE, NOW.isoformat()))
+p.fetch_yasno_notice = y_boom
+later = p.apply_yasno({"queues": ["GPV1.1"], "warnings": []}, n_cache,
+                      NOW + timedelta(minutes=5), CITY)
+check("a failed read keeps the notice, says why, old checked_at",
+      (later["yasno_notice_emergency"], later["yasno_notice_error"],
+       later["yasno_notice_checked_at"]), (True, "OSError: timed out", NOW.isoformat()))
+check("...and the queue status still reads fresh on its own",
+      later["yasno_checked_at"], (NOW + timedelta(minutes=5)).isoformat())
+p.fetch_yasno_notice = lambda: ""
+off = p.apply_yasno({"queues": ["GPV1.1"], "warnings": []}, n_cache, NOW, CITY)
+check("YASNO shows no notice -> no flag, no text",
+      (off["yasno_notice_emergency"], off["yasno_notice_text"]), (False, None))
+check("one capture per notice change", n_caps, ["notice", "notice"])
+
+
+def no_key():
+    raise ValueError("YASNO settings carry no startupModalMessage")
+
+
+p.fetch_yasno_notice = no_key
+bad = p.apply_yasno({"queues": ["GPV1.1"], "warnings": []}, n_cache, NOW, CITY)
+check("an answer without the key is an error, not 'no notice'",
+      bad["yasno_notice_error"].startswith("ValueError"), True)
+p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice = saved_y
+
+
+# --- 16. a non-JSON answer from the AJAX endpoint --------------------------
+print("\n16. non-JSON answers")
+
+
+class _Resp:
+    def __init__(self, body, status=200, ctype="text/html; charset=UTF-8"):
+        self.body, self.status, self.headers = body, status, {"Content-Type": ctype}
+
+    def read(self):
+        return self.body
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    p.CAPTURE_DIR = Path(tmp) / "captures"
+    nj_session = p.Session({})
+    queue = []
+    nj_session._open = lambda req: queue.pop(0)
+
+    queue.append(_Resp(b"<html><head><title>Please wait</title></head></html>"))
+    try:
+        nj_session.post([("method", "getHomeNum")])
+        got = None
+    except p.NotJson as exc:
+        got = str(exc)
+    check("an HTML page names itself", got,
+          "DTEK answered 200 text/html, 52 bytes, not JSON: Please wait")
+    caps = sorted(p.CAPTURE_DIR.glob("nonjson_*.txt"))
+    check("...and its body is kept",
+          len(caps) == 1 and caps[0].name.endswith("_getHomeNum.txt"), True)
+    check("...behind the error line",
+          caps[0].read_bytes().split(b"\n", 1)[1][:6] if caps else None, b"<html>")
+
+    queue.append(_Resp(b"", ctype=None))
+    try:
+        nj_session.post([("method", "checkDisconUpdate")])
+        got = None
+    except ValueError as exc:            # still a ValueError, for refresh_schedule()
+        got = str(exc)
+    check("an empty body says so", got, "DTEK answered 200 no type, 0 bytes, not JSON")
+
+    for i in range(p.NONJSON_KEEP + 3):
+        p.save_nonjson_capture(b"x", "m", "e", datetime(2026, 11, 4, 22, i, tzinfo=KYIV))
+    check("keeps the last %d" % p.NONJSON_KEEP,
+          len(list(p.CAPTURE_DIR.glob("nonjson_*.txt"))), p.NONJSON_KEEP)
+    check("...apart from DTEK's own captures", list(p.CAPTURE_DIR.glob("*.json")), [])
+
+    sleeps, saved_sleep = [], p.time.sleep
+    p.time.sleep = sleeps.append
+    good = json.dumps({"result": True, "data": {"1": entry(["GPV3.1"])}}).encode()
+    queue[:] = [_Resp(b"<html></html>"), _Resp(good, ctype="application/json")]
+    e, _ = p.fetch_entry(nj_session, "c", "s", "1")
+    check("one non-JSON answer: retried and read", e["sub_type_reason"], ["GPV3.1"])
+    check("...after the pause", sleeps, [p.RETRY_PAUSE])
+    queue[:] = [_Resp(b"<html></html>"), _Resp(b"<html></html>")]
+    try:
+        p.fetch_entry(nj_session, "c", "s", "1")
+        got = None
+    except p.NotJson:
+        got = "NotJson"
+    check("two in a row: the poll fails, no third try", (got, queue), ("NotJson", []))
+    p.time.sleep = saved_sleep
+
+
+# --- 17. outage-only getHomeNum answers (26.11.2026) ----------------------
+print("\n17. outage-only getHomeNum answers")
+OUTAGE_ENTRY = {
+    "sub_type": p.EMERGENCY_SUB_TYPE,
+    "start_date": "12:39 26.11.2026",
+    "end_date": "15:53 26.11.2026",
+    "type": "2",
+    "sub_type_reason": [],
+    "voluntarily": None,
+    "cek": None,
+}
+check("active entries with empty sub_type_reason -> outage-only",
+      p.outage_only_street({"10": OUTAGE_ENTRY, "11": OUTAGE_ENTRY}), True)
+check("empty dict -> outage-only", p.outage_only_street({}), True)
+check("empty list -> outage-only", p.outage_only_street([]), True)
+check("inactive entry (even without queues) -> full roster",
+      p.outage_only_street({"10": OUTAGE_ENTRY, "11": entry([])}), False)
+check("active entries carrying queues -> full roster",
+      p.outage_only_street({"10": dict(OUTAGE_ENTRY, sub_type_reason=["GPV3.1"])}), False)
+check("None -> False", p.outage_only_street(None), False)
+
+
+class _OutageOnlySession:
+    def __init__(self, payload):
+        self.payload = payload
+        self.bootstrapped = True
+
+    def post(self, _fields):
+        return self.payload
+
+    def bootstrap(self):
+        pass
+
+
+oo_answer = {
+    "result": True,
+    "data": {"10": OUTAGE_ENTRY, "11": OUTAGE_ENTRY},
+    "showCurOutageParam": True,
+    "showCurSchedule": True,
+    "showTableSchedule": True,
+    "showTablePlan": False,
+    "showTableFact": True,
+    "showUserGroup": False,
+    "updateTimestamp": "14:32 26.11.2026",
+}
+oo_entry, _ = p.fetch_entry(_OutageOnlySession(oo_answer), "м. Дніпро", "вул. Тестова", "1")
+check("absent house on outage-only street returns empty entry", oo_entry["sub_type_reason"], [])
+fact_with_sched = fact_from({today: {"GPV1.1": day(["yes"] * 10 + ["no"] * 4 + ["yes"] * 10)}})
+oo_resolved = p.resolve(oo_entry, oo_answer, fact_with_sched, preset,
+                        datetime(2026, 6, 10, 12, 0, tzinfo=KYIV))
+check("outage-only absent house status", p.status_for(oo_resolved), "ok")
+check("outage-only absent house outage_active", oo_resolved["outage_active"], False)
+check("outage-only absent house keeps queues empty", oo_resolved["queues"], [])
+check("outage-only absent house does not apply cached/fact schedule",
+      oo_resolved["schedule_in_effect"], False)
+check("outage-only absent house has no drift warnings", oo_resolved["warnings"], [])
+
+empty_answer = {"result": True, "data": [], "updateTimestamp": "14:32 26.11.2026"}
+empty_entry, _ = p.fetch_entry(_OutageOnlySession(empty_answer), "м. Дніпро", "вул. Тестова", "1")
+check("absent house when data=[] resolves to ok",
+      p.status_for(p.resolve(empty_entry, empty_answer, fact_with_sched, preset,
+                             datetime(2026, 6, 10, 12, 0, tzinfo=KYIV))), "ok")
+
+for label, bad_data in [
+    ("inactive houses present", {"10": OUTAGE_ENTRY, "11": entry([])}),
+    ("sub_type_reason populated", {"10": dict(OUTAGE_ENTRY, sub_type_reason=["GPV1.1"])}),
+]:
+    try:
+        p.fetch_entry(_OutageOnlySession({"result": True, "data": bad_data}),
+                      "м. Дніпро", "вул. Тестова", "1")
+        got = "no error"
+    except RuntimeError as exc:
+        got = "no house" in str(exc)
+    check("absent house with %s still raises RuntimeError" % label, got, True)
+
+
+# --- 18. dynamic all_queues (18 queues, 12 queues, YASNO merge) -------------
+print("\n18. all_queues across 12 and 18 queues + YASNO merge")
+q18_day = {f"GPV{i}.1": day(["yes"] * (i % 12) + ["no"] * 4 + ["yes"] * (20 - (i % 12)))
+           for i in range(1, 19)}
+q18_day["GPV1001.1"] = day(["no"] * 24)  # CEK queue must stay separate for a DTEK house
+fact18 = fact_from({today: q18_day, today + timedelta(days=1): {"GPV14.1": day(["yes"] * 24)}})
+r18 = p.resolve(entry(["GPV14.1"]), {}, fact18, {"sch_names": {"GPV14.1": "Черга 14.1"}},
+                datetime(2026, 6, 10, 12, 0, tzinfo=KYIV))
+check("18 DTEK queues present, CEK excluded", len(r18["all_queues"]), 18)
+check("queues sorted numerically (2.1 before 10.1, 14.1 present)",
+      [list(r18["all_queues"].keys())[1], list(r18["all_queues"].keys())[9], "14.1" in r18["all_queues"]],
+      ["2.1", "10.1", True])
+check("14.1 today string populated", len(r18["all_queues"]["14.1"]["t"]), 24)
+
+# YASNO slots -> 24-char string (including half hours)
+slot_day = p.yasno_slots_to_day({
+    "date": "2026-11-04T00:00:00+02:00",
+    "status": "ScheduleApplies",
+    "slots": [{"start": 90, "end": 330, "type": "Definite"}],
+}, date(2026, 11, 4))
+check("YASNO 01:30-05:30 Definite -> s,n,n,n,f", slot_day, "ysnnnf" + "y" * 18)
+check("YASNO WaitingForSchedule -> None",
+      p.yasno_slots_to_day({"date": "2026-11-04T00:00:00+02:00", "status": "WaitingForSchedule",
+                            "slots": [{"start": 0, "end": 60, "type": "Definite"}]},
+                           date(2026, 11, 4)), None)
+
+# apply_yasno merges EmergencyShutdowns and slot schedules even when fact.data is empty
+y18_raw = {
+    f"{i}.1": {
+        "today": {"date": "2026-11-26T00:00:00+02:00",
+                  "status": "EmergencyShutdowns" if i == 8 else "ScheduleApplies",
+                  "slots": [{"start": 600, "end": 960, "type": "Definite"}]},
+        "tomorrow": {"date": "2026-11-27T00:00:00+02:00", "status": "WaitingForSchedule", "slots": []},
+    }
+    for i in range(1, 19)
+}
+saved_y18 = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice)
+p.fetch_yasno = lambda: y18_raw
+p.save_yasno_capture = lambda raw, verdict, now: None
+p.fetch_yasno_notice = lambda: ""
+try:
+    pl18 = p.resolve(entry(["GPV14.1"]), {}, {"data": [], "update": "24.07.2026 08:30"},
+                     {"sch_names": {"GPV14.1": "Черга 14.1"}},
+                     datetime(2026, 11, 26, 12, 0, tzinfo=KYIV))
+    p.apply_yasno(pl18, {}, datetime(2026, 11, 26, 12, 0, tzinfo=KYIV), "м. Дніпро")
+finally:
+    p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice = saved_y18
+check("apply_yasno populates all 18 queues when fact is empty", len(pl18["all_queues"]), 18)
+check("queue 8.1 marked EmergencyShutdowns", pl18["all_queues"]["8.1"].get("y"), "EmergencyShutdowns")
+check("queue 14.1 got slot schedule fallback", pl18["all_queues"]["14.1"].get("t"),
+      "y" * 10 + "n" * 6 + "y" * 8)
+check("serialized all_queues fits well inside HA 16KB limit",
+      len(json.dumps(pl18["all_queues"], separators=(",", ":"))) < 12000, True)
 
 
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))

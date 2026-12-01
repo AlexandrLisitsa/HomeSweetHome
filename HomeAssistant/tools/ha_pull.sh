@@ -83,6 +83,7 @@ ex="$ex --exclude=./.cloud"
 ex="$ex --exclude=./backups"
 ex="$ex --exclude=./image"
 ex="$ex --exclude=./media"
+ex="$ex --exclude=./www/media/ha-bambulab" # ha-bambulab's cache: cover images, models, timelapses
 ex="$ex --exclude='*.db'"
 ex="$ex --exclude='*.db-shm'"
 ex="$ex --exclude='*.db-wal'"
@@ -93,6 +94,7 @@ ex="$ex --exclude=__pycache__"
 ex="$ex --exclude=./.cache"                # HA's downloaded brand-icon cache; pure noise
 ex="$ex --exclude=./.ha_run.lock"          # runtime lock
 ex="$ex --exclude=./dtek/.cache.json"      # dtek_poll.py session cookie + last good payload; regenerates itself
+ex="$ex --exclude=./dtek/.map_refresh_status.json"  # dtek_map_refresh.py runtime state
 ex="$ex --exclude=./dtek/captures"         # raw DTEK answers per status change; promote to tools/fixtures/ by hand
 ex="$ex --exclude=./gas/.state.json"      # gas_submit.py: which months were already sent
 ex="$ex --exclude=./electricity/.state.json"  # electricity_submit.py: the same, for YASNO
