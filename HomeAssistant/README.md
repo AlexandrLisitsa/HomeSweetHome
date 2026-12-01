@@ -43,16 +43,22 @@ read before it goes live, and a `git revert` if it was wrong.
   ([`docs/electricity-meter.md`](docs/electricity-meter.md)).
 - **Gas and water on the Energy dashboard**, from hand-read meters
   ([`docs/gas-and-water-meters.md`](docs/gas-and-water-meters.md)).
-- **Monthly gas reading to Gazmerezhi**: on the 1st the phone shows the meter
-  photo and the number, and one button sends it through the operator's Telegram bot
+- **Monthly gas reading to Gazmerezhi**: on the 1st–5th the phone and global
+  HA admin popup show the meter photo and number, and one button sends it
+  through the operator's Telegram bot
   ([`docs/gas-reading-submission.md`](docs/gas-reading-submission.md)).
-- **Monthly electricity reading to YASNO**: at the end of the month the phone
-  shows the meter's day and night readings, and one button sends them through
-  YASNO's Telegram bot
+- **Monthly electricity reading to YASNO**: at the end of the month through the
+  3rd the phone and global HA admin popup show the meter's day and night
+  readings, and one button sends them through YASNO's Telegram bot
   ([`docs/electricity-reading-submission.md`](docs/electricity-reading-submission.md)).
   Every Monday `packages/meterbots_session.yaml` asks MeterBots whether its
   Telegram session is still logged in, and notifies if not, so a dead session
   is found before the month-end ask.
+- **Monthly cold-water reading to Dniprovodokanal**: on the 25th–28th the
+  global HA admin popup and phone notification accept manual dial readings (or
+  the `WaterMeter` camera once active), update Energy, and file whole m³ to
+  `dneprvoda.com.ua`
+  ([`docs/water-reading-submission.md`](docs/water-reading-submission.md)).
 - **Two air conditioners**: an infrared one through [`../IRBridge`](../IRBridge)
   and a networked one ([`docs/climate-dashboard.md`](docs/climate-dashboard.md)).
 - **Kitchen light button**: an Aqara double rocker. Left toggles the kitchen
@@ -138,8 +144,10 @@ sh tools/ha_get.sh /api/config
 | `tools/test_grid_state.py` | renders `packages/grid_state.yaml`: `grid_down` (no mains, under 150 V) and `house_on_battery` (no mains, or out of range with grid protection on), including the low-but-live grid of 31 Oct | no — pure local |
 | `tools/test_battery_runtime.py` | renders `packages/battery_runtime.yaml`: runtime remaining, time to full and its edge triggers, against idle, unavailable, flat and full packs | no — pure local |
 | `tools/test_tariff_switch.py` | runs the day/night tariff automations (`automations.yaml`, `electricity_meter.yaml`) at 07:00 / 23:00, on HA start and over DST weekends, and the A/C meters' day/night/battery switch (`ac_tariffs.yaml`) with its 30 s hold; also pins the simulator's `for:` | no — pure local |
-| `tools/test_electricity_submit.py` | the monthly YASNO reading: `config/electricity/electricity_submit.py`'s window and month, the same window in `packages/electricity_submit.yaml` for every day of three years, and its button handler's parsing | no — pure local |
-| `tools/test_gas_submit.py` | `config/gas/gas_submit.py` against a fake MeterCam on localhost: where it finds MeterCam, the month, the photo, the state file | no — localhost only |
+| `tools/test_electricity_submit.py` | the monthly YASNO reading: `config/electricity/electricity_submit.py`'s window, cache and month, the same window in `packages/electricity_submit.yaml` for every day of three years, and its button handler's parsing | no — pure local |
+| `tools/test_gas_submit.py` | `config/gas/gas_submit.py` against a fake MeterCam on localhost: where it finds MeterCam, the month, the photo, cache, the state file | no — localhost only |
+| `tools/test_water_submit.py` | `config/water/water_submit.py`, `config/meters/meter_readings_status.py` and `packages/water_submit.yaml`: 25th–28th window, manual and camera modes, unified status aggregation | no — localhost only |
+| `tools/test_meter_popup.js` | `config/www/meter-reading-popup.js`: admin-only gate, Electricity/Gas/Water manual & camera views, edit validation, submit service calls, snooze and deep-link handling | no — pure local |
 | `tools/ha_automation_sim.py` | not a command: a small simulator the tests above use to run a package's `automation:` list against a fake house, `for:` timers on state triggers included (limits in its docstring) | — |
 | `tools/test_power_cards.js` | render and logic tests for the inverter, battery and load-shedding cards against a fake `hass` and a small DOM | no — pure local |
 | `tools/test_load_shedding.py` | renders the load-shedding engine's templates in `packages/load_shedding.yaml` (decision, warnings, validator, stores, restore) against fake states | no — pure local |
@@ -188,8 +196,10 @@ python tools/test_battery_runtime.py
 python tools/test_tariff_switch.py
 python tools/test_gas_submit.py
 python tools/test_electricity_submit.py
+python tools/test_water_submit.py
 python tools/test_load_shedding.py
 node tools/test_power_cards.js
+node tools/test_meter_popup.js
 node tools/test_dtek_card.js
 node tools/test_console_history.js
 node tools/test_climate_chart.js
@@ -238,8 +248,9 @@ job or a nearly full Drive to `notify.household`.
 | [`docs/load-shedding.md`](docs/load-shedding.md) | the load-shedding engine and its constructor tab: steps, warnings, holds, overrides, restore, backup |
 | [`docs/electricity-meter.md`](docs/electricity-meter.md) | the meter-reading board's entities, the day/night split, the Energy dashboard swap, correcting the register |
 | [`docs/gas-and-water-meters.md`](docs/gas-and-water-meters.md) | hand-read gas and water meters on the Energy dashboard |
-| [`docs/gas-reading-submission.md`](docs/gas-reading-submission.md) | the monthly gas reading to Gazmerezhi's Telegram bot, confirmed from the phone |
-| [`docs/electricity-reading-submission.md`](docs/electricity-reading-submission.md) | the monthly day/night electricity reading to YASNO's Telegram bot: the T21/T22 registers, calibrating them, the ask and the buttons |
+| [`docs/gas-reading-submission.md`](docs/gas-reading-submission.md) | the monthly gas reading to Gazmerezhi's Telegram bot, confirmed from the phone or global HA popup |
+| [`docs/electricity-reading-submission.md`](docs/electricity-reading-submission.md) | the monthly day/night electricity reading to YASNO's Telegram bot: the T21/T22 registers, calibrating them, the ask, buttons and global HA popup |
+| [`docs/water-reading-submission.md`](docs/water-reading-submission.md) | the monthly cold-water reading to Dniprovodokanal (`dneprvoda.com.ua`): manual entry, camera transition, 25th–28th window and global HA popup |
 | [`docs/dashboard-effects.md`](docs/dashboard-effects.md) | the console cards' visual effects and the `fx` key that switches them on per card |
 | [`docs/power-station-dashboard.md`](docs/power-station-dashboard.md) | the Power station dashboard: the inverter and battery cards, the grid-return countdown, the palette |
 | [`docs/climate-dashboard.md`](docs/climate-dashboard.md) | the climate dashboard and its checker |
