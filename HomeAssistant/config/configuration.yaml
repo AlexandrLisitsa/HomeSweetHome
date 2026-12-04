@@ -297,6 +297,42 @@ template:
         device_class: temperature
         unit_of_measurement: "°C"
 
+      - name: "Google Fridge Power"
+        unique_id: google_shim_fridge_power
+        state: "{{ states('sensor.fridge_plug_power') | float(0) }}"
+        availability: >-
+          {{ states('sensor.fridge_plug_power')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Fridge Energy"
+        unique_id: google_shim_fridge_energy
+        state: "{{ states('sensor.fridge_plug_energy') | float(0) }}"
+        availability: >-
+          {{ states('sensor.fridge_plug_energy')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Freezer Power"
+        unique_id: google_shim_freezer_power
+        state: "{{ states('sensor.freezer_plug_power') | float(0) }}"
+        availability: >-
+          {{ states('sensor.freezer_plug_power')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Freezer Energy"
+        unique_id: google_shim_freezer_energy
+        state: "{{ states('sensor.freezer_plug_energy') | float(0) }}"
+        availability: >-
+          {{ states('sensor.freezer_plug_energy')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
 # --- IR Bridge -----------------------------------------------------------
 # Added by tools/ha_deploy.sh on 20260823-132417
 homeassistant:

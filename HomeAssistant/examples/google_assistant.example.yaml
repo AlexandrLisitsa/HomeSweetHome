@@ -186,3 +186,109 @@ entity_config:
   input_boolean.hallway_light_sensor:
     name: "Hallway light sensor"
     expose: true
+
+  input_boolean.bathroom_light_sensor:
+    name: "Bathroom light sensor"
+    expose: true
+
+  input_boolean.kitchen_light_force_on:
+    name: "Kitchen light force on"
+    expose: true
+
+  # --- FRIDGE & FREEZER PLUGS AND SHIM SENSORS ---
+  switch.fridge_plug:
+    name: "Fridge"
+    aliases: ["Fridge plug", "Refrigerator", "Refrigerator plug"]
+    expose: true
+
+  switch.freezer_plug:
+    name: "Freezer"
+    aliases: ["Freezer plug"]
+    expose: true
+
+  sensor.google_fridge_power:
+    name: "Fridge power"
+    aliases: ["Fridge consumption", "Refrigerator power"]
+    expose: true
+
+  sensor.google_fridge_energy:
+    name: "Fridge energy"
+    aliases: ["Fridge total energy", "Refrigerator energy"]
+    expose: true
+
+  sensor.google_freezer_power:
+    name: "Freezer power"
+    aliases: ["Freezer consumption"]
+    expose: true
+
+  sensor.google_freezer_energy:
+    name: "Freezer energy"
+    aliases: ["Freezer total energy"]
+    expose: true
+
+  # --- ROOM LIGHTS ---
+  light.kitchen_relay:
+    name: "Kitchen light"
+    aliases: ["Kitchen ceiling light"]
+    expose: true
+
+  light.hallway_relay:
+    name: "Hallway light"
+    aliases: ["Hallway ceiling light"]
+    expose: true
+
+  light.bathroom_relay:
+    name: "Bathroom light"
+    aliases: ["Bathroom ceiling light"]
+    expose: true
+
+  # --- ROOM CLIMATE SENSORS ---
+  sensor.0xa4c1383900dd497c_temperature:
+    name: "Kitchen temperature"
+    expose: true
+
+  sensor.0xa4c1383900dd497c_humidity:
+    name: "Kitchen humidity"
+    expose: true
+
+  sensor.0xa4c138437ae3f5a6_temperature:
+    name: "Bedroom temperature"
+    expose: true
+
+  sensor.0xa4c138437ae3f5a6_humidity:
+    name: "Bedroom humidity"
+    expose: true
+
+  sensor.0xa4c13858c97f07f8_temperature:
+    name: "Living room temperature"
+    expose: true
+
+  sensor.0xa4c13858c97f07f8_humidity:
+    name: "Living room humidity"
+    expose: true
+
+  # --- A/C PLUGS & IR CHARGER RELAY ---
+  switch.0x70b3d52b600fddcb:
+    name: "Living room A/C plug"
+    expose: true
+
+  switch.0xa4c13820fe9ec412:
+    name: "Bedroom A/C plug"
+    expose: true
+
+  switch.0xa4c138c211306160:
+    name: "IR blaster charger relay"
+    expose: true
+
+  # --- LEAK & MOTION / PRESENCE SENSORS ---
+  binary_sensor.0xa4c13898ee89fea1_water_leak:
+    name: "Bathroom water leak sensor"
+    expose: true
+
+  binary_sensor.0xa4c1386081a8a521_occupancy:
+    name: "Hallway motion sensor"
+    expose: true
+
+  binary_sensor.0xa4c138bd02b6c32c_presence:
+    name: "Bathroom presence sensor"
+    expose: true
