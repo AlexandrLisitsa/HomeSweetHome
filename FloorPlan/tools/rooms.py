@@ -39,6 +39,8 @@ SPOTS = {
     "kitchen_ceiling":   (665.3, 451.6, 244.0),
     "kitchen_led":       (650.0, 386.0, 145.0),
     "kitchen_climate":   (560.0, 450.0, 130.0),
+    "kitchen_fridge_plug":  (865.0, 505.0, 125.0),
+    "kitchen_freezer_plug": (795.0, 525.0, 75.0),
     "hallway_light":     (299.0, 610.0, 120.0),   # the bulb is at 209; that reads as the next room
     "hallway_presence":  (300.0, 690.0, 120.0),
     "bathroom_light":    (340.0, 375.0, 150.0),
@@ -105,6 +107,12 @@ ITEMS = [
      "entities": ["sensor.0xa4c1383900dd497c_temperature", "sensor.0xa4c1383900dd497c_humidity"],
      "panel": "climate-console-card", "panel_config": {"tab": "rooms", "fx": ["tinted_rooms"]},
      "dashboard": "/dashboard-climate/rooms"},
+    {"kind": "device", "room": "kitchen", "spot": "kitchen_fridge_plug",
+     "entity": "switch.fridge_plug", "value": "sensor.fridge_plug_power",
+     "name": "Fridge", "icon": "mdi:fridge-outline"},
+    {"kind": "device", "room": "kitchen", "spot": "kitchen_freezer_plug",
+     "entity": "switch.freezer_plug", "value": "sensor.freezer_plug_power",
+     "name": "Freezer", "icon": "mdi:snowflake"},
     # Hallway
     {"kind": "light", "room": "hallway", "spot": "hallway_light", "overlay": "hallway",
      "entity": "light.hallway_relay", "name": "Light", "icon": "mdi:lightbulb"},
