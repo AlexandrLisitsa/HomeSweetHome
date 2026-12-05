@@ -943,5 +943,149 @@ check("serialized all_queues fits well inside HA 16KB limit",
       len(json.dumps(pl18["all_queues"], separators=(",", ":"))) < 12000, True)
 
 
+# --- 19. YASNO schedule fallback when DTEK is stale + polite DTEK backoff ---
+print("\n19. YASNO schedule fallback when DTEK is stale + polite DTEK backoff")
+import urllib.error  # noqa: E402
+
+DEC2_NOW = datetime(2026, 12, 2, 16, 21, tzinfo=KYIV)
+DEC5_NOW = datetime(2026, 12, 5, 3, 15, tzinfo=KYIV)
+
+stale_payload = {
+    "status": "stale",
+    "stale": True,
+    "error": "HTTPError: HTTP Error 403: Forbidden",
+    "fetched_at": DEC2_NOW.isoformat(),
+    "queue": "13.1",
+    "queues": ["GPV13.1"],
+    "cek": False,
+    "warnings": [],
+    "outage_active": True,
+    "outage_type": "2",
+    "outage_reason": "Аварійне відключення",
+    "outage_start": "2026-12-02T14:00:00+02:00",
+    "outage_end": "2026-12-02T18:00:00+02:00",
+    "outage_start_raw": "14:00 02.12.2026",
+    "outage_end_raw": "18:00 02.12.2026",
+    "street_outages": 10,
+    "street_houses": 200,
+    "schedule_in_effect": True,
+    "schedule_visible": True,
+    "schedule_update": "02.12.2026 15:23",
+    "today": "n" * 24,
+    "tomorrow": None,
+    "now_state": "no",
+    "next_outage_start": None,
+    "next_outage_end": "2026-12-02T22:30:00+02:00",
+    "windows": [],
+    "all_queues": {
+        "13.1": {"t": "n" * 24, "w": ["y" * 24] * 7, "y": "ScheduleApplies"},
+        "14.1": {"t": "n" * 24, "y": "ScheduleApplies"},
+    },
+}
+
+dec5_yasno = {
+    "1.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 60, "end": 180, "type": "Definite"}]},
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "WaitingForSchedule", "slots": []},
+    },
+    "13.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 480, "end": 690, "type": "Definite"}]},  # 08:00-11:30
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "ScheduleApplies",
+                     "slots": [{"start": 0, "end": 120, "type": "Definite"}]},  # 00:00-02:00
+        "updatedOn": "2026-12-04T20:45:02+00:00",
+    },
+    "14.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 120, "end": 300, "type": "Definite"}]},
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "WaitingForSchedule", "slots": []},
+    },
+}
+
+saved_y19 = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice)
+try:
+    fb_cache = {}
+    p.fetch_yasno = lambda: dec5_yasno
+    p.save_yasno_capture = lambda raw, verdict, now: None
+    p.fetch_yasno_notice = lambda: ""
+
+    fb = p.apply_yasno(copy.deepcopy(stale_payload), fb_cache, DEC5_NOW, "м. Дніпро")
+    check("fallback sets schedule_source to yasno", fb["schedule_source"], "yasno")
+    check("fallback replaces stale Dec 2 today with Dec 5 YASNO",
+          fb["today"], "y" * 8 + "nnnf" + "y" * 12)
+    check("fallback replaces tomorrow with Dec 6 YASNO", fb["tomorrow"], "nn" + "y" * 22)
+    check("fallback computes now_state at 03:15", fb["now_state"], "yes")
+    check("fallback computes next_outage_start", fb["next_outage_start"], "2026-12-05T08:00:00+02:00")
+    check("fallback computes next_outage_end", fb["next_outage_end"], "2026-12-05T11:30:00+02:00")
+    check("fallback updates all_queues[13.1] and keeps weekly w",
+          (fb["all_queues"]["13.1"].get("t"), len(fb["all_queues"]["13.1"].get("w") or [])),
+          ("y" * 8 + "nnnf" + "y" * 12, 7))
+    check("fallback clears Dec 2 DTEK outage_active after >3h", fb["outage_active"], False)
+    check("fallback clears outdated DTEK reason", fb["outage_reason"], None)
+
+    # Same-day transient YASNO timeout must keep today's cached Dec 5 YASNO schedule.
+    p.fetch_yasno = y_boom
+    fb_same_day = p.apply_yasno(copy.deepcopy(stale_payload), fb_cache,
+                                DEC5_NOW + timedelta(minutes=10), "м. Дніпро")
+    check("same-day YASNO hiccup keeps cached Dec 5 schedule",
+          (fb_same_day["schedule_source"], fb_same_day["today"]),
+          ("yasno", "y" * 8 + "nnnf" + "y" * 12))
+
+    # Multi-line merge in YASNO fallback (1.1 dark 01-03 + 13.1 dark 08-11:30)
+    multi = copy.deepcopy(stale_payload)
+    multi["queues"] = ["GPV1.1", "GPV13.1"]
+    p.fetch_yasno = lambda: dec5_yasno
+    fb_multi = p.apply_yasno(multi, {}, DEC5_NOW, "м. Дніпро")
+    check("multi-line YASNO fallback merges both queues",
+          fb_multi["today"], "ynnyyyyy" + "nnnf" + "y" * 12)
+finally:
+    p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice = saved_y19
+
+# Backoff helpers: WAF vs transient errors
+b_cache = {}
+err_403 = urllib.error.HTTPError(p.SHUTDOWNS_URL, 403, "Forbidden", {}, None)
+p.record_dtek_failure(b_cache, err_403, DEC5_NOW)
+check("first 403 backs off 15 min", b_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=15)).isoformat())
+check("backoff_active true inside window", p.backoff_active(b_cache, "dtek_backoff_until",
+      DEC5_NOW + timedelta(minutes=5)), True)
+check("backoff_active false after deadline", p.backoff_active(b_cache, "dtek_backoff_until",
+      DEC5_NOW + timedelta(minutes=16)), False)
+p.record_dtek_failure(b_cache, p.NotJson(200, "text/html", b"<html><title>Incapsula</title></html>"), DEC5_NOW)
+check("second WAF error backs off 30 min", b_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=30)).isoformat())
+p.clear_dtek_backoff(b_cache)
+check("clear_dtek_backoff resets counters",
+      (b_cache["dtek_fail_count"], b_cache["dtek_backoff_until"]), (0, None))
+
+t_cache = {}
+p.record_dtek_failure(t_cache, OSError("timed out"), DEC5_NOW)
+check("first transient timeout does not set backoff", t_cache["dtek_backoff_until"], None)
+p.record_dtek_failure(t_cache, OSError("timed out"), DEC5_NOW + timedelta(minutes=5))
+check("second transient timeout backs off 15 min", t_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=20)).isoformat())
+
+# Banner WAF 403 backs off GET /ua cleanly
+saved_b = (p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture)
+banner_calls = []
+try:
+    p.Session, p.save_cache = _Fake, lambda c: None
+    p.save_capture = lambda a, payload, s, h: None
+    p.read_secrets = lambda: ("м. Дніпро", "вул. Тестова", "1")
+
+    def banner_403(_s, _c):
+        banner_calls.append(1)
+        raise urllib.error.HTTPError(p.BANNER_URL, 403, "Forbidden", {}, None)
+
+    p.fetch_banner = banner_403
+    bc = {}
+    p.poll(bc)
+    p.poll(bc)
+    check("banner 403 skipped during backoff on second poll", len(banner_calls), 1)
+finally:
+    p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture = saved_b
+
+
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)

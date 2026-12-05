@@ -1242,6 +1242,26 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
 
     const ok = render("20:42", { stale: false, error: null }, { blocks: ["hero"] });
     eq("healthy feed shows no stale reason element", rsn(ok), null);
+
+    const yNow = new Date(2026, 9, 17, 20, 42).toISOString();
+    const yFetch = new Date(2026, 9, 17, 16, 21).toISOString();
+    const yFb = render("20:42", {
+      stale: true,
+      schedule_source: "yasno",
+      error: "HTTPError: HTTP Error 403: Forbidden",
+      fetched_at: yFetch,
+      yasno_checked_at: yNow,
+    }, { blocks: ["hero", "source"] });
+    eq("YASNO fallback Feed tile shows YASNO only, timestamps, and 403 reason",
+      [yFb.tile("Feed"), rsn(yFb)],
+      [["YASNO only", "YASNO 20:42 · DTEK 16:21"], "DTEK refused access (HTTP 403)"]);
+    eq("hero note names YASNO when active via fallback",
+      /\(via YASNO\)/.test(yFb.text(".note")), true);
+    const kvText = yFb.root.querySelectorAll(".kv div").map((d) => d.textContent);
+    eq("source card explains YASNO fallback and lists Schedule source",
+      [/YASNO's public feed/.test(yFb.text(".blurb")),
+        kvText.some((t) => /^Schedule sourceYASNO fallback \(20:42\)$/.test(t))],
+      [true, true]);
   }
 
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"

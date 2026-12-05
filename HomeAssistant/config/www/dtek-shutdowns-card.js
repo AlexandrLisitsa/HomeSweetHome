@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.19.2";
+const VERSION = "2.20.0";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -217,6 +217,8 @@ const HELP = {
   feed: "Whether the DTEK poller still gets fresh, readable answers every 5 minutes.\n"
     + "E.g. Stale: the last poll failed, so the card shows the last good answer.\n"
     + "Drift: DTEK answered, but sent a field or format the poller cannot read.",
+  sched_src: "Which feed supplied today's schedule: DTEK directly or YASNO's public fallback.\n"
+    + "E.g. YASNO fallback when DTEK returns 403; may lag DTEK by up to an hour.",
   cell: "One hour of DTEK's recurring weekly table; it repeats until DTEK publishes anew.\n"
     + "E.g. a flickering bulb: power for half the hour; its tooltip says which half.",
   day_total: "Dark hours that day in the weekly table, possible outages counted as off.\n"
@@ -2482,6 +2484,8 @@ class DtekShutdownsCard extends HTMLElement {
     // Anything in DTEK's answer the poller could not read -- see
     // drift_warnings() in dtek_poll.py. Never fatal, never silent.
     const warnings = Array.isArray(a.warnings) ? a.warnings : [];
+    const yasnoFallback = stale && a.schedule_source === "yasno";
+    const yasnoPoll = fmtClock(a.yasno_checked_at);
     const published = a.schedule_update || "an unknown date";
     let note;
     if (!inEffect && !weekLive && WILL_RETURN.indexOf(hiddenReason) >= 0) {
@@ -2500,7 +2504,8 @@ class DtekShutdownsCard extends HTMLElement {
     } else {
       const t = typeof rawToday === "string" ? offHours(rawToday) : null;
       const m = typeof rawTmrw === "string" ? offHours(rawTmrw) : null;
-      note = "A stabilisation schedule is in effect: "
+      note = "A stabilisation schedule is in effect"
+        + (yasnoFallback ? " (via YASNO)" : "") + ": "
         + (t === null ? "today is not published" : fmtHours(t) + " off today")
         + (m === null ? ", tomorrow not published yet"
                       : " and " + fmtHours(m) + " tomorrow") + ".";
@@ -2622,6 +2627,10 @@ class DtekShutdownsCard extends HTMLElement {
     }
 
     const feedInfo = stale ? humanizeFeedError(a.error) : null;
+    const lastPoll = fmtClock(a.fetched_at) || "never";
+    const feedSub = yasnoFallback
+      ? "YASNO " + (yasnoPoll || "live") + " " + MIDDOT + " DTEK " + lastPoll
+      : "Last poll " + lastPoll;
     return {
       kind, pill, todayRow, center, nowH, emergency, weekStyle: cfg.week_style,
       clockToday: todayRow ? todayRow.row : null,
@@ -2653,20 +2662,27 @@ class DtekShutdownsCard extends HTMLElement {
       weekShare: weekLive ? Math.round((weekOff / 168) * 100) + "%" : null,
       stale,
       warnings,
-      feedLabel: stale ? "Stale" : warnings.length ? "Drift" : "Healthy",
+      yasnoFallback,
+      yasnoPoll,
+      feedSub,
+      feedLabel: yasnoFallback ? "YASNO only" : stale ? "Stale" : warnings.length ? "Drift" : "Healthy",
       feedReason: feedInfo ? feedInfo.short : null,
       // The bright variants: this colour is text, and must read at 4.5:1.
       feedColor: stale || warnings.length ? "var(--ds-warn-hi)" : "var(--ds-ok-hi)",
-      feedSentence: stale
-        ? (feedInfo && feedInfo.detail
-          ? "The poller has not returned fresh data because " + feedInfo.detail
-            + ", so the times below may be out of date."
-          : "The poller has not returned fresh data recently, so the times below may be out of date.")
-        : warnings.length
-          ? "The feed answered, but DTEK sent something the poller could not "
-            + "fully read, so some values below are shown as DTEK wrote them."
-          : "The feed answered on the last poll, so the times below are current.",
-      lastPoll: fmtClock(a.fetched_at) || "never",
+      feedSentence: yasnoFallback
+        ? "DTEK polling failed"
+          + (feedInfo && feedInfo.detail ? " because " + feedInfo.detail : "")
+          + ", so today's schedule is served from YASNO's public feed (may lag DTEK by up to ~1 h; house-level repair notices are unavailable)."
+        : stale
+          ? (feedInfo && feedInfo.detail
+            ? "The poller has not returned fresh data because " + feedInfo.detail
+              + ", so the times below may be out of date."
+            : "The poller has not returned fresh data recently, so the times below may be out of date.")
+          : warnings.length
+            ? "The feed answered, but DTEK sent something the poller could not "
+              + "fully read, so some values below are shown as DTEK wrote them."
+            : "The feed answered on the last poll, so the times below are current.",
+      lastPoll,
       published: a.schedule_update || "unknown",
       updatedAt: a.updated_at || null,
       reasonText,
@@ -2776,7 +2792,7 @@ class DtekShutdownsCard extends HTMLElement {
                : d.weekLive ? "nothing in the table" : "no schedule published", "next")
       + tile("Off this week", d.weekOff,
              d.weekShare ? d.weekShare + " of the week" : "not published", "week_off")
-      + tile("Feed", d.feedLabel, "Last poll " + d.lastPoll, "feed", d.feedColor, d.feedReason)
+      + tile("Feed", d.feedLabel, d.feedSub, "feed", d.feedColor, d.feedReason)
       + "</div></div></ha-card>";
   }
 
@@ -5077,6 +5093,7 @@ class DtekShutdownsCard extends HTMLElement {
       + '<p class="blurb">' + esc(d.feedSentence) + "</p>"
       + '<div class="kv">'
       + kv("Last poll", d.lastPoll, "last_poll")
+      + kv("Schedule source", d.yasnoFallback ? "YASNO fallback (" + (d.yasnoPoll || "live") + ")" : d.inEffect ? "DTEK" : "none", "sched_src")
       // DTEK's own freshness stamp, minutes old. Distinct from the one below,
       // which stamps the last schedule DTEK published and has read 24.07.2026
       // since the day they suspended them -- reading only that one makes a

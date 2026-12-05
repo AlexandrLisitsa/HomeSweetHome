@@ -118,6 +118,7 @@ command_line:
         - street_outages
         - street_houses
         - schedule_in_effect
+        - schedule_source
         - schedule_update
         - now_state
         - today

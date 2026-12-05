@@ -373,8 +373,12 @@ queue under emergency outages. An unknown status goes into `warnings`, which
 turns on `binary_sensor.dtek_format_drift`, and never raises the flag. A
 failed read keeps the last verdict, the same way the banner does. When our
 status changes, the raw answer is saved as `captures/yasno_*.json`.
-Section 15 of `test_dtek_schedule.py` covers all of it, starting from the real
-answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`).
+Sections 15 and 19 of `test_dtek_schedule.py` cover all of it, starting from the real
+answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`). When DTEK returns a WAF block
+(`403`/`429`/Incapsula `NotJson`) or stays stale, `dtek_poll.py` automatically falls back to YASNO's
+public slot schedules (`schedule_source: "yasno"`) for `today`/`tomorrow`/`now_state`/`next_outage_*`/`all_queues`,
+expires outdated DTEK house outage records, and applies polite exponential backoff (`15m → 30m → 1h → 3h → 6h`,
+bypassable with `--force-dtek`) to DTEK requests while keeping YASNO fresh every 5 minutes.
 
 ### YASNO's notice
 
