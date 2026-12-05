@@ -1243,25 +1243,60 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
     const ok = render("20:42", { stale: false, error: null }, { blocks: ["hero"] });
     eq("healthy feed shows no stale reason element", rsn(ok), null);
 
-    const yNow = new Date(2026, 9, 17, 20, 42).toISOString();
-    const yFetch = new Date(2026, 9, 17, 16, 21).toISOString();
-    const yFb = render("20:42", {
+    const yNow = new Date(2026, 9, 17, 14, 0).toISOString();
+    const yFetch = new Date(2026, 9, 17, 10, 21).toISOString();
+    const yFb = render("14:00", {
+      stale: true,
+      schedule_source: "yasno",
+      error: "HTTPError: HTTP Error 403: Forbidden",
+      schedule_update: "04.12.2026 22:45",
+      updated_at: "10:21 17.10.2026",
+      fetched_at: yFetch,
+      yasno_checked_at: yNow,
+    }, { blocks: ["hero", "timeline", "week", "source"], config: { week_style: undefined } });
+    eq("YASNO fallback Feed tile shows YASNO only, timestamps, and 403 reason",
+      [yFb.tile("Feed"), rsn(yFb)],
+      [["YASNO only", "YASNO 14:00 · DTEK 10:21"], "DTEK refused access (HTTP 403)"]);
+    eq("hero note, lede and reason reflect YASNO fallback instead of blaming/crediting DTEK",
+      [/\(via YASNO\)/.test(yFb.text(".note")),
+        /^YASNO's schedule/.test(yFb.text(".lede")),
+        /DTEK's schedule/.test(yFb.text(".lede")),
+        yFb.text(".reason .v")],
+      [true, true, false, "Unavailable (DTEK feed stale)"]);
+    eq("clock wedge tooltip names YASNO schedule instead of applied schedule",
+      /YASNO schedule/.test(yFb.root.querySelectorAll(".arc")[28].getAttribute("data-tip")), true);
+    const tlSubs = yFb.root.querySelectorAll(".timeline .tlname small").map((x) => x.textContent);
+    eq("timeline blurb and row sublabels mark DTEK unavailable and schedule from YASNO",
+      [/YASNO's schedule/.test(yFb.text(".timeline .blurb")),
+        tlSubs[1], tlSubs[2]],
+      [true, "unavailable (DTEK stale)", "YASNO schedule"]);
+    const bulbs = yFb.root.querySelectorAll(".week .brow")[0].querySelectorAll(".bulb");
+    eq("2-day bulbs card blurb, stamp, note and tooltips attribute schedule to YASNO",
+      [/Schedule for today and tomorrow from YASNO/.test(yFb.text(".week .blurb")),
+        yFb.text(".week .stamp"),
+        /Last published/.test(yFb.text(".week .note") || ""),
+        /YASNO schedule/.test(bulbs[14].getAttribute("data-tip"))],
+      [true, "YASNO updated 04.12.2026 22:45", false, true]);
+    const cards = yFb.root.querySelectorAll("ha-card");
+    const srcCard = cards[cards.length - 1];
+    const kvText = srcCard.querySelectorAll(".kv div").map((d) => d.textContent);
+    eq("source card relabels DTEK vs YASNO stamps accurately",
+      [/YASNO's public feed/.test(srcCard.querySelector(".blurb").textContent),
+        kvText.includes("Last DTEK poll10:21"),
+        kvText.includes("Schedule sourceYASNO fallback (14:00)"),
+        kvText.includes("DTEK updated10:21 17.10.2026"),
+        kvText.includes("YASNO schedule updated04.12.2026 22:45")],
+      [true, true, true, true, true]);
+
+    const yDown = render("14:00", {
       stale: true,
       schedule_source: "yasno",
       error: "HTTPError: HTTP Error 403: Forbidden",
       fetched_at: yFetch,
       yasno_checked_at: yNow,
-    }, { blocks: ["hero", "source"] });
-    eq("YASNO fallback Feed tile shows YASNO only, timestamps, and 403 reason",
-      [yFb.tile("Feed"), rsn(yFb)],
-      [["YASNO only", "YASNO 20:42 · DTEK 16:21"], "DTEK refused access (HTTP 403)"]);
-    eq("hero note names YASNO when active via fallback",
-      /\(via YASNO\)/.test(yFb.text(".note")), true);
-    const kvText = yFb.root.querySelectorAll(".kv div").map((d) => d.textContent);
-    eq("source card explains YASNO fallback and lists Schedule source",
-      [/YASNO's public feed/.test(yFb.text(".blurb")),
-        kvText.some((t) => /^Schedule sourceYASNO fallback \(20:42\)$/.test(t))],
-      [true, true]);
+    }, { gridDown: true, blocks: ["hero"] });
+    eq("grid-down hero lede during YASNO fallback cites YASNO's schedule",
+      /as YASNO's schedule/.test(yDown.text(".lede")), true);
   }
 
   console.log(failed ? "test_dtek_card: " + failed + " FAILED, " + passed + " passed"

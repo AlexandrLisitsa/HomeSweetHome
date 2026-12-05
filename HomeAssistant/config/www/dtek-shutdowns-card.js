@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.20.0";
+const VERSION = "2.20.1";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -2200,6 +2200,10 @@ class DtekShutdownsCard extends HTMLElement {
       ? !!(typeof rawToday === "string" && rawToday.length === 24
            || typeof rawTmrw === "string" && rawTmrw.length === 24)
       : a.schedule_in_effect === true;
+    const yasnoFallback = stale && a.schedule_source === "yasno";
+    const yasnoPoll = fmtClock(a.yasno_checked_at);
+    const schedBrand = yasnoFallback ? "YASNO" : "DTEK";
+    const appliedSource = yasnoFallback ? "YASNO schedule" : "applied schedule";
     const appliedRow = (row) => (inEffect && typeof row === "string" && row.length === 24 ? row : null);
     const appliedToday = appliedRow(rawToday);
     const appliedTmrw = appliedRow(rawTmrw);
@@ -2208,7 +2212,7 @@ class DtekShutdownsCard extends HTMLElement {
     const homeWeek = Array.isArray(a.week) && a.week.length === 7 ? a.week : null;
     const homeAppliedToday = a.schedule_in_effect === true
       && typeof a.today === "string" && a.today.length === 24 ? a.today : null;
-    const homeTodayRow = homeAppliedToday ? { row: homeAppliedToday, source: "applied schedule" }
+    const homeTodayRow = homeAppliedToday ? { row: homeAppliedToday, source: appliedSource }
       : homeWeek && a.week_in_effect !== false && homeWeek[todayIdx]
         ? { row: homeWeek[todayIdx], source: "weekly table" }
         : null;
@@ -2234,7 +2238,7 @@ class DtekShutdownsCard extends HTMLElement {
             cls: st.cls + (di === todayIdx && h === now.getHours() ? " now" : "")
               + past(di === todayIdx, h),
             name: DAY_SHORT[di] + " " + pad2(h) + ":00",
-            label: own ? st.label + ", applied schedule" : st.label,
+            label: own ? st.label + ", " + appliedSource : st.label,
             key: own ? "sched_cell" : "cell",
           });
         }
@@ -2285,7 +2289,7 @@ class DtekShutdownsCard extends HTMLElement {
           cells.push({
             cls: st.cls + (di === 0 && h === now.getHours() ? " now" : "") + past(di === 0, h),
             name: name + " " + pad2(h) + ":00",
-            label: ok ? st.label : "not published yet",
+            label: ok ? (yasnoFallback ? st.label + ", YASNO schedule" : st.label) : "not published yet",
             key: "sched_cell",
           });
         }
@@ -2358,9 +2362,12 @@ class DtekShutdownsCard extends HTMLElement {
         lede = "The inverter sees no mains, and Ukrenergo has emergency outages "
           + "on here: they follow no schedule and DTEK gives no end time.";
       } else if (unscheduled) {
-        lede = "The inverter sees no mains and nobody said it would be: DTEK "
-          + "reports no outage for " + queue + " and the schedule does not have "
-          + "this hour dark.";
+        lede = yasnoFallback
+          ? "The inverter sees no mains and YASNO's schedule for " + queue
+            + " does not have this hour dark (DTEK fault notices are unavailable)."
+          : "The inverter sees no mains and nobody said it would be: DTEK "
+            + "reports no outage for " + queue + " and the schedule does not have "
+            + "this hour dark.";
       } else if (dtekOutage) {
         const bits = [];
         if (outageStart) bits.push("started at " + fmtClock(outageStart));
@@ -2375,12 +2382,14 @@ class DtekShutdownsCard extends HTMLElement {
               + "."
             : "");
       } else if (schedNow) {
-        lede = "The inverter sees no mains, as DTEK's schedule for " + queue
+        lede = "The inverter sees no mains, as " + schedBrand + "'s schedule for " + queue
           + " has it: off " + schedSpan + ", back "
           + (schedNow.open ? "by midnight unless tomorrow's table extends it"
                            : "by " + schedEnd + " (" + schedLeft + ")") + ".";
       } else {
-        lede = "The inverter sees no mains. DTEK reports no outage of its own, "
+        lede = "The inverter sees no mains. "
+          + (yasnoFallback ? "DTEK fault notices are unavailable, "
+                           : "DTEK reports no outage of its own, ")
           + "but the schedule has this hour dark, so it does not count as "
           + "unscheduled.";
       }
@@ -2407,7 +2416,7 @@ class DtekShutdownsCard extends HTMLElement {
       // still sees mains: the switching has not reached this line yet, or
       // this slot was skipped. A claim, like a DTEK notice -- orange.
       headline = "Scheduled outage until " + schedEnd + ".";
-      lede = "DTEK's schedule for " + queue + " has " + schedSpan + " "
+      lede = schedBrand + "'s schedule for " + queue + " has " + schedSpan + " "
         + (schedNow.certain ? "off" : "as a possible outage")
         + (inspecting ? " (schedule view only, no local meter)." : ". The inverter still sees mains.");
     } else if (emergencyOn) {
@@ -2427,15 +2436,19 @@ class DtekShutdownsCard extends HTMLElement {
         : weekLive
           ? "No outage is running for " + queue + ", and the recurring table "
             + "has nothing dark in it."
-          : "No outage is running for " + queue + ". DTEK is publishing no "
-            + "table to say when the next one might be.";
+          : yasnoFallback
+            ? "No outage is running for " + queue + ". YASNO has no schedule published for today or tomorrow."
+            : "No outage is running for " + queue + ". DTEK is publishing no "
+              + "table to say when the next one might be.";
     }
 
     // DTEK's own words for why the power is off. outage_reason is only ever
     // populated during an outage, so this reads "Not reported" the rest of the
     // time rather than vanishing: a row that disappears looks like a rendering
     // fault on the one screen anybody actually opens during a blackout.
-    let reasonText = inspecting ? "Schedule view only" : "Not reported";
+    let reasonText = inspecting ? "Schedule view only"
+      : (stale && !dtekOutage) ? "Unavailable (DTEK feed stale)"
+      : "Not reported";
     let reasonKnown = false;
     // The rest of DTEK's notice, row for row as its own site prints it. Only
     // while an outage is recorded: outside one these are all empty anyway.
@@ -2484,11 +2497,12 @@ class DtekShutdownsCard extends HTMLElement {
     // Anything in DTEK's answer the poller could not read -- see
     // drift_warnings() in dtek_poll.py. Never fatal, never silent.
     const warnings = Array.isArray(a.warnings) ? a.warnings : [];
-    const yasnoFallback = stale && a.schedule_source === "yasno";
-    const yasnoPoll = fmtClock(a.yasno_checked_at);
     const published = a.schedule_update || "an unknown date";
     let note;
-    if (!inEffect && !weekLive && WILL_RETURN.indexOf(hiddenReason) >= 0) {
+    if (yasnoFallback && !inEffect) {
+      note = "No stabilisation schedule is in effect in YASNO's public feed "
+        + "right now (DTEK feed is unavailable).";
+    } else if (!inEffect && !weekLive && WILL_RETURN.indexOf(hiddenReason) >= 0) {
       note = "Stabilisation schedules are not in force, and DTEK has withdrawn "
         + "the recurring table as well " + MDASH + " the last one it published "
         + "was on " + published + " " + MDASH + " so nothing below forecasts "
@@ -2525,8 +2539,8 @@ class DtekShutdownsCard extends HTMLElement {
       : emergencyOn ? "Emergency outages"
       : soon ? (win.certain ? "Outage soon" : "Possible outage soon")
       : "Power on";
-    // The clock's ring is today: what DTEK applied, else the recurring row.
-    const todayRow = appliedToday ? { row: appliedToday, source: "applied schedule" }
+    // The clock's ring is today: what DTEK/YASNO applied, else the recurring row.
+    const todayRow = appliedToday ? { row: appliedToday, source: appliedSource }
       : weekLive && week[todayIdx] ? { row: week[todayIdx], source: "weekly table" }
       : null;
     // DTEK's live notice on the ring: an emergency outage has no schedule
@@ -2635,7 +2649,7 @@ class DtekShutdownsCard extends HTMLElement {
       kind, pill, todayRow, center, nowH, emergency, weekStyle: cfg.week_style,
       clockToday: todayRow ? todayRow.row : null,
       clockTmrw: todayRow
-        ? (todayRow.source === "applied schedule" ? appliedTmrw : (weekLive ? week[(todayIdx + 1) % 7] || null : null))
+        ? (todayRow.source !== "weekly table" ? appliedTmrw : (weekLive ? week[(todayIdx + 1) % 7] || null : null))
         : null,
       gridDown, dtekOutage, noticeEnd,
       // Orange when only DTEK says it is off: a claim, not a measurement.
@@ -3711,7 +3725,8 @@ class DtekShutdownsCard extends HTMLElement {
       }).join("");
       return '<ha-card class="timeline"><div class="pad">'
         + '<div class="head"><h2>Today</h2></div>'
-        + '<p class="blurb">Schedule for ' + esc(d.queue) + " compared against your home queue.</p>"
+        + '<p class="blurb">Schedule for ' + esc(d.queue)
+        + (d.yasnoFallback ? " (via YASNO)" : "") + " compared against your home queue.</p>"
         + '<div class="tl">' + body
         + '<div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>'
         + "</div>"
@@ -3733,7 +3748,8 @@ class DtekShutdownsCard extends HTMLElement {
     const schedPast = fresh ? span(2) : clip(runs, midnight, nowMs, " past");
     const rows = [
       ["Grid down", "measured by the inverter", clip(span(0), midnight, nowMs), this._config.grid_entity],
-      ["DTEK says outage", "its live notice", clip(span(1), midnight, nowMs), this._config.outage_entity],
+      ["DTEK says outage", d.stale ? "unavailable (DTEK stale)" : "its live notice",
+        clip(span(1), midnight, nowMs), this._config.outage_entity],
       ["On the schedule", d.todayRow ? d.todayRow.source : "no schedule",
         clip(schedPast, midnight, nowMs).concat(clip(runs, nowMs, midnight + DAY)), this._config.scheduled_entity],
       ["Unscheduled", "down, and nobody said so",
@@ -3757,7 +3773,11 @@ class DtekShutdownsCard extends HTMLElement {
     });
     return '<ha-card class="timeline"><div class="pad">'
       + '<div class="head"><h2>Today</h2></div>'
-      + '<p class="blurb">DTEK\'s claim against the inverter\'s measurement.</p>'
+      + '<p class="blurb">'
+      + (d.yasnoFallback
+        ? "YASNO's schedule against the inverter's measurement (DTEK live notices unavailable)."
+        : "DTEK's claim against the inverter's measurement.")
+      + "</p>"
       + (fresh ? "" : '<p class="note">' + esc(h && h.note ? h.note : "Loading today's history from the recorder.")
         + "</p>")
       + '<div class="tl">' + body
@@ -3860,16 +3880,21 @@ class DtekShutdownsCard extends HTMLElement {
   }
 
   _daysCard(d) {
-    // What DTEK has actually applied, which is what the site shows under
-    // "Графік відключень": the week's grid, two columns.
+    // What DTEK (or YASNO fallback) has actually applied, which is what the
+    // site shows under "Графік відключень": the week's grid, two columns.
     const inner = d.inEffect && d.applied.length
       ? this._hours(d, d.applied, "sched_total", true)
-      : '<p class="note">No stabilisation schedule is in force, so DTEK '
-        + "has applied nothing to today or tomorrow.</p>";
+      : '<p class="note">'
+        + (d.yasnoFallback
+          ? "No stabilisation schedule is in force in YASNO's feed for today or tomorrow."
+          : "No stabilisation schedule is in force, so DTEK has applied nothing to today or tomorrow.")
+        + "</p>";
+    const stampTip = d.yasnoFallback ? "YASNO updated" : "Schedule published";
+    const stampLbl = d.yasnoFallback ? "YASNO updated " : "Published ";
     return '<ha-card class="week days"><div class="pad">'
       + '<div class="head"><h2>Today and tomorrow</h2>'
-      + '<span class="stamp"' + tip("Schedule published", d.published, "published")
-      + ">Published " + esc(d.published) + "</span></div>"
+      + '<span class="stamp"' + tip(stampTip, d.published, "published")
+      + ">" + stampLbl + esc(d.published) + "</span></div>"
       + inner + "</div></ha-card>";
   }
 
@@ -3880,30 +3905,38 @@ class DtekShutdownsCard extends HTMLElement {
     // a blackout, a card that vanished is indistinguishable from a broken one.
     let inner;
     let blurb = null;
-    // With the table withdrawn, what DTEK applied to today and tomorrow is all
-    // there is to draw.
+    // With the table withdrawn, what DTEK (or YASNO fallback) applied to today
+    // and tomorrow is all there is to draw.
     const appliedOnly = d.inEffect && d.applied.length
-      ? '<p class="blurb">DTEK has applied a schedule to today and tomorrow:</p>'
+      ? '<p class="blurb">'
+        + (d.yasnoFallback
+          ? "Schedule for today and tomorrow from YASNO (fallback " + MDASH + " DTEK feed unavailable):"
+          : "DTEK has applied a schedule to today and tomorrow:")
+        + "</p>"
         + this._hours(d, d.applied, "sched_total", true) : "";
     if (!d.week) {
       inner = '<p class="note">DTEK publishes no recurring table for this '
         + (d.inspecting ? "queue" : "address") + ".</p>" + appliedOnly;
     } else if (!d.weekLive) {
       inner = '<p class="note">' + esc(WITHHELD[d.hiddenReason] || WITHHELD.plan_off)
-        + (WILL_RETURN.indexOf(d.hiddenReason) >= 0
+        + (!d.yasnoFallback && WILL_RETURN.indexOf(d.hiddenReason) >= 0
            ? " Last published " + esc(d.published) + "." : "") + "</p>" + appliedOnly;
     } else {
       blurb = "The pattern DTEK last published for " + d.queue + ". Today and tomorrow "
         + "are highlighted" + (d.days.some((x) => x.applied)
-          ? " and show the schedule DTEK applied to them" : "")
+          ? (d.yasnoFallback ? " and show today and tomorrow from YASNO (fallback)"
+                             : " and show the schedule DTEK applied to them")
+          : "")
         + "; every other column repeats weekly until a new schedule arrives. Possible "
         + "outages count as off in the totals, the same call the alerts make.";
       inner = this._hours(d, d.days, "day_total", false);
     }
+    const stampTip = d.yasnoFallback ? "YASNO updated" : "Schedule published";
+    const stampLbl = d.yasnoFallback ? "YASNO updated " : "Published ";
     return '<ha-card class="week"><div class="pad">'
       + '<div class="head"><h2>Recurring weekly schedule</h2>'
-      + '<span class="stamp"' + tip("Schedule published", d.published, "published")
-      + ">Published " + esc(d.published) + "</span></div>"
+      + '<span class="stamp"' + tip(stampTip, d.published, "published")
+      + ">" + stampLbl + esc(d.published) + "</span></div>"
       + (blurb === null ? "" : '<p class="blurb">' + esc(blurb) + "</p>")
       + inner + "</div></ha-card>";
   }
@@ -5092,17 +5125,17 @@ class DtekShutdownsCard extends HTMLElement {
       + "<h2>Where this comes from</h2>"
       + '<p class="blurb">' + esc(d.feedSentence) + "</p>"
       + '<div class="kv">'
-      + kv("Last poll", d.lastPoll, "last_poll")
+      + kv(d.yasnoFallback ? "Last DTEK poll" : "Last poll", d.lastPoll, "last_poll")
       + kv("Schedule source", d.yasnoFallback ? "YASNO fallback (" + (d.yasnoPoll || "live") + ")" : d.inEffect ? "DTEK" : "none", "sched_src")
       // DTEK's own freshness stamp, minutes old. Distinct from the one below,
       // which stamps the last schedule DTEK published and has read 24.07.2026
       // since the day they suspended them -- reading only that one makes a
       // live feed look six weeks dead.
-      + kv("Information updated", d.updatedAt || "not reported", "updated")
+      + kv(d.yasnoFallback ? "DTEK updated" : "Information updated", d.updatedAt || "not reported", "updated")
       + d.warnings.map((w) => '<div class="warn"' + tip("Format drift", w, "drift") + ">"
         + '<span class="k">Format drift</span>'
         + '<span class="v">' + esc(w) + "</span></div>").join("")
-      + kv("Schedule published", d.published, "published")
+      + kv(d.yasnoFallback ? "YASNO schedule updated" : "Schedule published", d.published, "published")
       + kv("Schedule table", d.weekLive ? "shown"
              : "hidden" + (d.hiddenReason ? " " + MDASH + " " + d.hiddenReason : ""),
            "table", d.weekLive ? "shown"
@@ -5111,7 +5144,9 @@ class DtekShutdownsCard extends HTMLElement {
       + "</div>"
       + '<div class="foot"><code>/config/dtek/dtek_poll.py</code> reads the AJAX '
       + 'endpoint behind <a href="https://www.dtek-dnem.com.ua/ua/shutdowns" '
-      + 'target="_blank" rel="noopener">dtek-dnem.com.ua/ua/shutdowns</a>.</div>'
+      + 'target="_blank" rel="noopener">dtek-dnem.com.ua/ua/shutdowns</a> '
+      + 'and falls back to <a href="https://app.yasno.ua" '
+      + 'target="_blank" rel="noopener">app.yasno.ua</a> when DTEK is unavailable.</div>'
       + "</div></ha-card>";
   }
 
