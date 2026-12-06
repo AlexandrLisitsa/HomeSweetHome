@@ -94,7 +94,7 @@ const CARD = "climate-console-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
@@ -517,7 +517,7 @@ const SENT_GRACE = 10000;
  */
 const HELP = {
   // --- rooms tab ---
-  range: "Shows that window, ending now, on both room charts.\n"
+  range: "Shows that window, ending now, on the chart.\n"
     + "E.g. 3 h and 24 h draw raw readings; 7 d and 30 d use hourly statistics.\n"
     + "Tap: also brings a zoomed or panned chart back to live.",
   comfort: "The room judged on temperature and humidity separately; both can complain.\n"
@@ -757,8 +757,18 @@ const HELP = {
     + "E.g. drag to level 6 and release: one command sets the target speed.",
   purScreenBtn: "Sets the front OLED ring and display brightness, or switches it off.\n"
     + "E.g. Off keeps the bedroom completely dark while sleeping.",
-  purTrack: "PM2.5 (solid) and PM1 (dashed) particle density over the selected window.\n"
-    + "E.g. a sharp rise while printing PETG followed by decay back below 10 μg/m³.",
+  purTrack: "PM2.5 (solid) and PM1 (dashed) over the window; hover, drag or zoom.\n"
+    + "E.g. scroll in on a 3D-printer spike to inspect exact values and times.\n"
+    + "Double-click, or pick a range, to go back to live.",
+  zoomOut: "Widens the chart time window by 2x to show more history.\n"
+    + "E.g. step out from 3 h to 6 h, 12 h or a full 30-day overview.",
+  zoomIn: "Narrows the chart time window by 2x around the live edge or center.\n"
+    + "E.g. zoom in on a PM2.5 spike to see minute-by-minute sensor readings.",
+  zoomReset: "Returns a zoomed or panned chart back to the live preset window.\n"
+    + "E.g. restores the live 24 h view after inspecting an earlier spike.",
+  purStatSeries: "Particle series plotted on the chart, in the colour of its dot.\n"
+    + "E.g. mint is PM2.5 (<= 2.5 μm), muted grey is PM1 (<= 1 μm).\n"
+    + "Tap: opens this sensor's Home Assistant history.",
   purFilterBar: "Remaining HEPA + activated carbon filter life as a percentage.\n"
     + "E.g. 100 % on a new filter; replace once it drops below 15 %.",
   purFilterLeft: "Estimated remaining filter hours reported by the purifier.\n"
@@ -825,6 +835,11 @@ const GRID_LINES = 5;
 const CHARTS = [
   { id: "tc", title: "Temperature", unit: "°C", field: "temp", prefix: "t-", dec: 1, pad: 0.4, minSpan: 3 },
   { id: "hc", title: "Humidity", unit: "%", field: "hum", prefix: "h-", dec: 1, pad: 2, minSpan: 8 },
+];
+
+const PUR_SERIES = [
+  { key: "pm25", name: "PM2.5", color: "#4ad6c0", field: "pur_pm25" },
+  { key: "pm1", name: "PM1", color: MUTED, field: "pur_pm1" },
 ];
 
 /*
@@ -1029,6 +1044,15 @@ ha-card {
   background: transparent; color: ${MUTED}; transition: background .15s, color .15s; user-select: none; }
 .seg[data-on="1"] { background: #262d33; color: ${TXT}; }
 .seg:hover { color: ${TXT}; }
+.ch-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.segs.sm { gap: 3px; padding: 3px; border-radius: 8px; background: ${WELL}; }
+.segs.sm .seg { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
+.zbtns { display: flex; align-items: center; gap: 4px; }
+.zbtn { padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+  user-select: none; background: ${WELL}; border: 1px solid ${EDGE}; color: ${TXT2};
+  transition: background .15s, color .15s, border-color .15s, opacity .15s; }
+.zbtn:hover { background: #262d33; color: ${TXT}; border-color: #39404a; }
+.zbtn[data-live="1"] { opacity: .4; cursor: default; pointer-events: none; }
 
 /* --- panels -------------------------------------------------------------- */
 .panel { background: ${PANEL}; border: 1px solid ${EDGE}; border-radius: 14px; padding: 18px 20px; }
@@ -1978,6 +2002,17 @@ class ClimateConsoleCard extends HTMLElement {
           this._syncSegs();
           this._refreshCharts();
           return;
+        case "zoom": {
+          const f = Number(val);
+          if (!this._dom || !Number.isFinite(f) || f <= 0) return;
+          const base = { t0: this._dom.t0, t1: this._dom.t1 };
+          const anchor = !this._view || this._view.follow ? base.t1 : (base.t0 + base.t1) / 2;
+          this._zoomFrom(base, anchor, f);
+          return;
+        }
+        case "zoom-reset":
+          this._resetView();
+          return;
         case "mode":
           this._call("climate", "set_hvac_mode", { entity_id: ent, hvac_mode: val });
           return;
@@ -2386,7 +2421,7 @@ class ClimateConsoleCard extends HTMLElement {
       this._optPrint = print;
       this._build();
       this._refreshCharts();
-    } else if (this._config.tab === "rooms" && !this._dragging) {
+    } else if ((this._config.tab === "rooms" || this._config.tab === "purifier") && !this._dragging) {
       // The sample the recorder is about to store arrived with this hass;
       // put it on the end of every cached window rather than waiting out the
       // TTL. See _ingest.
@@ -2492,6 +2527,9 @@ class ClimateConsoleCard extends HTMLElement {
     this._el.qa("[data-act='range']").forEach((n) => {
       n.setAttribute("data-on",
         live && n.getAttribute("data-val") === this._range ? "1" : "0");
+    });
+    this._el.qa("[data-act='zoom-reset']").forEach((n) => {
+      n.setAttribute("data-live", live ? "1" : "0");
     });
   }
 
@@ -3922,20 +3960,55 @@ class ClimateConsoleCard extends HTMLElement {
     }
     const ticks = [];
     for (let i = 0; i < TICKS; i++) ticks.push("<div id='purch-t" + i + "'></div>");
+    const segs = RANGE_ORDER.map((k) => "<div class='seg' data-act='range' data-val='" + k
+      + "' data-on='" + (!this._view && k === this._range ? "1" : "0") + "'>"
+      + this._esc(RANGES[k].label) + "</div>").join("");
+    const statHead = ["", "Now", "Min", "Max", "Mean"].map((h, i) =>
+      "<div class='st-h'" + (i ? "" : " style='text-align:left'") + ">"
+      + this._esc(h) + "</div>").join("");
+    const statRows = PUR_SERIES.map((s) => "<div class='st-n' data-more='" + this._esc(c[s.field]) + "'>"
+      + "<span class='dot' style='background:" + s.color + "'></span>"
+      + this._esc(s.name) + "</div>"
+      + ["now", "min", "max", "mean"].map((k) => "<div class='st-v" + (k === "now" ? " now" : "")
+        + "' id='purch-" + k + "-" + s.key + "'>—</div>").join("")).join("");
     const chart = "<div class='panel'><div class='ch-h ch-name' id='purch-head'>"
       + "<div class='panel-t'>PM2.5 vs PM1 (μg/m³)</div>"
-      + "<div class='panel-n' id='purch-note'></div><div class='grow'></div>"
+      + "<div class='grow'></div>"
+      + "<div class='win' id='purch-win'></div>"
+      + "<div class='panel-n' id='purch-note'></div>"
       + "<div class='key'><div><span class='solid' style='background:#4ad6c0'></span>PM2.5</div>"
       + "<div><span class='dash'></span>PM1</div></div></div>"
-      + "<div class='ch-wrap' style='padding-left:40px;margin-top:10px'>" + ax.join("")
-      + "<svg class='ch-svg small' viewBox='0 0 " + TR_W + " " + TR_H + "' preserveAspectRatio='none'>"
+      + "<div class='ch-ctl'>"
+      + "<div class='segs sm'>" + segs + "</div>"
+      + "<div class='grow'></div>"
+      + "<div class='zbtns'>"
+      + "<div class='zbtn' id='purch-zout' data-act='zoom' data-val='0.5'>−</div>"
+      + "<div class='zbtn' id='purch-zin' data-act='zoom' data-val='2'>+</div>"
+      + "<div class='zbtn' id='purch-zreset' data-act='zoom-reset' data-live='"
+      + (this._view === null ? "1" : "0") + "'>Reset</div>"
+      + "</div></div>"
+      + "<div class='ch-wrap' style='padding-left:40px;margin-top:4px'>" + ax.join("")
+      + "<div class='plot' id='purch-plot' data-chart='purch'>"
+      + "<svg class='ch-svg small' id='purch-svg' viewBox='0 0 " + TR_W + " " + TR_H
+      + "' preserveAspectRatio='none'>"
+      + "<defs><clipPath id='purch-clip'><rect x='0' y='0' width='" + TR_W
+      + "' height='" + TR_H + "'></rect></clipPath></defs>"
       + lines.join("")
+      + "<g clip-path='url(#purch-clip)'>"
       + "<path id='purch-pm1' fill='none' stroke='" + MUTED
       + "' stroke-width='1.6' stroke-dasharray='5 5' vector-effect='non-scaling-stroke'></path>"
       + "<path id='purch-pm25' fill='none' stroke='#4ad6c0"
-      + "' stroke-width='1.8' stroke-linejoin='round' vector-effect='non-scaling-stroke'></path>"
-      + "</svg><div class='ch-note' id='purch-empty' style='display:none'></div></div>"
-      + "<div class='ch-ticks' style='padding-left:40px'>" + ticks.join("") + "</div></div>";
+      + "' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round' vector-effect='non-scaling-stroke'></path>"
+      + "</g></svg>"
+      + "<div class='hv hvline' id='purch-hl'></div>"
+      + "<div class='hv hvdot' id='purch-hd-pm25' style='background:#4ad6c0'></div>"
+      + "<div class='hv hvdot' id='purch-hd-pm1' style='background:" + MUTED + "'></div>"
+      + "<div class='tip' id='purch-tip'></div>"
+      + "<div class='ch-note' id='purch-empty' style='display:none'></div></div></div>"
+      + "<div class='ch-ticks' style='padding-left:40px'>" + ticks.join("") + "</div>"
+      + "<div class='stats' id='purch-stats'>" + statHead + statRows + "</div>"
+      + "<div class='hint' style='margin-top:8px'>Hover to inspect, drag to pan, scroll/pinch or −/+ to zoom; double-click to reset.</div>"
+      + "</div>";
 
     const well = (w) => "<div class='well' data-more='" + this._esc(w[3]) + "'>"
       + "<div class='lbl'>" + this._esc(w[1]) + "</div><div class='well-v'>"
@@ -4135,14 +4208,16 @@ class ClimateConsoleCard extends HTMLElement {
     faultEl.textContent = faultClean ? "—" : faultRaw;
     faultEl.style.color = !faultLive ? TXT2 : faultClean ? OK : BAD;
 
+    set("purch-now-pm25", this._fmtPur(pm25, 0));
+    set("purch-now-pm1", this._fmtPur(pm1, 0));
+
     this._boxTips({
       "pur-f-left": "purFilterLeft", "pur-f-used": "purFilterUsed",
       "pur-m-rpm": "purRpm", "pur-m-fault": "purFault",
       "pur-s-pm25": "purPm25", "pur-s-pm1": "purPm1", "pur-s-pm10": "purPm10",
       "pur-s-aqi": "purAqi", "pur-s-temp": "purTemp", "pur-s-hum": "purHum",
     });
-    const chHead = el.q("#purch-head");
-    if (chHead) this._tip(chHead, chHead.querySelector(".panel-t").textContent, RANGES[this._range].label, "purTrack");
+    this._purChartTips();
 
     const banner = el.q("#pur-banner");
     const act = el.q("#pur-bact");
@@ -4296,8 +4371,10 @@ class ClimateConsoleCard extends HTMLElement {
       xs: xs.slice(),
       dist: xs.length > 1 ? Math.abs(xs[0] - xs[1]) : 0,
       mid: xs.length > 1 ? (xs[0] + xs[1]) / 2 : xs[0],
+      target: node,
+      moved: xs.length > 1,
     };
-    this._dragging = xs.length > 0;
+    this._dragging = xs.length > 1;
     if (this._dragging) this._hideHover();
     this._el.qa(".plot").forEach((n) => n.classList.toggle("grabbing", this._dragging));
   }
@@ -4319,7 +4396,13 @@ class ClimateConsoleCard extends HTMLElement {
       return;
     }
     const dx = xs[0] - g.xs[0];
-    if (!this._dragging && Math.abs(dx) < 3) return;
+    if (!g.moved) {
+      if (Math.abs(dx) < 3) return;
+      g.moved = true;
+      this._dragging = true;
+      this._hideHover();
+      this._el.qa(".plot").forEach((n) => n.classList.add("grabbing"));
+    }
     const span = g.base.t1 - g.base.t0;
     this._applyView(g.base.t0 - (dx / Math.max(1, g.rect.width)) * span,
       g.base.t1 - (dx / Math.max(1, g.rect.width)) * span);
@@ -4330,9 +4413,13 @@ class ClimateConsoleCard extends HTMLElement {
     try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch (err) { /* gone */ }
     // A pinch that loses one finger becomes a drag, from where that finger is.
     if (this._pointers.size) { this._beginGesture(ev.currentTarget); return; }
+    const g = this._gesture;
     this._gesture = null;
     this._dragging = false;
     this._el.qa(".plot").forEach((n) => n.classList.remove("grabbing"));
+    if (ev.pointerType === "touch" && g && !g.moved && g.target) {
+      this._onHover({ currentTarget: g.target, clientX: ev.clientX });
+    }
   }
 
   /**
@@ -4813,7 +4900,7 @@ class ClimateConsoleCard extends HTMLElement {
    * anyone would look for. The cost is a little empty space top and bottom,
    * which is cheaper than an unreadable axis.
    */
-  _domain(series, pad, minSpan) {
+  _domain(series, pad, minSpan, minLo) {
     let lo = Infinity, hi = -Infinity;
     series.forEach((pts) => pts.forEach((p) => {
       if (p[1] < lo) lo = p[1];
@@ -4822,6 +4909,7 @@ class ClimateConsoleCard extends HTMLElement {
     if (!Number.isFinite(lo)) return null;
     lo -= pad;
     hi += pad;
+    if (minLo !== undefined && lo < minLo) lo = minLo;
     const gaps = GRID_LINES - 1;
     const need = Math.max(minSpan, hi - lo) / gaps;
     const LADDER = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
@@ -4975,7 +5063,10 @@ class ClimateConsoleCard extends HTMLElement {
       set("mean", this._mean(pts));
     });
 
-    this._hv[id] = { chart: chart, rooms: rooms, pts: slices, xy: xy, span: d.t1 - d.t0 };
+    this._hv[id] = {
+      id: id, w: CH_W, h: CH_H, dec: chart.dec, unit: chart.unit,
+      series: rooms, pts: slices, xy: xy, span: d.t1 - d.t0, sync: CHARTS.map((c) => c.id),
+    };
 
     const notes = recs.filter((rec) => rec && rec.note);
     this._empty(id, have.length ? ""
@@ -5040,25 +5131,25 @@ class ClimateConsoleCard extends HTMLElement {
     if (!src || !src.xy.some((pxy) => pxy.length)) return;
     const rect = el.q("#" + id + "-svg").getBoundingClientRect();
     if (!rect.width) return;
-    // The cursor in viewBox units, which is the one thing both charts share:
-    // they are drawn over the same domain into the same 0..CH_W box.
-    const vx = Math.max(0, Math.min(CH_W, (clientX - rect.left) / rect.width * CH_W));
-    const at = this._dom ? this._dom.t0 + vx / CH_W * (this._dom.t1 - this._dom.t0) : Date.now();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const at = this._dom ? this._dom.t0 + frac * (this._dom.t1 - this._dom.t0) : Date.now();
+    const list = src.sync || [id];
 
-    CHARTS.forEach((chart) => {
-      const hv = this._hv[chart.id];
-      const box = hv && el.q("#" + chart.id + "-svg").getBoundingClientRect();
+    list.forEach((cid) => {
+      const hv = this._hv[cid];
+      const box = hv && el.q("#" + cid + "-svg").getBoundingClientRect();
       if (!box || !box.width) return;
-      const px = vx / CH_W * box.width;
+      const vx = frac * hv.w;
+      const px = frac * box.width;
 
-      const line = el.q("#" + chart.id + "-hl");
+      const line = el.q("#" + cid + "-hl");
       line.style.left = px + "px";
       line.classList.add("on");
 
       const rows = [];
-      hv.rooms.forEach((r, i) => {
+      hv.series.forEach((s, i) => {
         const pxy = hv.xy[i];
-        const dot = el.q("#" + chart.id + "-hd-" + r.key);
+        const dot = el.q("#" + cid + "-hd-" + s.key);
         if (!pxy.length) { dot.classList.remove("on"); return; }
         let best = 0, bd = Infinity;
         for (let k = 0; k < pxy.length; k++) {
@@ -5069,17 +5160,20 @@ class ClimateConsoleCard extends HTMLElement {
         // under the cursor. They part company where a sensor has a gap, which
         // is the honest picture -- a dot dragged onto the cursor's x would
         // claim a reading at a time the recorder has none.
-        dot.style.left = (pxy[best][0] / CH_W * box.width) + "px";
-        dot.style.top = (Math.max(0, Math.min(CH_H, pxy[best][1])) / CH_H * box.height) + "px";
+        dot.style.left = (pxy[best][0] / hv.w * box.width) + "px";
+        dot.style.top = (Math.max(0, Math.min(hv.h, pxy[best][1])) / hv.h * box.height) + "px";
         dot.classList.add("on");
-        rows.push("<div class='tip-r'><span class='dot' style='background:" + r.color
-          + "'></span>" + this._esc(r.name) + "<b>"
-          + this._esc(hv.pts[i][best][1].toFixed(chart.dec) + " " + chart.unit)
+        const val = hv.pts[i][best][1];
+        const num = hv.dec === 0 && Math.abs(val - Math.round(val)) > 0.05
+          ? val.toFixed(1) : val.toFixed(hv.dec);
+        rows.push("<div class='tip-r'><span class='dot' style='background:" + s.color
+          + "'></span>" + this._esc(s.name) + "<b>"
+          + this._esc(num + " " + hv.unit)
           + "</b></div>");
       });
 
-      const tip = el.q("#" + chart.id + "-tip");
-      if (chart.id !== id || !rows.length) { tip.classList.remove("on"); return; }
+      const tip = el.q("#" + cid + "-tip");
+      if (cid !== id || !rows.length) { tip.classList.remove("on"); return; }
       tip.innerHTML = "<i>" + this._esc(this._stamp(at, hv.span)) + "</i>" + rows.join("");
       tip.classList.add("on");
       // Keep the bubble inside the plot at both edges.
@@ -5096,7 +5190,8 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _hideHover() {
-    if (!this._built || !this._config || this._config.tab !== "rooms") return;
+    if (!this._built || !this._config
+      || (this._config.tab !== "rooms" && this._config.tab !== "purifier")) return;
     this._el.qa(".hv, .tip").forEach((n) => n.classList.remove("on"));
   }
 
@@ -5147,27 +5242,91 @@ class ClimateConsoleCard extends HTMLElement {
         ? "target ends where the unit went off" : "";
   }
 
+  _fmtPur(v, forceDec) {
+    if (v === null || !Number.isFinite(v)) return "—";
+    if (forceDec) return v.toFixed(forceDec);
+    return Math.abs(v - Math.round(v)) > 0.05 ? v.toFixed(1) : v.toFixed(0);
+  }
+
+  _purChartTips() {
+    const el = this._el;
+    if (!el) return;
+    el.qa("[data-act='range']").forEach((n) => this._tip(n, n.textContent, null, "range"));
+    const zOut = el.q("#purch-zout");
+    const zIn = el.q("#purch-zin");
+    const zRst = el.q("#purch-zreset");
+    if (zOut) this._tip(zOut, "Zoom out", "2x", "zoomOut");
+    if (zIn) this._tip(zIn, "Zoom in", "2x", "zoomIn");
+    if (zRst) this._tip(zRst, "Reset zoom", this._view ? "zoomed" : "live", "zoomReset");
+    const head = el.q("#purch-head");
+    const win = el.q("#purch-win");
+    const words = win ? win.textContent : "";
+    if (head) this._tip(head, head.querySelector(".panel-t").textContent, words || RANGES[this._range].label, "purTrack");
+    if (win) this._tip(win, "Window", words || "live, " + RANGES[this._range].label, "win");
+    el.qa("#purch-stats .st-n").forEach((n, i) => {
+      const s = PUR_SERIES[i];
+      if (!s) return;
+      const nowEl = el.q("#purch-now-" + s.key);
+      const now = nowEl ? nowEl.textContent : "—";
+      this._tip(n, s.name + " concentration", now === "—" ? now : now + " μg/m³", "purStatSeries");
+      ["now", "min", "max", "mean"].forEach((k) => {
+        const v = el.q("#purch-" + k + "-" + s.key);
+        if (v) this._tip(v, s.name + " " + k, v.textContent === "—" ? "—" : v.textContent + " μg/m³", "stat");
+      });
+    });
+  }
+
   _drawPurChart(id) {
     const el = this._el;
-    const pm25 = this._hist.get("pm25|" + this._range);
-    const pm1 = this._hist.get("pm1|" + this._range);
-    const t1 = Date.now();
-    const t0 = t1 - RANGES[this._range].hours * 3600000;
-    const series = [];
-    if (pm25 && pm25.pts.length) series.push(pm25.pts);
-    if (pm1 && pm1.pts.length) series.push(pm1.pts);
-    const dom = this._domain(series, 2, 10);
-    if (dom && dom.lo < 0) dom.lo = 0;
+    const c = this._config;
+    const recs = PUR_SERIES.map((s) => this._recFor(s.key));
+    const anchor = recs.find((rec) => rec) || null;
+    if (!anchor) { this._empty(id, "loading…"); return; }
+
+    const d = this._domainX(anchor);
+    this._dom = d;
+    const slices = recs.map((rec) => (rec ? this._slice(rec.pts, d.t0, d.t1) : []));
+    const have = slices.filter((pts) => pts.length);
+    const dom = this._domain(have, 2, 10, 0);
 
     this._axes(id, dom, TR_W, TR_H);
-    this._ticks(id, t0, t1);
-    el.q("#" + id + "-pm25").setAttribute("d",
-      pm25 ? this._pathOf(pm25.pts, dom, TR_W, TR_H, t0, t1) : "");
-    el.q("#" + id + "-pm1").setAttribute("d",
-      pm1 ? this._pathOf(pm1.pts, dom, TR_W, TR_H, t0, t1) : "");
-    this._empty(id, pm25 && pm25.pts.length ? ""
-      : pm25 ? (pm25.note || "no history recorded") : "loading…");
-    el.q("#" + id + "-note").textContent = "";
+    this._ticks(id, d.t0, d.t1);
+    el.q("#" + id + "-win").textContent = this._winLabel(d);
+
+    const xy = [];
+    PUR_SERIES.forEach((s, i) => {
+      const pts = slices[i];
+      el.q("#" + id + "-" + s.key)
+        .setAttribute("d", this._pathOf(pts, dom, TR_W, TR_H, d.t0, d.t1));
+      xy.push(this._project(pts, dom, TR_W, TR_H, d.t0, d.t1));
+
+      const live = c ? this._num(c[s.field]) : null;
+      let lo = null, hi = null;
+      for (const q of pts) {
+        if (lo === null || q[1] < lo) lo = q[1];
+        if (hi === null || q[1] > hi) hi = q[1];
+      }
+      el.q("#" + id + "-now-" + s.key).textContent = this._fmtPur(live);
+      el.q("#" + id + "-min-" + s.key).textContent = this._fmtPur(lo);
+      el.q("#" + id + "-max-" + s.key).textContent = this._fmtPur(hi);
+      el.q("#" + id + "-mean-" + s.key).textContent = this._fmtPur(this._mean(pts), 1);
+    });
+
+    this._hv[id] = {
+      id: id, w: TR_W, h: TR_H, dec: 0, unit: "μg/m³",
+      series: PUR_SERIES, pts: slices, xy: xy, span: d.t1 - d.t0, sync: [id],
+    };
+
+    const notes = recs.filter((rec) => rec && rec.note);
+    this._empty(id, have.length ? ""
+      : (this._view ? "no readings in this window" : (notes.length ? notes[0].note : "loading…")));
+    el.q("#" + id + "-note").textContent = have.length && have.length < PUR_SERIES.length
+      ? (PUR_SERIES.length - have.length) + " of 2 without history" : "";
+    this._purChartTips();
+
+    if (this._hovering && !this._dragging && this._hoverX !== null) {
+      this._paintHover(this._hovering, this._hoverX);
+    }
   }
 
   /**
