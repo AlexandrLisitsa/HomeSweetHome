@@ -1,10 +1,11 @@
 /**
- * Air Purifier Console Card (v1.1.0)
+ * Air Purifier Console Card (v1.2.0)
  *
  * Compact floor-plan modal card for the bedroom Xiaomi / Mijia Smart Air
- * Purifier 6 (xiaomi.airp.mb5 over local LAN). Mirrors voltage-guard-console-card
- * in density and visual language so it fits cleanly inside floorplan-card's
- * compact <dialog>.
+ * Purifier 6 (xiaomi.airp.mb5 over local LAN). Matches climate-console-card's
+ * `/dashboard-climate/purifier` visual language (charcoal surfaces, AQI-lit
+ * radial hero, glowing gradient dial, and glowing toggles) in compact modal
+ * density inside floorplan-card's `<dialog>`.
  *
  * Config:
  *   type: custom:air-purifier-console-card
@@ -14,14 +15,81 @@ import { cardTip } from "./card-tip.js?v=1.0.0";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
+
+const BG = "#0f1214";
+const PANEL = "#1a1e21";
+const WELL = "#15191c";
+const INPUT_BG = "#171b1e";
+const INPUT_EDGE = "#2a3035";
+const BTN_BG = "#1d2225";
+const BTN_EDGE = "#33393f";
+const EDGE = "#262b30";
+const HAIR = "#23282c";
+const TXT = "#e8eaed";
+const TXT2 = "#c9ced3";
+const MUTED = "#9aa0a6";
+const DIM = "#7d838a";
+
+const OK = "#5bd48a";
+const WARN = "#e3b341";
+const BAD = "#f2664a";
 
 const AQI_EDGES = [
   [16, "#4AD6C0", "#5BD48A"],
   [40, "#5BD48A", "#E3B341"],
   [72, "#E3B341", "#F2664A"],
 ];
+const SOFT_EDGES = [
+  [16, "#0F3733", "#14321F"],
+  [40, "#14321F", "#3A2C0C"],
+  [72, "#3A2C0C", "#3A1A14"],
+];
+const HERO_TOP_EDGES = [
+  [16, "#114A43", "#154527"],
+  [40, "#154527", "#523B10"],
+  [72, "#523B10", "#5A2117"],
+];
+const HERO_MID_EDGES = [
+  [16, "#152422", "#15211B"],
+  [40, "#15211B", "#262015"],
+  [72, "#262015", "#291817"],
+];
 const AQI_FADE = 8;
+
+const FONTS = [
+  ["IBM Plex Mono", 400, "cyrillic", "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"],
+  ["IBM Plex Mono", 500, "cyrillic", "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"],
+  ["IBM Plex Mono", 600, "cyrillic", "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"],
+  ["IBM Plex Mono", 400, "latin-ext", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"],
+  ["IBM Plex Mono", 500, "latin-ext", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"],
+  ["IBM Plex Mono", 600, "latin-ext", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"],
+  ["IBM Plex Mono", 400, "latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
+  ["IBM Plex Mono", 500, "latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
+  ["IBM Plex Mono", 600, "latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
+  ["IBM Plex Sans", "400 600", "cyrillic", "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"],
+  ["IBM Plex Sans", "400 600", "latin-ext", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"],
+  ["IBM Plex Sans", "400 600", "latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
+].map((f) => {
+  const sans = f[0] === "IBM Plex Sans";
+  const file = sans
+    ? `ibm-plex-sans-${f[2]}.woff2`
+    : `ibm-plex-mono-${f[1]}-${f[2]}.woff2`;
+  return `@font-face{font-family:'${f[0]}';font-style:normal;font-weight:${f[1]}`
+    + `;font-display:swap;src:url('/local/fonts/${file}') format('woff2');`
+    + `unicode-range:${f[3]}}`;
+}).join("\n");
+
+const FONT_STYLE_ID = "ha-console-ibm-plex-fonts";
+
+function installFonts() {
+  if (typeof document === "undefined" || !document.head) return;
+  if (typeof document.getElementById === "function" && document.getElementById(FONT_STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = FONT_STYLE_ID;
+  style.textContent = FONTS;
+  document.head.appendChild(style);
+}
 
 function hexToRgb(hex) {
   return [
@@ -59,34 +127,10 @@ const DEFAULTS = {
 };
 
 const AQI_META = {
-  excellent: {
-    label: "Excellent",
-    c: "#4ad6c0",
-    soft: "rgba(74, 214, 192, 0.14)",
-    edge: "rgba(74, 214, 192, 0.44)",
-    glow: "rgba(74, 214, 192, 0.35)",
-  },
-  good: {
-    label: "Good",
-    c: "#5bd48a",
-    soft: "rgba(91, 212, 138, 0.14)",
-    edge: "rgba(91, 212, 138, 0.44)",
-    glow: "rgba(91, 212, 138, 0.35)",
-  },
-  moderate: {
-    label: "Moderate",
-    c: "#e3b341",
-    soft: "rgba(227, 179, 65, 0.15)",
-    edge: "rgba(227, 179, 65, 0.46)",
-    glow: "rgba(227, 179, 65, 0.35)",
-  },
-  poor: {
-    label: "Poor",
-    c: "#f2664a",
-    soft: "rgba(242, 102, 74, 0.16)",
-    edge: "rgba(242, 102, 74, 0.48)",
-    glow: "rgba(242, 102, 74, 0.38)",
-  },
+  excellent: { label: "Excellent", c: "#4ad6c0", soft: "#0f3733", top: "#114a43", mid: "#152422" },
+  good:      { label: "Good",      c: "#5bd48a", soft: "#14321f", top: "#154527", mid: "#15211b" },
+  moderate:  { label: "Moderate",  c: "#e3b341", soft: "#3a2c0c", top: "#523b10", mid: "#262015" },
+  poor:      { label: "Poor",      c: "#f2664a", soft: "#3a1a14", top: "#5a2117", mid: "#291817" },
 };
 
 const MODES = [
@@ -119,6 +163,10 @@ const HELP = {
   pill:
     "Current operating mode combined with device AQI category.\n"
     + "E.g. Auto · Excellent when PM2.5 stays at or below 12 μg/m³.",
+  link:
+    "Local UDP miio link between Home Assistant and the purifier.\n"
+    + "E.g. Local LAN means direct LAN control without Xiaomi cloud.\n"
+    + "Tap: opens fan.air_purifier details.",
   power:
     "Turns the bedroom air purifier fan on or off over the LAN.\n"
     + "E.g. Off stops the motor while particle sensors stay awake.\n"
@@ -227,137 +275,130 @@ const STYLE = `
   *, *::before, *::after { box-sizing: border-box; }
   :host {
     display: block;
-    --pm-bg: #11151d;
-    --pm-panel: #181e29;
-    --pm-tile: #141a24;
-    --pm-line: rgba(255, 255, 255, 0.08);
-    --pm-ink: #eef2f8;
-    --pm-mute: #8b95a7;
+    --pm-bg: ${BG};
+    --pm-panel: ${PANEL};
+    --pm-well: ${WELL};
+    --pm-edge: ${EDGE};
+    --pm-ink: ${TXT};
+    --pm-ink2: ${TXT2};
+    --pm-mute: ${MUTED};
+    --pm-dim: ${DIM};
     --pm-acc: #4ad6c0;
-    --pm-soft: rgba(74, 214, 192, 0.14);
-    --pm-edge: rgba(74, 214, 192, 0.44);
+    --pm-soft: #0f3733;
+    --pm-edge-a: rgba(74, 214, 192, 0.53);
+    --pm-ring: rgba(74, 214, 192, 0.2);
     --pm-glow: rgba(74, 214, 192, 0.35);
-    --pm-ok: #46b978;
-    --pm-warn: #ffa600;
-    --pm-bad: #e05252;
+    --pm-ctl: #4ad6c0;
+    --pm-ctl-soft: #0f3733;
+    --pm-ctl-edge: rgba(74, 214, 192, 0.47);
+    --pm-ctl-ring: rgba(74, 214, 192, 0.18);
+    --pm-ctl-glow: rgba(74, 214, 192, 0.35);
+    --pm-act-edge: rgba(74, 214, 192, 0.24);
+    --pm-ok: ${OK};
+    --pm-warn: ${WARN};
+    --pm-bad: ${BAD};
     font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-    color: var(--pm-ink);
+    color: ${TXT};
   }
   ha-card {
-    background: var(--pm-bg) !important;
-    --ha-card-background: var(--pm-bg);
-    --ha-card-border-color: var(--pm-line);
-    --ha-card-border-radius: 14px;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: ${BG} !important;
+    --ha-card-background: ${BG};
+    --ha-card-border-color: ${EDGE};
+    --ha-card-border-radius: 16px;
     --ha-card-box-shadow: none;
-    color: var(--pm-ink);
-    border: 1px solid var(--pm-line);
-    border-radius: 14px;
-    padding: 16px;
+    color: ${TXT};
+    border: 1px solid ${EDGE};
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     box-shadow: none;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 
-  .head {
+  .hero {
+    border: 1px solid ${EDGE};
+    border-radius: 16px;
+    overflow: hidden;
+    transition: background 0.6s ease;
+  }
+  .hero-body {
+    padding: 14px 16px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 12px;
-    padding-right: 40px;
-    margin-bottom: 14px;
+  }
+  .hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-right: 26px;
   }
   .title-wrap {
     min-width: 0;
+    flex: 1 1 auto;
     cursor: pointer;
-  }
-  .title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--pm-acc);
-    box-shadow: 0 0 8px var(--pm-glow);
-    flex-shrink: 0;
-    transition: background 0.25s ease, box-shadow 0.25s ease;
-  }
-  ha-card[data-off="1"] .dot,
-  ha-card[data-dead="1"] .dot {
-    background: #64748b;
-    box-shadow: none;
   }
   .title {
     margin: 0;
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: ${TXT};
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .title-wrap:hover .title {
+    text-decoration: underline;
+    text-decoration-color: ${DIM};
+    text-underline-offset: 3px;
   }
   .sub {
-    margin: 2px 0 0 18px;
+    margin: 4px 0 0;
     font-size: 12px;
-    color: var(--pm-mute);
+    color: ${MUTED};
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .head-right {
+  .badges {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     flex-shrink: 0;
   }
-  .pill {
+  .badge {
     font-size: 11px;
     font-weight: 600;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--pm-edge);
-    background: var(--pm-soft);
-    color: var(--pm-acc);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 6px;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
   }
-  ha-card[data-off="1"] .pill,
-  ha-card[data-dead="1"] .pill {
-    border-color: var(--pm-line);
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--pm-mute);
+  .badge[data-more] { cursor: pointer; }
+  #statusPill {
+    background: var(--pm-soft);
+    color: var(--pm-acc);
   }
-  .pwr-sw {
-    position: relative;
-    width: 40px;
-    height: 22px;
-    border-radius: 999px;
-    border: 1px solid var(--pm-line);
-    background: rgba(255, 255, 255, 0.1);
-    cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
-    padding: 0;
-    flex-shrink: 0;
+  ha-card[data-off="1"] #statusPill,
+  ha-card[data-dead="1"] #statusPill {
+    background: #1c2024;
+    color: ${MUTED};
   }
-  .pwr-sw::after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #ffffff;
-    transition: transform 0.15s ease;
-  }
-  .pwr-sw.on {
-    background: var(--pm-acc);
-    border-color: var(--pm-acc);
-  }
-  .pwr-sw.on::after {
-    transform: translateX(18px);
-  }
-  ha-card[data-dead="1"] .pwr-sw,
+  ha-card[data-dead="1"] .pwr,
+  ha-card[data-dead="1"] .step-btn,
   ha-card[data-dead="1"] .ctl-panel {
     opacity: 0.45;
   }
@@ -366,18 +407,16 @@ const STYLE = `
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 12px;
-    border-radius: 10px;
-    margin-bottom: 12px;
-    font-size: 12px;
+    padding: 10px 16px;
+    font-size: 12.5px;
     line-height: 1.35;
-    border: 1px solid rgba(255, 166, 0, 0.38);
-    background: rgba(255, 166, 0, 0.12);
-    color: #fde68a;
+    border-top: 1px solid #3d2e12;
+    background: #2a1f0c;
+    color: #f0d79a;
   }
   .banner.bad {
-    border-color: rgba(224, 82, 82, 0.45);
-    background: rgba(224, 82, 82, 0.14);
+    border-top-color: #4a201d;
+    background: #2e1514;
     color: #fecaca;
   }
   .banner.hidden { display: none; }
@@ -385,46 +424,35 @@ const STYLE = `
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: currentColor;
+    background: ${WARN};
     flex-shrink: 0;
   }
+  .banner.bad .banner-dot { background: ${BAD}; }
 
   .hero-row {
     display: grid;
-    grid-template-columns: 164px 1fr;
-    gap: 12px;
-    margin-bottom: 12px;
-    align-items: stretch;
+    grid-template-columns: 174px 1fr;
+    gap: 14px;
+    align-items: center;
+  }
+  .dial-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
   }
   .dial-card {
     position: relative;
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
-    border-radius: 12px;
-    padding: 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
     cursor: pointer;
-  }
-  .dial-card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 50% 45%, var(--pm-soft), transparent 72%);
-    pointer-events: none;
-    transition: opacity 0.3s ease;
-  }
-  ha-card[data-off="1"] .dial-card::before,
-  ha-card[data-dead="1"] .dial-card::before {
-    opacity: 0.2;
   }
   .dial-box {
     position: relative;
-    width: 140px;
-    height: 140px;
+    width: 152px;
+    height: 152px;
   }
   .dial-box svg {
     width: 100%;
@@ -436,14 +464,18 @@ const STYLE = `
     opacity: 0;
     transform-box: fill-box;
     transform-origin: center;
-    transition: opacity 0.35s ease;
+    transition: opacity 0.4s ease;
   }
   .fx-ring.on {
-    opacity: 0.65;
+    opacity: 0.55;
     animation: purSpin var(--spin-s, 14s) linear infinite;
   }
   @keyframes purSpin {
     to { transform: rotate(360deg); }
+  }
+  #dialArc {
+    filter: drop-shadow(0 0 12px var(--pm-glow));
+    transition: opacity 0.3s ease;
   }
   .dial-c {
     position: absolute;
@@ -453,53 +485,117 @@ const STYLE = `
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 0 14%;
+    padding: 0 13%;
+    gap: 2px;
   }
   .dial-k {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--pm-acc);
-    margin-bottom: 1px;
+    letter-spacing: 0.02em;
+    color: var(--pm-ctl);
   }
-  ha-card[data-off="1"] .dial-k,
-  ha-card[data-dead="1"] .dial-k { color: var(--pm-mute); }
+  ha-card[data-off="1"] .dial-k { color: ${TXT2}; }
+  ha-card[data-dead="1"] .dial-k { color: ${MUTED}; }
   .dial-vrow {
     display: flex;
     align-items: baseline;
     gap: 2px;
   }
   .dial-v {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 34px;
-    font-weight: 600;
+    font-family: var(--mono);
+    font-size: 40px;
+    font-weight: 500;
     line-height: 1;
     letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
   }
   .dial-u {
-    font-size: 10.5px;
-    color: var(--pm-mute);
+    font-size: 11px;
+    color: ${MUTED};
     align-self: flex-start;
-    margin-top: 3px;
+    margin-top: 0.35em;
   }
   .dial-sub {
+    font-family: var(--mono);
     font-size: 11px;
-    color: var(--pm-mute);
-    margin-top: 4px;
+    color: ${MUTED};
+    margin-top: 2px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
+
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-btn {
+    appearance: none;
+    width: 34px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid ${BTN_EDGE};
+    background: ${BTN_BG};
+    color: ${TXT};
+    font-family: inherit;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    flex-shrink: 0;
+    transition: background 0.15s ease;
+  }
+  .step-btn:hover { background: #262c30; }
+  .pwr {
+    appearance: none;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid ${BTN_EDGE};
+    background: ${BTN_BG};
+    color: ${MUTED};
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    user-select: none;
+    flex-shrink: 0;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .pwr.on {
+    background: var(--pm-soft);
+    color: var(--pm-acc);
+    border-color: var(--pm-edge-a);
+    box-shadow: 0 0 0 1px var(--pm-ring), 0 4px 14px var(--pm-glow);
+  }
+  .pdot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    background: #555b61;
+  }
+  .pwr.on .pdot { background: var(--pm-acc); }
 
   .tiles-2x2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    align-self: stretch;
   }
   .tile {
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
+    background: rgba(21, 25, 28, 0.82);
+    border: 1px solid ${EDGE};
     border-radius: 10px;
-    padding: 10px 11px;
+    padding: 10px 12px;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -507,53 +603,54 @@ const STYLE = `
     cursor: pointer;
     transition: border-color 0.15s ease;
   }
-  .tile:hover { border-color: rgba(255, 255, 255, 0.2); }
+  .tile:hover { border-color: #39404a; }
   .tile-k {
     font-size: 10.5px;
-    color: var(--pm-mute);
+    color: ${DIM};
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    margin-bottom: 4px;
   }
   .tile-v {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 18px;
-    font-weight: 600;
+    font-family: var(--mono);
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
+    margin-top: 5px;
+    color: ${TXT};
   }
   .tile-s {
     margin-top: 3px;
     font-size: 11px;
-    color: var(--pm-mute);
+    color: ${MUTED};
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .gauge-card {
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
+    background: rgba(21, 25, 28, 0.82);
+    border: 1px solid ${EDGE};
     border-radius: 10px;
-    padding: 11px 12px;
-    margin-bottom: 12px;
+    padding: 10px 12px;
   }
   .gauge-head {
     display: flex;
     justify-content: space-between;
     font-size: 11px;
-    color: var(--pm-mute);
-    margin-bottom: 7px;
+    color: ${MUTED};
+    margin-bottom: 6px;
   }
   .gauge-wrap {
     position: relative;
-    padding: 5px 0 16px;
+    padding: 5px 0 15px;
   }
   .gauge-track {
     height: 10px;
     border-radius: 999px;
     background: ${rampCss(AQI_EDGES, AQI_FADE)};
-    opacity: 0.88;
+    opacity: 0.9;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   }
   .needle {
@@ -573,9 +670,9 @@ const STYLE = `
     position: relative;
     height: 13px;
     margin-top: 3px;
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-family: var(--mono);
     font-size: 10px;
-    color: var(--pm-mute);
+    color: ${DIM};
   }
   .tick-lbl {
     position: absolute;
@@ -585,229 +682,211 @@ const STYLE = `
   .tick-lbl.first { transform: translateX(0); }
   .tick-lbl.last { transform: translateX(-100%); }
 
+  .ctl-panel,
+  .panel {
+    background: ${PANEL};
+    border: 1px solid ${EDGE};
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
   .ctl-panel {
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 12px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 13px;
     transition: opacity 0.2s ease;
   }
-  ha-card[data-off="1"] .ctl-panel { opacity: 0.65; }
-  .ctl-hd {
+  ha-card[data-off="1"] .ctl-panel { opacity: 0.72; }
+  .ctl-hd,
+  .panel-hd {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+  }
+  .panel-hd { margin-bottom: 10px; }
+  .panel-t {
+    font-size: 14px;
+    font-weight: 600;
+    color: ${TXT};
+  }
+  .panel-n {
+    font-size: 12px;
+    color: ${DIM};
   }
   .ctl-lbl {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--pm-mute);
+    color: ${DIM};
   }
   .ctl-meta {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 11.5px;
-    color: var(--pm-mute);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: ${MUTED};
   }
 
   .seg-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: 8px;
   }
   .seg-3 {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
     padding: 4px;
-    background: var(--pm-tile);
-    border: 1px solid var(--pm-line);
-    border-radius: 10px;
+    background: ${INPUT_BG};
+    border: 1px solid ${INPUT_EDGE};
+    border-radius: 12px;
   }
   .pill-btn {
     appearance: none;
-    border: 1px solid var(--pm-line);
-    background: var(--pm-tile);
-    color: var(--pm-mute);
-    border-radius: 9px;
-    padding: 8px 6px;
+    border: 1px solid #2e3439;
+    background: #191d20;
+    color: ${TXT2};
+    border-radius: 11px;
+    padding: 9px 6px;
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     text-align: center;
   }
-  .pill-btn:hover { color: var(--pm-ink); border-color: rgba(255, 255, 255, 0.18); }
+  .pill-btn:hover { color: ${TXT}; border-color: #3f464c; }
   .pill-btn.active {
     background: var(--pm-soft);
-    border-color: var(--pm-edge);
+    border-color: var(--pm-edge-a);
     color: var(--pm-acc);
+    box-shadow: 0 0 0 1px var(--pm-ring), 0 4px 14px var(--pm-glow);
   }
 
   .seg-item {
     appearance: none;
     border: 0;
     background: transparent;
-    color: var(--pm-mute);
-    border-radius: 7px;
-    padding: 7px 6px;
+    color: ${MUTED};
+    border-radius: 9px;
+    padding: 8px 6px;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
+    transition: background 0.18s ease, color 0.18s ease;
     text-align: center;
   }
-  .seg-item:hover { color: var(--pm-ink); }
+  .seg-item:hover { color: ${TXT}; }
   .seg-item.active {
-    background: var(--pm-soft);
-    color: var(--pm-acc);
+    background: var(--pm-ctl-soft);
+    color: var(--pm-ctl);
   }
 
-  .fav-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .fine-wrap {
+    padding: 10px 0 2px;
   }
-  .step-btn {
-    appearance: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    border: 1px solid var(--pm-line);
-    background: var(--pm-tile);
-    color: var(--pm-ink);
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-  }
-  .step-btn:hover { background: #202838; }
   .fav-range {
     -webkit-appearance: none;
     appearance: none;
-    flex: 1;
+    width: 100%;
     height: 6px;
-    border-radius: 999px;
-    background: #232c3b;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--pm-ctl) var(--fav-pct, 0%), #22282c var(--fav-pct, 0%));
     outline: none;
     cursor: pointer;
+    display: block;
   }
   .fav-range::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: #ffffff;
-    border: 2px solid var(--pm-bg);
-    box-shadow: 0 0 6px var(--pm-glow);
+    border: 2px solid ${BG};
+    box-shadow: none;
     cursor: grab;
   }
   .fav-range::-moz-range-thumb {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: #ffffff;
-    border: 2px solid var(--pm-bg);
-    box-shadow: 0 0 6px var(--pm-glow);
+    border: 2px solid ${BG};
+    box-shadow: none;
     cursor: grab;
   }
 
   .feat-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 10px;
   }
   .feat-btn {
     appearance: none;
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
-    border-radius: 10px;
-    padding: 9px 8px;
-    color: var(--pm-mute);
+    background: ${WELL};
+    border: 1px solid ${INPUT_EDGE};
+    border-radius: 12px;
+    padding: 11px 12px;
+    color: ${MUTED};
     font-family: inherit;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    transition: all 0.15s ease;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
     text-align: left;
   }
-  .feat-btn:hover { border-color: rgba(255, 255, 255, 0.18); color: var(--pm-ink); }
+  .feat-btn:hover { border-color: #3f464c; color: ${TXT}; }
   .feat-btn.on {
-    background: var(--pm-soft);
-    border-color: var(--pm-edge);
-    color: var(--pm-ink);
-  }
-  .feat-top {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    background: var(--pm-ctl-soft);
+    border-color: var(--pm-ctl-edge);
+    color: ${TXT};
+    box-shadow: 0 0 0 1px var(--pm-ctl-ring), 0 3px 12px var(--pm-ctl-glow);
   }
   .mini-pill {
-    width: 24px;
-    height: 13px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
+    width: 30px;
+    height: 18px;
+    border-radius: 18px;
+    background: #3a4146;
+    padding: 2.5px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
     position: relative;
-    transition: background 0.15s ease;
+    flex: none;
+    transition: background 0.2s ease;
   }
   .mini-pill::after {
     content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 9px;
-    height: 9px;
+    width: 13px;
+    height: 13px;
     border-radius: 50%;
     background: #ffffff;
-    transition: transform 0.15s ease;
+    transition: transform 0.2s ease;
   }
-  .feat-btn.on .mini-pill { background: var(--pm-acc); }
-  .feat-btn.on .mini-pill::after { transform: translateX(11px); }
+  .feat-btn.on .mini-pill { background: var(--pm-ctl); }
+  .feat-btn.on .mini-pill::after { transform: translateX(12px); }
+  .feat-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .feat-state {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 10px;
-    color: var(--pm-mute);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: ${DIM};
+    flex-shrink: 0;
   }
-  .feat-btn.on .feat-state { color: var(--pm-acc); }
+  .feat-btn.on .feat-state { color: var(--pm-ctl); }
 
-  .screen-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: var(--pm-panel);
-    border: 1px solid var(--pm-line);
-    border-radius: 10px;
-    padding: 8px 11px;
-    margin-bottom: 12px;
-  }
-  .screen-row .seg-3 {
-    flex: 0 0 210px;
-    padding: 3px;
-  }
-  .screen-row .seg-item { padding: 5px 6px; font-size: 11.5px; }
-
-  .drawer {
-    border-top: 1px solid var(--pm-line);
-    padding-top: 10px;
+  .panel.drawer {
+    padding: 12px 16px;
   }
   .drawer-toggle {
     appearance: none;
@@ -817,51 +896,59 @@ const STYLE = `
     justify-content: space-between;
     background: transparent;
     border: 0;
-    color: var(--pm-mute);
+    color: ${TXT};
     font-family: inherit;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 600;
-    padding: 4px 2px;
+    padding: 2px 0;
     cursor: pointer;
   }
-  .drawer-toggle:hover { color: var(--pm-ink); }
   .drawer-summary {
     display: flex;
     align-items: center;
     gap: 8px;
   }
+  #drawerArrow {
+    color: ${MUTED};
+    font-family: var(--mono);
+    font-size: 14px;
+  }
   .drawer-body {
     margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid ${HAIR};
     display: flex;
     flex-direction: column;
     gap: 10px;
   }
   .drawer-body.hidden { display: none; }
   .fcard {
-    background: var(--pm-tile);
-    border: 1px solid var(--pm-line);
+    background: ${WELL};
+    border: 1px solid ${EDGE};
     border-radius: 10px;
-    padding: 10px 12px;
+    padding: 11px 12px;
     cursor: pointer;
+    transition: border-color 0.15s ease;
   }
-  .fcard:hover { border-color: rgba(255, 255, 255, 0.2); }
+  .fcard:hover { border-color: #39404a; }
   .fcard-hd {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     font-size: 12px;
-    margin-bottom: 7px;
+    color: ${TXT2};
+    margin-bottom: 8px;
   }
   .fbar {
     height: 7px;
-    border-radius: 999px;
-    background: #222834;
+    border-radius: 7px;
+    background: #22282c;
     overflow: hidden;
   }
   .fbar > div {
     height: 100%;
-    border-radius: 999px;
-    transition: width 0.3s ease, background 0.25s ease;
+    border-radius: 7px;
+    transition: width 0.4s ease, background 0.3s ease;
   }
   .maint-grid {
     display: grid;
@@ -869,19 +956,26 @@ const STYLE = `
     gap: 8px;
   }
   .mwell {
-    background: var(--pm-tile);
-    border: 1px solid var(--pm-line);
-    border-radius: 8px;
-    padding: 7px 9px;
+    background: ${WELL};
+    border: 1px solid ${EDGE};
+    border-radius: 10px;
+    padding: 9px 11px;
     cursor: pointer;
+    transition: border-color 0.15s ease;
   }
-  .mwell:hover { border-color: rgba(255, 255, 255, 0.2); }
-  .mwell-k { font-size: 10.5px; color: var(--pm-mute); }
+  .mwell:hover { border-color: #39404a; }
+  .mwell-k {
+    font-size: 10.5px;
+    color: ${DIM};
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
   .mwell-v {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 13px;
-    font-weight: 600;
-    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    font-weight: 500;
+    color: ${TXT};
+    margin-top: 4px;
   }
 
   .actions {
@@ -891,72 +985,75 @@ const STYLE = `
   }
   button.btn {
     flex: 1 1 auto;
-    min-height: 34px;
-    border-radius: 9px;
-    border: 1px solid var(--pm-line);
-    background: var(--pm-tile);
-    color: var(--pm-ink);
+    min-height: 36px;
+    border-radius: 11px;
+    border: 1px solid ${INPUT_EDGE};
+    background: #191d20;
+    color: ${TXT2};
     font-family: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 500;
-    padding: 7px 10px;
+    padding: 8px 12px;
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
   }
-  button.btn:hover { background: #202838; }
+  button.btn:hover { background: #1f2429; border-color: #4d565c; color: ${TXT}; }
   button.btn.confirm {
-    background: rgba(224, 82, 82, 0.22);
-    border-color: rgba(224, 82, 82, 0.65);
+    background: #3a1414;
+    border-color: rgba(242, 102, 74, 0.55);
     color: #fecaca;
   }
   button.btn.primary {
-    background: var(--pm-soft);
-    border-color: var(--pm-edge);
-    color: var(--pm-acc);
+    border-color: var(--pm-act-edge);
+    color: var(--pm-ctl);
+  }
+  button.btn.primary:hover {
+    background: var(--pm-ctl-soft);
+    border-color: var(--pm-ctl);
   }
 
   @media (prefers-reduced-motion: reduce) {
     .fx-ring.on { animation: none !important; }
   }
   @media (max-width: 540px) {
-    ha-card { padding: 12px; }
-    .head { padding-right: 34px; gap: 8px; margin-bottom: 10px; }
-    .title { font-size: 14px; }
-    .sub { font-size: 11px; margin-left: 16px; }
-    .head-right { gap: 7px; }
-    .pill { font-size: 10px; padding: 3px 7px; }
-    .pwr-sw { width: 36px; height: 20px; }
-    .pwr-sw::after { width: 14px; height: 14px; }
-    .pwr-sw.on::after { transform: translateX(16px); }
-    .hero-row { grid-template-columns: 118px 1fr; gap: 8px; margin-bottom: 10px; }
-    .dial-card { padding: 6px; }
-    .dial-box { width: 104px; height: 104px; }
+    ha-card { padding: 10px; gap: 10px; }
+    .hero-body { padding: 12px; gap: 10px; }
+    .hero-top { gap: 8px; padding-right: 26px; }
+    .title { font-size: 15px; }
+    .sub { font-size: 11px; }
+    .badges { gap: 4px; }
+    .badge { font-size: 10px; padding: 3px 6px; }
+    .hero-row { grid-template-columns: 116px 1fr; gap: 10px; }
+    .dial-col { gap: 7px; }
+    .dial-box { width: 108px; height: 108px; }
     .dial-k { font-size: 9.5px; }
-    .dial-v { font-size: 25px; }
+    .dial-v { font-size: 27px; }
     .dial-u { font-size: 9px; margin-top: 2px; }
-    .dial-sub { font-size: 9.5px; margin-top: 2px; }
+    .dial-sub { font-size: 9.5px; }
+    .steps { gap: 4px; }
+    .step-btn { width: 26px; height: 28px; border-radius: 9px; font-size: 15px; }
+    .pwr { height: 28px; padding: 0 9px; border-radius: 9px; font-size: 11px; gap: 5px; }
+    .pdot { width: 6px; height: 6px; }
     .tiles-2x2 { gap: 6px; }
     .tile { padding: 7px 8px; }
-    .tile-k { font-size: 9.5px; margin-bottom: 2px; }
-    .tile-v { font-size: 14px; }
-    .tile-s { font-size: 10px; margin-top: 2px; }
-    .gauge-card { padding: 9px 10px; margin-bottom: 10px; }
-    .ctl-panel { padding: 10px; gap: 9px; margin-bottom: 10px; }
-    .pill-btn { padding: 7px 4px; font-size: 11.5px; }
-    .seg-item { padding: 6px 3px; font-size: 10.5px; white-space: nowrap; }
-    .feat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
-    .feat-btn { padding: 7px 6px; font-size: 10px; gap: 4px; }
-    .feat-top { gap: 3px; }
-    .mini-pill { width: 20px; height: 11px; flex-shrink: 0; }
-    .mini-pill::after { width: 7px; height: 7px; }
-    .feat-btn.on .mini-pill::after { transform: translateX(9px); }
-    .screen-row { flex-direction: row; align-items: center; padding: 7px 10px; gap: 8px; margin-bottom: 10px; }
-    .screen-row .seg-3 { flex: 0 1 180px; }
+    .tile-k { font-size: 9.5px; }
+    .tile-v { font-size: 13px; margin-top: 3px; }
+    .tile-s { font-size: 9.5px; margin-top: 2px; }
+    .gauge-card { padding: 8px 10px; }
+    .ctl-panel, .panel { padding: 12px; }
+    .ctl-panel { gap: 10px; }
+    .pill-btn { padding: 8px 4px; font-size: 11.5px; }
+    .seg-item { padding: 6px 3px; font-size: 11px; white-space: nowrap; }
+    .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .feat-btn { padding: 9px 9px; gap: 7px; font-size: 11px; }
+    .mini-pill { width: 24px; height: 14px; padding: 2px; }
+    .mini-pill::after { width: 10px; height: 10px; }
+    .feat-btn.on .mini-pill::after { transform: translateX(10px); }
     .maint-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .mwell { padding: 6px 7px; }
+    .mwell { padding: 7px 8px; }
     .mwell-k { font-size: 9.5px; }
     .mwell-v { font-size: 11.5px; }
-    button.btn { font-size: 11px; padding: 6px 8px; min-height: 32px; }
+    button.btn { font-size: 11.5px; padding: 7px 8px; min-height: 32px; }
   }
 `;
 
@@ -1082,98 +1179,111 @@ class AirPurifierConsoleCard extends HTMLElement {
   }
 
   _build() {
+    installFonts();
     const c = this._config;
     const root = this.shadowRoot;
     root.innerHTML = `<style>${STYLE}</style>`;
 
     const card = document.createElement("ha-card");
     card.innerHTML = `
-      <div class="head">
-        <div class="title-wrap" data-more="${c.fan}">
-          <div class="title-row">
-            <span class="dot"></span>
-            <h2 class="title"></h2>
+      <div class="hero" id="purHero">
+        <div class="hero-body">
+          <div class="hero-top">
+            <div class="title-wrap" data-more="${c.fan}">
+              <h2 class="title"></h2>
+              <div class="sub"></div>
+            </div>
+            <div class="badges">
+              <span class="badge pill" id="statusPill">—</span>
+              <span class="badge" id="linkBadge" data-more="${c.fan}">—</span>
+            </div>
           </div>
-          <div class="sub"></div>
-        </div>
-        <div class="head-right">
-          <span class="pill" id="statusPill">—</span>
-          <button type="button" class="pwr-sw" id="btnPower" role="switch" aria-checked="false" aria-label="Power"></button>
-        </div>
-      </div>
 
-      <div class="banner hidden" id="banner">
-        <span class="banner-dot"></span>
-        <span id="bannerText"></span>
-      </div>
-
-      <div class="hero-row">
-        <div class="dial-card" id="dialCard" data-more="${c.pm25}">
-          <div class="dial-box">
-            <svg viewBox="0 0 160 160">
-              <defs>
-                <linearGradient id="purGrad" gradientUnits="userSpaceOnUse" x1="16" y1="144" x2="144" y2="16">
-                  <stop offset="0%" stop-color="#4AD6C0"></stop>
-                  <stop offset="35%" stop-color="#5BD48A"></stop>
-                  <stop offset="70%" stop-color="#E3B341"></stop>
-                  <stop offset="100%" stop-color="#F2664A"></stop>
-                </linearGradient>
-              </defs>
-              <circle id="fxRing" class="fx-ring" cx="80" cy="80" r="71" fill="none" stroke="#4ad6c0" stroke-width="1.5" stroke-dasharray="3 8"></circle>
-              <path id="dialTrack" fill="none" stroke="#252c38" stroke-width="9" stroke-linecap="round"></path>
-              <path id="dialArc" fill="none" stroke="url(#purGrad)" stroke-width="9" stroke-linecap="round"></path>
-              <circle id="dialKnob" r="7" fill="#eef2f8" stroke="#11151d" stroke-width="2.5"></circle>
-            </svg>
-            <div class="dial-c">
-              <div class="dial-k" id="dialAqi">—</div>
-              <div class="dial-vrow">
-                <span class="dial-v" id="dialPm25">—</span>
-                <span class="dial-u">μg/m³</span>
+          <div class="hero-row">
+            <div class="dial-col">
+              <div class="dial-card" id="dialCard" data-more="${c.pm25}">
+                <div class="dial-box">
+                  <svg viewBox="0 0 220 220">
+                    <defs>
+                      <linearGradient id="purGrad" gradientUnits="userSpaceOnUse" x1="22" y1="198" x2="198" y2="22">
+                        <stop offset="0%" stop-color="#4AD6C0"></stop>
+                        <stop offset="35%" stop-color="#5BD48A"></stop>
+                        <stop offset="70%" stop-color="#E3B341"></stop>
+                        <stop offset="100%" stop-color="#F2664A"></stop>
+                      </linearGradient>
+                    </defs>
+                    <circle id="fxRing" class="fx-ring" cx="110" cy="110" r="102" fill="none" stroke="#4ad6c0" stroke-width="1.5" stroke-dasharray="3 9"></circle>
+                    <path id="dialTrack" fill="none" stroke="#2b3137" stroke-width="14" stroke-linecap="round"></path>
+                    <path id="dialArc" fill="none" stroke="url(#purGrad)" stroke-width="14" stroke-linecap="round"></path>
+                    <circle id="dialKnob" r="9" fill="${TXT}" stroke="${BG}" stroke-width="3"></circle>
+                  </svg>
+                  <div class="dial-c">
+                    <div class="dial-k" id="dialAqi">—</div>
+                    <div class="dial-vrow">
+                      <span class="dial-v" id="dialPm25">—</span>
+                      <span class="dial-u">μg/m³</span>
+                    </div>
+                    <div class="dial-sub" id="dialModeSub">—</div>
+                  </div>
+                </div>
               </div>
-              <div class="dial-sub" id="dialModeSub">—</div>
+
+              <div class="steps" id="stepRow">
+                <button type="button" class="step-btn" id="favMinus" aria-label="Decrease favorite level">−</button>
+                <button type="button" class="pwr" id="btnPower" role="switch" aria-checked="false" aria-label="Power">
+                  <span class="pdot" id="pwrDot"></span>
+                  <span id="pwrLabel">—</span>
+                </button>
+                <button type="button" class="step-btn" id="favPlus" aria-label="Increase favorite level">+</button>
+              </div>
+            </div>
+
+            <div class="tiles-2x2">
+              <div class="tile" id="tilePm1" data-more="${c.pm1}">
+                <div class="tile-k">PM1</div>
+                <div class="tile-v" id="valPm1">—</div>
+                <div class="tile-s">Ultrafine smoke</div>
+              </div>
+              <div class="tile" id="tilePm10" data-more="${c.pm10}">
+                <div class="tile-k">PM10</div>
+                <div class="tile-v" id="valPm10">—</div>
+                <div class="tile-s">Dust &amp; pollen</div>
+              </div>
+              <div class="tile" id="tileClimate" data-more="${c.temp}">
+                <div class="tile-k">Climate</div>
+                <div class="tile-v" id="valClimate">—</div>
+                <div class="tile-s">Built-in sensor</div>
+              </div>
+              <div class="tile" id="tileRpm" data-more="${c.rpm}">
+                <div class="tile-k">Motor</div>
+                <div class="tile-v" id="valRpm">—</div>
+                <div class="tile-s" id="subMotor">Brushless fan</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="gauge-card" id="gaugeCard">
+            <div class="gauge-head">
+              <span>Air Quality Band (PM2.5 μg/m³)</span>
+              <span id="gaugeBandText">—</span>
+            </div>
+            <div class="gauge-wrap">
+              <div class="gauge-track"></div>
+              <div class="needle hidden" id="gaugeNeedle"></div>
+              <div class="ticks">
+                <span class="tick-lbl first" style="left: 0%">0</span>
+                <span class="tick-lbl" style="left: 16%">12</span>
+                <span class="tick-lbl" style="left: 40%">35</span>
+                <span class="tick-lbl" style="left: 72%">75</span>
+                <span class="tick-lbl last" style="left: 100%">150+</span>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="tiles-2x2">
-          <div class="tile" id="tilePm1" data-more="${c.pm1}">
-            <div class="tile-k">PM1</div>
-            <div class="tile-v" id="valPm1">—</div>
-            <div class="tile-s">Ultrafine smoke</div>
-          </div>
-          <div class="tile" id="tilePm10" data-more="${c.pm10}">
-            <div class="tile-k">PM10</div>
-            <div class="tile-v" id="valPm10">—</div>
-            <div class="tile-s">Dust &amp; pollen</div>
-          </div>
-          <div class="tile" id="tileClimate" data-more="${c.temp}">
-            <div class="tile-k">Climate</div>
-            <div class="tile-v" id="valClimate">—</div>
-            <div class="tile-s">Built-in sensor</div>
-          </div>
-          <div class="tile" id="tileRpm" data-more="${c.rpm}">
-            <div class="tile-k">Motor</div>
-            <div class="tile-v" id="valRpm">—</div>
-            <div class="tile-s" id="subMotor">Brushless fan</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="gauge-card" id="gaugeCard">
-        <div class="gauge-head">
-          <span>Air Quality Band (PM2.5 μg/m³)</span>
-          <span id="gaugeBandText">—</span>
-        </div>
-        <div class="gauge-wrap">
-          <div class="gauge-track"></div>
-          <div class="needle hidden" id="gaugeNeedle"></div>
-          <div class="ticks">
-            <span class="tick-lbl first" style="left: 0%">0</span>
-            <span class="tick-lbl" style="left: 16%">12</span>
-            <span class="tick-lbl" style="left: 40%">35</span>
-            <span class="tick-lbl" style="left: 72%">75</span>
-            <span class="tick-lbl last" style="left: 100%">150+</span>
-          </div>
+        <div class="banner hidden" id="banner">
+          <span class="banner-dot"></span>
+          <span id="bannerText"></span>
         </div>
       </div>
 
@@ -1192,7 +1302,7 @@ class AirPurifierConsoleCard extends HTMLElement {
 
         <div>
           <div class="ctl-hd">
-            <span class="ctl-lbl">Manual Speed</span>
+            <span class="ctl-lbl">Manual speed</span>
             <span class="ctl-meta" id="speedMeta">—</span>
           </div>
           <div class="seg-3" id="speedBar">
@@ -1204,48 +1314,56 @@ class AirPurifierConsoleCard extends HTMLElement {
 
         <div>
           <div class="ctl-hd">
-            <span class="ctl-lbl">Favorite Level (0–11)</span>
+            <span class="ctl-lbl">Favorite level (0–11)</span>
             <span class="ctl-meta" id="favMeta">—</span>
           </div>
-          <div class="fav-row">
-            <button type="button" class="step-btn" id="favMinus" aria-label="Decrease favorite level">−</button>
+          <div class="fine-wrap">
             <input type="range" class="fav-range" id="favSlider" min="0" max="11" step="1" value="11" aria-label="Favorite level">
-            <button type="button" class="step-btn" id="favPlus" aria-label="Increase favorite level">+</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="ctl-hd">
+            <span class="ctl-lbl">Screen brightness</span>
+            <span class="ctl-meta" id="screenMeta">—</span>
+          </div>
+          <div class="seg-3" id="screenBar">
+            ${SCREENS.map((opt) =>
+              `<button type="button" class="seg-item" data-screen="${opt}">${opt}</button>`
+            ).join("")}
           </div>
         </div>
       </div>
 
-      <div class="feat-grid" id="featGrid">
-        ${FEATURES.map(([key, lbl]) => `
-          <button type="button" class="feat-btn" data-feat="${key}">
-            <div class="feat-top"><span>${lbl}</span><span class="mini-pill"></span></div>
-            <span class="feat-state">—</span>
-          </button>
-        `).join("")}
-      </div>
-
-      <div class="screen-row">
-        <span class="ctl-lbl">OLED Screen</span>
-        <div class="seg-3" id="screenBar">
-          ${SCREENS.map((opt) =>
-            `<button type="button" class="seg-item" data-screen="${opt}">${opt}</button>`
-          ).join("")}
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-t">Unit features</div>
+          <div class="panel-n" id="featCount">—</div>
+        </div>
+        <div class="feat-grid" id="featGrid">
+          ${FEATURES.map(([key, lbl]) => `
+            <button type="button" class="feat-btn" data-feat="${key}">
+              <span class="mini-pill"></span>
+              <span class="feat-label">${lbl}</span>
+              <span class="feat-state">—</span>
+            </button>
+          `).join("")}
         </div>
       </div>
 
-      <div class="drawer">
+      <div class="panel drawer">
         <button type="button" class="drawer-toggle" id="drawerToggle" aria-expanded="false">
           <span class="drawer-summary">
-            <span>Filter &amp; Maintenance</span>
-            <span class="pill" id="drawerPill">—</span>
+            <span>Filter &amp; maintenance</span>
+            <span class="badge pill" id="drawerPill">—</span>
           </span>
           <span id="drawerArrow">+</span>
         </button>
         <div class="drawer-body hidden" id="drawerBody">
           <div class="fcard" id="filterCard" data-more="${c.filter}">
             <div class="fcard-hd">
-              <span>HEPA + Carbon Filter Life</span>
-              <span id="filterPct" style="font-family:'IBM Plex Mono',monospace;font-weight:600">—</span>
+              <span>HEPA + carbon filter life</span>
+              <span id="filterPct" style="font-family:var(--mono);font-weight:600">—</span>
             </div>
             <div class="fbar"><div id="filterBar" style="width:0%"></div></div>
           </div>
@@ -1281,11 +1399,14 @@ class AirPurifierConsoleCard extends HTMLElement {
 
     this._els = {
       card,
+      purHero: q("#purHero"),
       titleWrap: q(".title-wrap"),
       title: q(".title"),
       sub: q(".sub"),
       statusPill: q("#statusPill"),
+      linkBadge: q("#linkBadge"),
       btnPower: q("#btnPower"),
+      pwrLabel: q("#pwrLabel"),
       banner: q("#banner"),
       bannerText: q("#bannerText"),
       dialCard: q("#dialCard"),
@@ -1316,8 +1437,10 @@ class AirPurifierConsoleCard extends HTMLElement {
       favSlider: q("#favSlider"),
       favMinus: q("#favMinus"),
       favPlus: q("#favPlus"),
-      featBtns: qa("#featGrid .feat-btn"),
+      screenMeta: q("#screenMeta"),
       screenBtns: qa("#screenBar .seg-item"),
+      featCount: q("#featCount"),
+      featBtns: qa("#featGrid .feat-btn"),
       drawerToggle: q("#drawerToggle"),
       drawerPill: q("#drawerPill"),
       drawerArrow: q("#drawerArrow"),
@@ -1491,24 +1614,50 @@ class AirPurifierConsoleCard extends HTMLElement {
               : "poor";
     const meta = AQI_META[aqiKey] || AQI_META.excellent;
 
-    const accHex = pm25 !== null && !dead
-      ? ramp(bandPct(Math.max(0, pm25)), AQI_EDGES, AQI_FADE)
-      : meta.c;
+    const pct = pm25 !== null && !dead ? bandPct(Math.max(0, pm25)) : null;
+    const accHex = pct !== null ? ramp(pct, AQI_EDGES, AQI_FADE) : meta.c;
+    const softHex = pct !== null ? ramp(pct, SOFT_EDGES, AQI_FADE) : meta.soft;
+    const topHex = pct !== null ? ramp(pct, HERO_TOP_EDGES, AQI_FADE) : meta.top;
+    const midHex = pct !== null ? ramp(pct, HERO_MID_EDGES, AQI_FADE) : meta.mid;
     const [ar, ag, ab] = hexToRgb(accHex);
 
     els.card.setAttribute("data-dead", dead ? "1" : "0");
     els.card.setAttribute("data-off", !dead && !on ? "1" : "0");
 
+    els.purHero.style.background = dead
+      ? "linear-gradient(180deg, #17191c 0%, #121517 100%)"
+      : !on
+        ? "linear-gradient(180deg, #191d20 0%, #131619 100%)"
+        : `radial-gradient(130% 150% at 12% -10%, ${topHex} 0%, ${midHex} 45%, #14181b 100%)`;
+
     if (on) {
       els.card.style.setProperty("--pm-acc", accHex);
-      els.card.style.setProperty("--pm-soft", `rgba(${ar}, ${ag}, ${ab}, 0.14)`);
-      els.card.style.setProperty("--pm-edge", `rgba(${ar}, ${ag}, ${ab}, 0.45)`);
+      els.card.style.setProperty("--pm-soft", softHex);
+      els.card.style.setProperty("--pm-edge-a", `rgba(${ar}, ${ag}, ${ab}, 0.53)`);
+      els.card.style.setProperty("--pm-ring", `rgba(${ar}, ${ag}, ${ab}, 0.2)`);
       els.card.style.setProperty("--pm-glow", `rgba(${ar}, ${ag}, ${ab}, 0.35)`);
     } else {
-      els.card.style.setProperty("--pm-acc", "#8b95a7");
-      els.card.style.setProperty("--pm-soft", "rgba(255,255,255,0.06)");
-      els.card.style.setProperty("--pm-edge", "rgba(255,255,255,0.14)");
-      els.card.style.setProperty("--pm-glow", "rgba(0,0,0,0)");
+      els.card.style.setProperty("--pm-acc", dead ? "#5c616b" : DIM);
+      els.card.style.setProperty("--pm-soft", dead ? "#1c2024" : "#1f2428");
+      els.card.style.setProperty("--pm-edge-a", "rgba(255, 255, 255, 0.14)");
+      els.card.style.setProperty("--pm-ring", "rgba(0, 0, 0, 0)");
+      els.card.style.setProperty("--pm-glow", "rgba(0, 0, 0, 0)");
+    }
+
+    if (dead) {
+      els.card.style.setProperty("--pm-ctl", "#5c616b");
+      els.card.style.setProperty("--pm-ctl-soft", "#1c2024");
+      els.card.style.setProperty("--pm-ctl-edge", "rgba(255, 255, 255, 0.14)");
+      els.card.style.setProperty("--pm-ctl-ring", "rgba(0, 0, 0, 0)");
+      els.card.style.setProperty("--pm-ctl-glow", "rgba(0, 0, 0, 0)");
+      els.card.style.setProperty("--pm-act-edge", INPUT_EDGE);
+    } else {
+      els.card.style.setProperty("--pm-ctl", accHex);
+      els.card.style.setProperty("--pm-ctl-soft", softHex);
+      els.card.style.setProperty("--pm-ctl-edge", `rgba(${ar}, ${ag}, ${ab}, 0.47)`);
+      els.card.style.setProperty("--pm-ctl-ring", `rgba(${ar}, ${ag}, ${ab}, 0.18)`);
+      els.card.style.setProperty("--pm-ctl-glow", `rgba(${ar}, ${ag}, ${ab}, 0.35)`);
+      els.card.style.setProperty("--pm-act-edge", `rgba(${ar}, ${ag}, ${ab}, 0.24)`);
     }
 
     const modeName = dead
@@ -1520,11 +1669,17 @@ class AirPurifierConsoleCard extends HTMLElement {
           : (preset || "On");
     const pillText = dead ? "Offline" : on ? `${modeName} · ${meta.label}` : "Standby · Off";
     els.statusPill.textContent = pillText;
+    els.linkBadge.textContent = dead ? "Offline" : "Local LAN";
+    els.linkBadge.style.background = dead ? "#3a1414" : "#14321f";
+    els.linkBadge.style.color = dead ? BAD : OK;
+
     els.btnPower.classList.toggle("on", on);
     els.btnPower.setAttribute("aria-checked", on ? "true" : "false");
+    els.pwrLabel.textContent = dead ? "Offline" : on ? "On" : "Off";
 
     this._tip(els.titleWrap, c.name, pillText, "brand");
     this._tip(els.statusPill, "Status", pillText, "pill");
+    this._tip(els.linkBadge, "Link", els.linkBadge.textContent, "link");
     this._tip(els.btnPower, "Power", dead ? "offline" : on ? "on" : "off", "power");
 
     // Fault & filter alerts
@@ -1548,10 +1703,10 @@ class AirPurifierConsoleCard extends HTMLElement {
     }
 
     // Dial + RPM ring
-    const track = arcPath(80, 80, 62, 1);
+    const track = arcPath(110, 110, 86, 1);
     if (els.dialTrack.getAttribute("d") !== track.d) els.dialTrack.setAttribute("d", track.d);
     const frac = pm25 === null ? 0 : Math.min(1, Math.max(0.05, Math.log1p(Math.max(0, pm25)) / Math.log1p(150)));
-    const arc = arcPath(80, 80, 62, frac);
+    const arc = arcPath(110, 110, 86, frac);
     els.dialArc.setAttribute("d", arc.d);
     els.dialKnob.setAttribute("cx", arc.x.toFixed(1));
     els.dialKnob.setAttribute("cy", arc.y.toFixed(1));
@@ -1589,7 +1744,7 @@ class AirPurifierConsoleCard extends HTMLElement {
 
     // Air Quality Band Gauge
     els.gaugeBandText.textContent = pm25Txt;
-    els.gaugeBandText.style.color = on ? accHex : "#8b95a7";
+    els.gaugeBandText.style.color = on ? accHex : MUTED;
     if (pm25 !== null && !dead) {
       els.gaugeNeedle.classList.remove("hidden");
       els.gaugeNeedle.style.left = `${bandPct(Math.max(0, pm25)).toFixed(1)}%`;
@@ -1622,26 +1777,36 @@ class AirPurifierConsoleCard extends HTMLElement {
     });
 
     // Favorite 0-11
+    const favLive = this._live(c.fav_level);
     const liveFav = this._num(c.fav_level);
     const fav = this._favDraft !== null ? this._favDraft : liveFav;
     const favTxt = fav === null ? "—" : `Level ${fav.toFixed(0)} / 11 · ${rpmTxt}`;
+    const favPct = fav === null ? 0 : Math.max(0, Math.min(100, (fav / 11) * 100));
     els.favMeta.textContent = favTxt;
+    els.favSlider.style.setProperty("--fav-pct", `${favPct.toFixed(1)}%`);
     if (fav !== null && this.shadowRoot.activeElement !== els.favSlider) {
       els.favSlider.value = String(fav);
     }
+    els.favMinus.setAttribute("data-dead", dead || !favLive ? "1" : "0");
+    els.favPlus.setAttribute("data-dead", dead || !favLive ? "1" : "0");
     this._tip(els.favSlider, "Favorite level", favTxt, "fav_slider");
     this._tip(els.favMinus, "Favorite level down", fav === null ? "—" : `level ${fav.toFixed(0)}`, "fav_step");
     this._tip(els.favPlus, "Favorite level up", fav === null ? "—" : `level ${fav.toFixed(0)}`, "fav_step");
 
     // Features
+    let onFeats = 0;
     els.featBtns.forEach((btn, idx) => {
       const [key, label, helpKey] = FEATURES[idx];
       const live = this._live(c[key]);
       const isOn = live && this._st(c[key]).state === "on";
+      if (isOn) onFeats++;
       btn.classList.toggle("on", isOn);
       btn.querySelector(".feat-state").textContent = live ? (isOn ? "ON" : "OFF") : "—";
       this._tip(btn, label, live ? (isOn ? "on" : "off") : "offline", helpKey);
     });
+    els.featCount.textContent = dead
+      ? "unit offline — nothing to report"
+      : `${onFeats} of ${FEATURES.length} on`;
 
     // Screen brightness
     const scrLive = this._live(c.screen);
@@ -1649,6 +1814,7 @@ class AirPurifierConsoleCard extends HTMLElement {
     const activeScreen = scrLive && !scrOn
       ? "Off"
       : (this._live(c.brightness) ? String(this._st(c.brightness).state) : "");
+    els.screenMeta.textContent = activeScreen || "—";
     els.screenBtns.forEach((btn) => {
       const opt = btn.getAttribute("data-screen");
       const active = opt === activeScreen;
@@ -1662,7 +1828,7 @@ class AirPurifierConsoleCard extends HTMLElement {
     els.drawerArrow.textContent = this._drawerOpen ? "−" : "+";
 
     const fPctTxt = flife === null ? "—" : `${flife.toFixed(0)}%`;
-    const fCol = flife === null ? "#8b95a7" : flife <= 5 ? "var(--pm-bad)" : flife <= 15 ? "var(--pm-warn)" : "var(--pm-ok)";
+    const fCol = flife === null ? MUTED : flife <= 5 ? "var(--pm-bad)" : flife <= 15 ? "var(--pm-warn)" : "var(--pm-ok)";
     els.filterPct.textContent = fPctTxt;
     els.filterPct.style.color = fCol;
     els.filterBar.style.width = `${flife === null ? 0 : Math.max(0, Math.min(100, flife)).toFixed(1)}%`;
@@ -1674,22 +1840,17 @@ class AirPurifierConsoleCard extends HTMLElement {
     els.valUsed.textContent = usedTxt;
     els.valLeft.textContent = leftTxt;
     els.valFault.textContent = faultShow;
-    els.valFault.style.color = !faultLive ? "#8b95a7" : cleanFault ? "var(--pm-ok)" : "var(--pm-bad)";
+    els.valFault.style.color = !faultLive ? MUTED : cleanFault ? "var(--pm-ok)" : "var(--pm-bad)";
 
     const dStatus = !cleanFault ? "Fault" : lowFilter ? "Low" : "OK";
     els.drawerPill.textContent = `${fPctTxt} · ${dStatus}`;
-    const dColor = !cleanFault ? "var(--pm-bad)" : lowFilter ? "var(--pm-warn)" : "var(--pm-ok)";
+    const dColor = !cleanFault ? BAD : lowFilter ? WARN : OK;
     els.drawerPill.style.color = dColor;
-    els.drawerPill.style.borderColor = !cleanFault
-      ? "rgba(224, 82, 82, 0.45)"
-      : lowFilter
-        ? "rgba(255, 166, 0, 0.45)"
-        : "rgba(70, 185, 120, 0.45)";
     els.drawerPill.style.background = !cleanFault
-      ? "rgba(224, 82, 82, 0.14)"
+      ? "#3a1414"
       : lowFilter
-        ? "rgba(255, 166, 0, 0.14)"
-        : "rgba(70, 185, 120, 0.14)";
+        ? "#3a2c0c"
+        : "#14321f";
 
     this._tip(els.drawerToggle, "Filter & maintenance", `${fPctTxt} · ${dStatus}`, "drawer");
     this._tip(els.filterCard, "HEPA filter life", fPctTxt, "filter_card");
@@ -1731,5 +1892,5 @@ if (!window.customCards.some((c) => c.type === CARD)) {
 }
 
 console.info("%c " + CARD + " %c " + VERSION + " ",
-  "background:#11151d;color:#4ad6c0;font-weight:600",
-  "background:#181e29;color:#8b95a7");
+  "background:#0f1214;color:#4ad6c0;font-weight:600",
+  "background:#1a1e21;color:#9aa0a6");

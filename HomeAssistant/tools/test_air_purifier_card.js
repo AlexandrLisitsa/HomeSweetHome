@@ -16,7 +16,7 @@
 
 "use strict";
 
-const { fire, loadCard, mkHass, S } = require("./fake_dom");
+const { fire, loadCard, cardSource, mkHass, S } = require("./fake_dom");
 
 let pass = 0;
 const failures = [];
@@ -93,6 +93,16 @@ function mount(over) {
   check("needle sits in Excellent band (<=16%)", needleClean > 0 && needleClean <= 16);
   check("gauge-track uses smooth ramp linear-gradient (no stepped gz blocks)",
     m.q("style").textContent.includes("linear-gradient(90deg,") && !m.q(".gz"));
+  const css = m.q("style").textContent;
+  check("climate-console charcoal palette tokens used",
+    css.includes("#0f1214") && css.includes("#1a1e21") && css.includes("#15191c"));
+  check("shared IBM Plex font loader present",
+    cardSource("air-purifier-console-card.js").includes("ha-console-ibm-plex-fonts"));
+  check("hero uses ambient radial-gradient when on",
+    m.q("#purHero").style.background.includes("radial-gradient("));
+  eq("link badge shows Local LAN when online", m.q("#linkBadge").textContent, "Local LAN");
+  eq("power button shows On when running", m.q("#pwrLabel").textContent, "On");
+  eq("feature count shows 3 of 4 on", m.q("#featCount").textContent, "3 of 4 on");
 }
 
 {
@@ -128,6 +138,10 @@ function mount(over) {
     "sensor.air_purifier_motor_rpm": S("0"),
   });
   eq("off pill", m.q("#statusPill").textContent, "Standby · Off");
+  check("hero switches to linear-gradient when off",
+    m.q("#purHero").style.background.includes("linear-gradient("));
+  eq("power button shows Off in standby", m.q("#pwrLabel").textContent, "Off");
+  eq("link badge stays Local LAN in standby", m.q("#linkBadge").textContent, "Local LAN");
   check("fx ring stopped when off", !m.q("#fxRing").classList.contains("on"));
   eq("card marks off", m.q("ha-card").getAttribute("data-off"), "1");
 }
@@ -135,6 +149,11 @@ function mount(over) {
 {
   const m = mount({ "fan.air_purifier": S("unavailable") });
   eq("offline pill", m.q("#statusPill").textContent, "Offline");
+  eq("link badge shows Offline when unavailable", m.q("#linkBadge").textContent, "Offline");
+  eq("power button shows Offline when unavailable", m.q("#pwrLabel").textContent, "Offline");
+  check("hero switches to linear-gradient when offline",
+    m.q("#purHero").style.background.includes("linear-gradient("));
+  eq("feature count notes offline unit", m.q("#featCount").textContent, "unit offline — nothing to report");
   eq("card marks dead", m.q("ha-card").getAttribute("data-dead"), "1");
   check("offline banner shown", !m.q("#banner").classList.contains("hidden"));
 }

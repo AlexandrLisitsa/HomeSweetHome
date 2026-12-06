@@ -178,7 +178,7 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.25.0";
+const VERSION = "1.26.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1798,7 +1798,7 @@ dialog.panel {
 }
 dialog.panel[open] { display: flex; flex-direction: column; }
 dialog.panel.fill { height: min(820px, 90dvh); max-height: none; }
-dialog.panel.compact { width: min(600px, 94vw); background: #11151d; }
+dialog.panel.compact { width: min(600px, 94vw); background: #0f1214; }
 dialog.panel.compact .panel-close { top: 10px; right: 12px; width: 32px; height: 32px; }
 dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
