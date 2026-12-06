@@ -6,7 +6,7 @@
     "items": [
       {
         "id": "1f7842bdff194a86b0760a3b04ad05bc",
-        "url": "/local/dtek-shutdowns-card.js?v=2.19.2",
+        "url": "/local/dtek-shutdowns-card.js?v=2.20.4",
         "type": "module"
       },
       {
@@ -21,12 +21,12 @@
       },
       {
         "id": "4555f6320abe4636813c150ae8979526",
-        "url": "/local/climate-console-card.js?v=1.6.0",
+        "url": "/local/climate-console-card.js?v=1.7.0",
         "type": "module"
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.27.0",
+        "url": "/local/floorplan-card.js?v=1.27.1",
         "type": "module"
       },
       {

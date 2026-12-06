@@ -260,4 +260,101 @@ r = tgclient.session_check()
 check("no API credentials: a failure, not an exception",
       not r["ok"] and "TELEGRAM_API_ID" in r["error"], r)
 
+print("TelegramRuntime: one persistent client shared across listener and walks")
+os.environ["TELEGRAM_API_ID"], os.environ["TELEGRAM_API_HASH"] = "12345", "hash"
+
+
+class FakePersistentClient:
+    instances = []
+
+    def __init__(self):
+        self.connected = False
+        self.disconnected_count = 0
+        self.authorized = True
+        self.sent = []
+        self.msgs = [Msg(1, "Welcome", [["Status"]], out=False)]
+        self.next_id = 1
+        self._disc_evt = None
+        FakePersistentClient.instances.append(self)
+
+    async def connect(self):
+        self.connected = True
+        self._disc_evt = asyncio.Event()
+
+    async def is_user_authorized(self):
+        return self.authorized
+
+    async def get_me(self):
+        return types.SimpleNamespace(first_name="TestUser")
+
+    async def get_entity(self, name):
+        return name
+
+    async def get_messages(self, entity, limit=20, min_id=0, ids=None):
+        if ids is not None:
+            return next((m for m in self.msgs if m.id == ids), None)
+        got = [m for m in self.msgs if m.id > min_id]
+        return list(reversed(got))[:limit]
+
+    async def send_message(self, entity, text):
+        self.next_id += 1
+        m = Msg(self.next_id, text, out=True)
+        self.msgs.append(m)
+        self.sent.append(text)
+        self.next_id += 1
+        self.msgs.append(Msg(self.next_id, "Reply to " + text, [["OK"]], out=False))
+        return m
+
+    async def run_until_disconnected(self):
+        await self._disc_evt.wait()
+
+    async def disconnect(self):
+        self.connected = False
+        self.disconnected_count += 1
+        if self._disc_evt is not None:
+            self._disc_evt.set()
+
+
+attached = []
+
+
+async def fake_attach(client):
+    attached.append(client)
+
+
+rt = tgclient.start_runtime(on_connect=fake_attach, client_factory=FakePersistentClient)
+try:
+    deadline = time.monotonic() + 2
+    while not rt.connected and time.monotonic() < deadline:
+        time.sleep(0.01)
+    check("runtime connected and attached once",
+          rt.connected and len(attached) == 1 and len(FakePersistentClient.instances) == 1,
+          (rt.connected, len(attached), len(FakePersistentClient.instances)))
+
+    res_sess = tgclient.session_check()
+    check("session_check uses shared client without disconnecting",
+          res_sess == {"ok": True, "authorized": True}
+          and FakePersistentClient.instances[0].disconnected_count == 0,
+          (res_sess, FakePersistentClient.instances[0].disconnected_count))
+
+    async def sample_walk():
+        async with tgclient.conversation({}, "somebot") as walk:
+            replies = await walk.say("/start")
+            return {"ok": True, "reply": replies[0].raw_text}
+
+    res_walk = tgclient.blocking(sample_walk)
+    check("blocking walk reuses shared client and never disconnects it",
+          res_walk == {"ok": True, "reply": "Reply to /start"}
+          and len(FakePersistentClient.instances) == 1
+          and FakePersistentClient.instances[0].disconnected_count == 0,
+          (res_walk, len(FakePersistentClient.instances),
+           FakePersistentClient.instances[0].disconnected_count))
+finally:
+    tgclient.stop_runtime()
+
+check("stop_runtime disconnects shared client once",
+      FakePersistentClient.instances[0].disconnected_count == 1
+      and not tgclient.runtime_status()["running"],
+      (FakePersistentClient.instances[0].disconnected_count, tgclient.runtime_status()))
+
 print("%d checks passed" % checks)

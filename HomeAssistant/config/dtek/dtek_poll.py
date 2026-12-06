@@ -92,7 +92,7 @@ import urllib.request
 from datetime import datetime, time as dtime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 BASE = "https://www.dtek-dnem.com.ua"
@@ -109,6 +109,8 @@ YASNO_URL = ("https://app.yasno.ua/api/blackout-service/public/shutdowns/"
 # YASNO's outage page opens with. See apply_yasno().
 YASNO_SETTINGS_URL = ("https://app.yasno.ua/api/blackout-service/public/shutdowns/"
                       "regions/3/dsos/301/settings")
+YASNO_ADDR_BASE = ("https://app.yasno.ua/api/blackout-service/public/"
+                   "shutdowns/addresses/v2")
 # Every status YASNO has been seen to use. Anything else is reported in
 # `warnings` and never raises the flag.
 YASNO_STATUSES = frozenset(("ScheduleApplies", "WaitingForSchedule",
@@ -143,6 +145,14 @@ SECRETS_PATH = Path(os.environ.get("DTEK_SECRETS") or HERE.parent / "secrets.yam
 # of JSON. Uppercase is the "possible" variant of the lowercase one.
 STATE_LETTER = {"yes": "y", "no": "n", "maybe": "m",
                 "first": "f", "second": "s", "mfirst": "F", "msecond": "S"}
+LETTER_STATE = {v: k for k, v in STATE_LETTER.items()}
+
+# Polite backoff schedule when DTEK returns WAF/403/429/NotJson or fails
+# repeatedly, so HA never hammers an unavailable/blocked host every 5 minutes
+# while still polling public YASNO endpoints normally.
+DTEK_BACKOFF_MINS = (15, 30, 60, 180, 360)
+DTEK_TRANSIENT_BACKOFF_MINS = (0, 15, 30, 60)
+BANNER_BACKOFF_MINS = (60, 180, 360)
 
 # Which halves of the hour are dark. `maybe` counts as dark for scheduling
 # purposes: an alert that stayed quiet for "possible outage" ("mozhlyvo vidkliuchennia") would be quiet
@@ -260,6 +270,41 @@ def read_secrets():
     log("address from %s" % SECRETS_PATH)
     return (str(data["dtek_city"]).strip(), str(data["dtek_street"]).strip(),
             str(data["dtek_house"]).strip())
+
+
+def read_bot_secrets():
+    """Optional (url, token) for MeterBots' /dtek/bot/state endpoint.
+
+    Returns (None, None) cleanly when unconfigured or when secrets.yaml is absent
+    (e.g. portable friend bundles or pure local tests).
+    """
+    env_url = (os.environ.get("DTEK_BOT_STATE_URL") or "").strip()
+    env_tok = (os.environ.get("DTEK_BOT_TOKEN") or "").strip()
+    if env_url and env_tok:
+        return env_url, env_tok
+
+    if not SECRETS_PATH.exists():
+        return None, None
+    try:
+        text = SECRETS_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+
+    data = {}
+    try:
+        import yaml
+        data = yaml.safe_load(text) or {}
+    except ImportError:
+        for line in text.splitlines():
+            m = re.match(r'^\s*(dtekbot_\w+)\s*:\s*(.*?)\s*$', line)
+            if m:
+                data[m.group(1)] = m.group(2).strip('"\'')
+
+    url = str(data.get("dtekbot_state_url") or "").strip()
+    tok = str(data.get("dtekbot_token") or "").strip()
+    if url and tok:
+        return url, tok
+    return None, None
 
 
 # --- cache -----------------------------------------------------------------
@@ -447,6 +492,73 @@ def encode_day(states):
     if states is None:
         return None
     return "".join(STATE_LETTER.get(s, "?") for s in states)
+
+
+def merge_day_strings(day_strs):
+    """Merge one or more 24-char encoded day strings into 24 state names."""
+    valid = [s for s in day_strs if isinstance(s, str) and len(s) == 24]
+    if not valid:
+        return None
+    out = []
+    for hour in range(24):
+        merged = merge_states([LETTER_STATE.get(s[hour]) for s in valid])
+        if merged is None:
+            return None
+        out.append(merged)
+    return out
+
+
+def parse_iso(value):
+    """Parse an ISO-8601 timestamp safely, returning None on empty or invalid input."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def is_waf_error(exc):
+    """True when an exception looks like an Imperva/WAF block rather than transient I/O."""
+    if isinstance(exc, NotJson):
+        return True
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in (
+        "no csrf-token",
+        "without the site's markup",
+        "without the site’s markup",
+        "http error 403",
+        "http error 429",
+        "incapsula",
+        "noindex, nofollow",
+    ))
+
+
+def backoff_active(cache, key, now):
+    """True when a stored ISO backoff deadline lies strictly after `now`."""
+    until = parse_iso(cache.get(key))
+    return until is not None and until > now
+
+
+def record_dtek_failure(cache, exc, now):
+    """Advance DTEK poll backoff in cache and store the last formatted error."""
+    fails = int(cache.get("dtek_fail_count") or 0) + 1
+    cache["dtek_fail_count"] = fails
+    cache["dtek_last_error"] = "%s: %s" % (type(exc).__name__, exc)
+    table = DTEK_BACKOFF_MINS if is_waf_error(exc) else DTEK_TRANSIENT_BACKOFF_MINS
+    mins = table[min(fails - 1, len(table) - 1)]
+    cache["dtek_backoff_until"] = (
+        (now + timedelta(minutes=mins)).isoformat() if mins > 0 else None
+    )
+
+
+def clear_dtek_backoff(cache):
+    """Reset DTEK poll backoff counters after a successful poll."""
+    cache["dtek_fail_count"] = 0
+    cache["dtek_backoff_until"] = None
+    cache["dtek_last_error"] = None
 
 
 def week_states(preset, queues):
@@ -1227,6 +1339,109 @@ def fetch_yasno_notice():
 YASNO_FIELDS = ("yasno_status_today", "yasno_status_tomorrow", "yasno_updated_on",
                 "yasno_emergency", "yasno_emergency_queues")
 
+_PLACE_PREFIX_RE = re.compile(r"^(м\.|смт\.?|с-ще|с\.|сел\.|місто)\s*", re.IGNORECASE)
+_STREET_PREFIX_RE = re.compile(
+    r"^(вул\.|пров\.|просп\.|ж/м|наб\.|пл\.|шосе|узвіз|тупик)\s*", re.IGNORECASE)
+
+
+def _norm_yasno_text(text, strip_re):
+    s = (text or "").strip().lower()
+    s = s.replace("’", "'").replace("ʼ", "'").replace("`", "'")
+    s = strip_re.sub("", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _yasno_addr_get(endpoint, params):
+    """GET a public YASNO address-lookup endpoint, returning parsed JSON or None on 400/404."""
+    url = "%s/%s?%s" % (YASNO_ADDR_BASE, endpoint, urlencode(params))
+    log("GET %s" % url)
+    req = urllib.request.Request(url)
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", USER_AGENT)
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400, 404):
+            return None
+        raise
+
+
+def fetch_yasno_address_queue(city, street, house):
+    """Resolve '<group>.<subgroup>' for (city, street, house) via YASNO's public address API."""
+    if not (city and street and house):
+        return None
+    city_norm = _norm_yasno_text(city, _PLACE_PREFIX_RE)
+    cities = []
+    for q in (city.strip(), city_norm):
+        if not q:
+            continue
+        cities = _yasno_addr_get("cities", {"regionId": 3, "dsoId": 301, "query": q}) or []
+        if cities:
+            break
+    if not cities:
+        return None
+    city_low = city.strip().lower()
+    city_obj = (
+        next((c for c in cities if (c.get("value") or "").strip().lower() == city_low), None)
+        or next((c for c in cities if _norm_yasno_text(c.get("value"), _PLACE_PREFIX_RE) == city_norm), None)
+        or (cities[0] if len(cities) == 1 else None)
+    )
+    if not city_obj or city_obj.get("id") is None:
+        return None
+    cid = int(city_obj["id"])
+
+    street_bare = _STREET_PREFIX_RE.sub("", street.strip()).strip()
+    street_norm = _norm_yasno_text(street, _STREET_PREFIX_RE)
+    street_tokens = sorted(street_norm.split())
+    queries = []
+    for q in (street.strip(), street_bare):
+        if q and q not in queries:
+            queries.append(q)
+    words = [w for w in street_bare.split() if len(w) >= 3]
+    if len(words) > 1:
+        longest = max(words, key=len)
+        if longest not in queries:
+            queries.append(longest)
+
+    streets = []
+    street_obj = None
+    street_low = street.strip().lower()
+    for q in queries:
+        res = _yasno_addr_get("streets", {"regionId": 3, "dsoId": 301, "cityId": cid, "query": q}) or []
+        if not res:
+            continue
+        streets = res
+        street_obj = (
+            next((s for s in res if (s.get("value") or "").strip().lower() == street_low), None)
+            or next((s for s in res if _norm_yasno_text(s.get("value"), _STREET_PREFIX_RE) == street_norm), None)
+            or next((s for s in res if sorted(_norm_yasno_text(s.get("value"), _STREET_PREFIX_RE).split()) == street_tokens), None)
+        )
+        if street_obj:
+            break
+    if not street_obj and len(streets) == 1:
+        street_obj = streets[0]
+    if not street_obj or street_obj.get("id") is None:
+        return None
+    sid = int(street_obj["id"])
+
+    house_str = house.strip()
+    houses = _yasno_addr_get("houses", {"regionId": 3, "dsoId": 301, "cityId": cid, "streetId": sid, "query": house_str}) or []
+    house_low = house_str.lower()
+    house_compact = house_low.replace(" ", "")
+    house_obj = (
+        next((h for h in houses if (h.get("value") or "").strip().lower() == house_low), None)
+        or next((h for h in houses if (h.get("value") or "").strip().lower().replace(" ", "") == house_compact), None)
+    )
+    if not house_obj or house_obj.get("id") is None:
+        return None
+    hid = int(house_obj["id"])
+
+    grp = _yasno_addr_get("group", {"regionId": 3, "dsoId": 301, "cityId": cid, "streetId": sid, "houseId": hid})
+    if isinstance(grp, dict) and grp.get("group"):
+        return "%s.%s" % (grp["group"], grp.get("subgroup") or 1)
+    return None
+
 
 def yasno_all_queues(data, today):
     """Extract per-queue YASNO status and 24-char schedule fallback for every queue."""
@@ -1255,7 +1470,7 @@ def yasno_all_queues(data, today):
     return out
 
 
-def apply_yasno(payload, cache, now, city=None):
+def apply_yasno(payload, cache, now, city=None, street=None, house=None):
     """Read YASNO and publish its verdict on `payload`, whether the DTEK poll
     worked or not -- the two sources fail independently.
 
@@ -1289,18 +1504,20 @@ def apply_yasno(payload, cache, now, city=None):
     payload["yasno_notice_emergency"] = bool(notice.get("emergency"))
     payload["yasno_notice_checked_at"] = cache.get("yasno_notice_checked_at")
 
+    raw_yasno = None
     try:
-        raw = fetch_yasno()
-        verdict = yasno_verdict(raw, payload.get("queues") or [], now.date())
-        y_queues = yasno_all_queues(raw, now.date())
+        raw_yasno = fetch_yasno()
+        verdict = yasno_verdict(raw_yasno, payload.get("queues") or [], now.date())
+        y_queues = yasno_all_queues(raw_yasno, now.date())
         prev = (cache.get("yasno") or {}).get("yasno_status_today")
         prev_em = (cache.get("yasno") or {}).get("yasno_emergency")
         cache["yasno"] = verdict
         cache["yasno_queues"] = y_queues
+        cache["yasno_queues_date"] = now.date().isoformat()
         cache["yasno_checked_at"] = now.isoformat()
         payload["yasno_error"] = None
         if (prev, prev_em) != (verdict["yasno_status_today"], verdict["yasno_emergency"]):
-            save_yasno_capture(raw, verdict, now)
+            save_yasno_capture(raw_yasno, verdict, now)
     except Exception as exc:                      # noqa: BLE001 - see poll()
         log("yasno not read: %r" % exc)
         payload["yasno_error"] = "%s: %s" % (type(exc).__name__, exc)
@@ -1312,24 +1529,234 @@ def apply_yasno(payload, cache, now, city=None):
 
     base_queues = payload.get("all_queues") or {}
     yq_map = {} if payload.get("cek") else (cache.get("yasno_queues") or {})
-    merged_queues = {}
-    for q in sorted(set(base_queues) | set(yq_map), key=queue_sort_key):
-        merged = dict(base_queues.get(q) or {})
-        yq = yq_map.get(q) or {}
-        for k in ("y", "yt"):
-            if yq.get(k) is not None:
-                merged[k] = yq[k]
-        for k in ("t", "m"):
-            if not merged.get(k) and yq.get(k):
-                merged[k] = yq[k]
-        merged_queues[q] = merged
-    payload["all_queues"] = merged_queues
+    yasno_today_fresh = (
+        not payload.get("cek")
+        and bool(yq_map)
+        and (
+            payload.get("yasno_error") is None
+            or cache.get("yasno_queues_date") == now.date().isoformat()
+        )
+    )
+
+    if payload.get("stale") and yasno_today_fresh:
+        if (street or house) and not payload.get("address"):
+            payload["address"] = ", ".join(p for p in (street, house) if p) or None
+
+        ours = [q.replace("GPV", "") for q in payload.get("queues") or []]
+        fetch_dt = parse_iso(payload.get("fetched_at"))
+        need_addr_q = bool(city and street and house) and (
+            not ours or fetch_dt is None or (now - fetch_dt) > timedelta(hours=24)
+        )
+        if need_addr_q:
+            cached_addr = cache.get("yasno_addr") or {}
+            addr_key = [city, street, house]
+            cached_at = parse_iso(cached_addr.get("checked_at"))
+            ttl = timedelta(hours=12) if cached_addr.get("queue") else timedelta(hours=1)
+            if cached_addr.get("key") == addr_key and cached_at is not None and (now - cached_at) < ttl:
+                resolved_q = cached_addr.get("queue")
+            else:
+                try:
+                    resolved_q = fetch_yasno_address_queue(city, street, house)
+                except Exception as exc:          # noqa: BLE001 - best-effort address fallback
+                    log("yasno address lookup failed: %r" % exc)
+                    resolved_q = None
+                cache["yasno_addr"] = {
+                    "key": addr_key,
+                    "queue": resolved_q,
+                    "checked_at": now.isoformat(),
+                }
+            if resolved_q and resolved_q in yq_map and resolved_q not in ours:
+                for key in ("outage_type", "outage_reason", "outage_start", "outage_end",
+                            "outage_start_raw", "outage_end_raw",
+                            "street_outages", "street_houses", "week"):
+                    payload[key] = None
+                payload.update(
+                    queues=["GPV" + resolved_q],
+                    queue=resolved_q,
+                    queue_code="GPV" + resolved_q,
+                    queue_label="Черга " + resolved_q,
+                    multi_line=False,
+                    cek=False,
+                    voluntarily=False,
+                    outage_active=False,
+                    week_in_effect=False,
+                    hidden_reason="plan_off",
+                )
+                ours = [resolved_q]
+                if raw_yasno is not None:
+                    verdict = yasno_verdict(raw_yasno, payload["queues"], now.date())
+                    cache["yasno"] = verdict
+                    for key in YASNO_FIELDS:
+                        payload[key] = verdict.get(key)
+                    payload["yasno_emergency"] = bool(verdict.get("yasno_emergency"))
+
+        # Expire stale DTEK address outage notices when DTEK itself has been stale.
+        if payload.get("outage_active"):
+            end_dt = parse_iso(payload.get("outage_end"))
+            if ((end_dt is not None and now - end_dt > timedelta(hours=3))
+                    or (fetch_dt is not None and now - fetch_dt > timedelta(hours=6))):
+                payload["outage_active"] = False
+                for key in ("outage_type", "outage_reason", "outage_start", "outage_end",
+                            "outage_start_raw", "outage_end_raw",
+                            "street_outages", "street_houses"):
+                    payload[key] = None
+
+        merged_queues = {}
+        for q in sorted(set(base_queues) | set(yq_map), key=queue_sort_key):
+            base = base_queues.get(q) or {}
+            merged = {"w": base["w"]} if base.get("w") else {}
+            yq = yq_map.get(q) or {}
+            for k in ("y", "yt", "t", "m"):
+                if yq.get(k) is not None:
+                    merged[k] = yq[k]
+            merged_queues[q] = merged
+        payload["all_queues"] = merged_queues
+
+        if ours and any(q in yq_map for q in ours):
+            today_states = merge_day_strings([(yq_map.get(q) or {}).get("t") for q in ours])
+            tmrw_states = merge_day_strings([(yq_map.get(q) or {}).get("m") for q in ours])
+            slots = []
+            if today_states:
+                slots.extend(half_hour_slots(now.date(), today_states))
+            if tmrw_states:
+                slots.extend(half_hour_slots(now.date() + timedelta(days=1), tmrw_states))
+            slots.sort()
+            next_off, next_on = find_edges(slots, now)
+            sched_active = bool(today_states or tmrw_states)
+            payload.update(
+                schedule_in_effect=sched_active,
+                schedule_visible=sched_active,
+                now_state=today_states[now.hour] if today_states else None,
+                today=encode_day(today_states) if today_states else None,
+                tomorrow=encode_day(tmrw_states) if tmrw_states else None,
+                next_outage_start=next_off.isoformat() if next_off else None,
+                next_outage_end=next_on.isoformat() if next_on else None,
+                windows=dark_windows(slots, now),
+                schedule_source="yasno",
+            )
+            upd_dt = parse_iso(verdict.get("yasno_updated_on"))
+            if upd_dt is not None:
+                payload["schedule_update"] = upd_dt.astimezone(KYIV).strftime("%d.%m.%Y %H:%M")
+        else:
+            payload["schedule_source"] = None
+    else:
+        merged_queues = {}
+        for q in sorted(set(base_queues) | set(yq_map), key=queue_sort_key):
+            merged = dict(base_queues.get(q) or {})
+            yq = yq_map.get(q) or {}
+            for k in ("y", "yt"):
+                if yq.get(k) is not None:
+                    merged[k] = yq[k]
+            for k in ("t", "m"):
+                if not merged.get(k) and yq.get(k):
+                    merged[k] = yq[k]
+            merged_queues[q] = merged
+        payload["all_queues"] = merged_queues
+        payload["schedule_source"] = (
+            "dtek" if (not payload.get("stale") and payload.get("schedule_in_effect")) else None
+        )
 
     # Replace, never accumulate: a stale payload is last run's, YASNO's old
     # warnings included.
     payload["warnings"] = [w for w in payload.get("warnings") or []
                            if not w.startswith("yasno:")] + list(
                                verdict.get("yasno_warnings") or [])
+    return payload
+
+
+def fetch_dtek_bot(url, token):
+    """GET MeterBots' cached DTEK bot push state (LAN only, never touches Telegram)."""
+    log("GET %s" % url)
+    req = urllib.request.Request(url)
+    req.add_header("Accept", "application/json")
+    req.add_header("X-Dtekbot-Token", token)
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(data, dict) or not data.get("ok"):
+        raise ValueError("MeterBots returned invalid DTEK bot state: %r" % (data,))
+    return data
+
+
+def apply_dtek_bot(payload, cache, now, bot_url=None, bot_token=None):
+    """Merge MeterBots' Telegram push outage state into `payload` when DTEK is stale.
+
+    When DTEK's website is healthy (`stale=False`), the website remains
+    authoritative (`outage_source="dtek"` if active) while still refreshing the
+    bot listener's health fields if configured. When DTEK is stale, an active
+    bot push holds `outage_active=True` strictly until `outage_end` and expires
+    at `now >= outage_end`.
+    """
+    prev_source = payload.get("outage_source")
+    payload["outage_source"] = (
+        "dtek" if (not payload.get("stale") and payload.get("outage_active")) else None
+    )
+
+    configured = bool(bot_url and bot_token)
+    if not configured:
+        payload["bot_checked_at"] = None
+        payload["bot_connected"] = None
+        payload["bot_error"] = None
+        if payload.get("stale") and prev_source == "dtek_bot":
+            payload["outage_active"] = False
+            for key in ("outage_type", "outage_reason", "outage_start", "outage_end",
+                        "outage_start_raw", "outage_end_raw", "outage_source"):
+                payload[key] = None
+            if payload.get("status") in ("outage", "outage_planned", "outage_emergency"):
+                payload["status"] = "stale"
+        return payload
+
+    try:
+        data = fetch_dtek_bot(bot_url, bot_token)
+        cache["dtek_bot"] = data
+        cache["dtek_bot_checked_at"] = now.isoformat()
+        payload["bot_error"] = None
+    except Exception as exc:                      # noqa: BLE001 - see poll()
+        log("dtek bot state not read: %r" % exc)
+        payload["bot_error"] = "%s: %s" % (type(exc).__name__, exc)
+
+    bot = cache.get("dtek_bot") or {}
+    checked_at = cache.get("dtek_bot_checked_at")
+    checked_dt = parse_iso(checked_at)
+    fresh = (
+        payload["bot_error"] is None
+        or (checked_dt is not None and (now - checked_dt) < timedelta(minutes=15))
+    )
+    payload["bot_checked_at"] = checked_at
+    payload["bot_connected"] = (
+        bool(bot.get("listener_connected") and bot.get("authorized")) if fresh else False
+    )
+
+    if not payload.get("stale"):
+        return payload
+
+    bot_active = False
+    if bot.get("outage_active") is True:
+        end_dt = parse_iso(bot.get("outage_end"))
+        if end_dt is not None:
+            bot_active = now < end_dt
+        else:
+            ev_dt = parse_iso(bot.get("last_event_at"))
+            bot_active = ev_dt is not None and (now - ev_dt) < timedelta(hours=6)
+
+    if bot_active:
+        payload["outage_active"] = True
+        payload["outage_type"] = bot.get("outage_type") or "2"
+        payload["outage_reason"] = bot.get("outage_reason")
+        payload["outage_start"] = bot.get("outage_start")
+        payload["outage_end"] = bot.get("outage_end")
+        payload["outage_start_raw"] = bot.get("outage_start_raw")
+        payload["outage_end_raw"] = bot.get("outage_end_raw")
+        payload["street_outages"] = None
+        payload["street_houses"] = None
+        payload["outage_source"] = "dtek_bot"
+        payload["status"] = status_for(payload)
+    else:
+        payload["outage_active"] = False
+        for key in ("outage_type", "outage_reason", "outage_start", "outage_end",
+                    "outage_start_raw", "outage_end_raw", "outage_source"):
+            payload[key] = None
+        if payload.get("status") in ("outage", "outage_planned", "outage_emergency"):
+            payload["status"] = "stale"
     return payload
 
 
@@ -1420,13 +1847,27 @@ def poll(cache):
     # banner_checked_at still saying when that was. Deliberately not a
     # `warnings` entry -- those trigger captures, and a flaky GET would rotate
     # the real ones out.
-    try:
-        cache["banner"] = fetch_banner(session, city)
-        cache["banner_checked_at"] = now.isoformat()
-        payload["banner_error"] = None
-    except Exception as exc:                      # noqa: BLE001 - see above
-        log("banner not read: %r" % exc)
-        payload["banner_error"] = "%s: %s" % (type(exc).__name__, exc)
+    if backoff_active(cache, "banner_backoff_until", now):
+        log("banner poll in backoff until %s" % cache.get("banner_backoff_until"))
+        payload["banner_error"] = cache.get("banner_last_error")
+    else:
+        try:
+            cache["banner"] = fetch_banner(session, city)
+            cache["banner_checked_at"] = now.isoformat()
+            cache["banner_fail_count"] = 0
+            cache["banner_backoff_until"] = None
+            cache["banner_last_error"] = None
+            payload["banner_error"] = None
+        except Exception as exc:                  # noqa: BLE001 - see above
+            log("banner not read: %r" % exc)
+            err_msg = "%s: %s" % (type(exc).__name__, exc)
+            payload["banner_error"] = err_msg
+            if is_waf_error(exc):
+                bfails = int(cache.get("banner_fail_count") or 0) + 1
+                bmins = BANNER_BACKOFF_MINS[min(bfails - 1, len(BANNER_BACKOFF_MINS) - 1)]
+                cache["banner_fail_count"] = bfails
+                cache["banner_last_error"] = err_msg
+                cache["banner_backoff_until"] = (now + timedelta(minutes=bmins)).isoformat()
     banner = cache.get("banner") or {}
     payload.update(banner_title=banner.get("title"),
                    banner_text=banner.get("text"),
@@ -1486,6 +1927,8 @@ def main(argv=None):
     global VERBOSE
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--verbose", action="store_true", help="request log on stderr")
+    ap.add_argument("--force-dtek", action="store_true",
+                    help="bypass DTEK poll backoff timer for this run")
     ap.add_argument("--find", metavar="CITY",
                     help="print DTEK's spelling of matching cities and exit")
     ap.add_argument("--street", metavar="TEXT",
@@ -1497,28 +1940,41 @@ def main(argv=None):
         return find(args.find, args.street)
 
     cache = load_cache()
-    try:
-        payload = poll(cache)
-    except Exception as exc:                      # noqa: BLE001 - see below
-        # Deliberately bare. This is the last line before a command_line sensor,
-        # and the difference between a wrong number and no number at all is the
-        # difference between a stale reading and every dependent entity in the
-        # house going unavailable at once.
-        log("poll failed: %r" % exc)
+    now = datetime.now(KYIV).replace(microsecond=0)
+    if not args.force_dtek and backoff_active(cache, "dtek_backoff_until", now):
+        log("DTEK poll in backoff until %s -- YASNO only" % cache.get("dtek_backoff_until"))
         payload = dict(cache.get("last_good") or {})
         payload["status"] = "stale" if payload else "error"
         payload["stale"] = True
-        payload["error"] = "%s: %s" % (type(exc).__name__, exc)
+        payload["error"] = cache.get("dtek_last_error") or "DTEK poll in backoff"
         payload.setdefault("fetched_at", None)
+    else:
+        try:
+            payload = poll(cache)
+            clear_dtek_backoff(cache)
+        except Exception as exc:                  # noqa: BLE001 - see below
+            # Deliberately bare. This is the last line before a command_line sensor,
+            # and the difference between a wrong number and no number at all is the
+            # difference between a stale reading and every dependent entity in the
+            # house going unavailable at once.
+            log("poll failed: %r" % exc)
+            record_dtek_failure(cache, exc, now)
+            payload = dict(cache.get("last_good") or {})
+            payload["status"] = "stale" if payload else "error"
+            payload["stale"] = True
+            payload["error"] = "%s: %s" % (type(exc).__name__, exc)
+            payload.setdefault("fetched_at", None)
 
     # YASNO after both branches: its emergency flag must not depend on DTEK.
-    # The city judges YASNO's notice; unreadable secrets only cost the notice.
+    # The address judges YASNO's notice and resolves our queue if DTEK is down.
     try:
-        city = read_secrets()[0]
+        city, street, house = read_secrets()
     except Exception as exc:                      # noqa: BLE001 - see above
-        log("city not read for the yasno notice: %r" % exc)
-        city = None
-    apply_yasno(payload, cache, datetime.now(KYIV).replace(microsecond=0), city)
+        log("secrets not read for yasno fallback: %r" % exc)
+        city = street = house = None
+    apply_yasno(payload, cache, datetime.now(KYIV).replace(microsecond=0), city, street, house)
+    bot_url, bot_token = read_bot_secrets()
+    apply_dtek_bot(payload, cache, datetime.now(KYIV).replace(microsecond=0), bot_url, bot_token)
     save_cache(cache)
 
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))

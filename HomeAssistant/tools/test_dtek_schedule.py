@@ -943,5 +943,338 @@ check("serialized all_queues fits well inside HA 16KB limit",
       len(json.dumps(pl18["all_queues"], separators=(",", ":"))) < 12000, True)
 
 
+# --- 19. YASNO schedule fallback when DTEK is stale + polite DTEK backoff ---
+print("\n19. YASNO schedule fallback when DTEK is stale + polite DTEK backoff")
+import urllib.error  # noqa: E402
+
+DEC2_NOW = datetime(2026, 12, 2, 16, 21, tzinfo=KYIV)
+DEC5_NOW = datetime(2026, 12, 5, 3, 15, tzinfo=KYIV)
+
+stale_payload = {
+    "status": "stale",
+    "stale": True,
+    "error": "HTTPError: HTTP Error 403: Forbidden",
+    "fetched_at": DEC2_NOW.isoformat(),
+    "queue": "13.1",
+    "queues": ["GPV13.1"],
+    "cek": False,
+    "warnings": [],
+    "outage_active": True,
+    "outage_type": "2",
+    "outage_reason": "Аварійне відключення",
+    "outage_start": "2026-12-02T14:00:00+02:00",
+    "outage_end": "2026-12-02T18:00:00+02:00",
+    "outage_start_raw": "14:00 02.12.2026",
+    "outage_end_raw": "18:00 02.12.2026",
+    "street_outages": 10,
+    "street_houses": 200,
+    "schedule_in_effect": True,
+    "schedule_visible": True,
+    "schedule_update": "02.12.2026 15:23",
+    "today": "n" * 24,
+    "tomorrow": None,
+    "now_state": "no",
+    "next_outage_start": None,
+    "next_outage_end": "2026-12-02T22:30:00+02:00",
+    "windows": [],
+    "all_queues": {
+        "13.1": {"t": "n" * 24, "w": ["y" * 24] * 7, "y": "ScheduleApplies"},
+        "14.1": {"t": "n" * 24, "y": "ScheduleApplies"},
+    },
+}
+
+dec5_yasno = {
+    "1.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 60, "end": 180, "type": "Definite"}]},
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "WaitingForSchedule", "slots": []},
+    },
+    "13.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 480, "end": 690, "type": "Definite"}]},  # 08:00-11:30
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "ScheduleApplies",
+                     "slots": [{"start": 0, "end": 120, "type": "Definite"}]},  # 00:00-02:00
+        "updatedOn": "2026-12-04T20:45:02+00:00",
+    },
+    "14.1": {
+        "today": {"date": "2026-12-05T00:00:00+02:00", "status": "ScheduleApplies",
+                  "slots": [{"start": 120, "end": 300, "type": "Definite"}]},
+        "tomorrow": {"date": "2026-12-06T00:00:00+02:00", "status": "WaitingForSchedule", "slots": []},
+    },
+}
+
+saved_y19 = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice)
+try:
+    fb_cache = {}
+    p.fetch_yasno = lambda: dec5_yasno
+    p.save_yasno_capture = lambda raw, verdict, now: None
+    p.fetch_yasno_notice = lambda: ""
+
+    fb = p.apply_yasno(copy.deepcopy(stale_payload), fb_cache, DEC5_NOW, "м. Дніпро")
+    check("fallback sets schedule_source to yasno", fb["schedule_source"], "yasno")
+    check("fallback replaces stale Dec 2 today with Dec 5 YASNO",
+          fb["today"], "y" * 8 + "nnnf" + "y" * 12)
+    check("fallback replaces tomorrow with Dec 6 YASNO", fb["tomorrow"], "nn" + "y" * 22)
+    check("fallback computes now_state at 03:15", fb["now_state"], "yes")
+    check("fallback computes next_outage_start", fb["next_outage_start"], "2026-12-05T08:00:00+02:00")
+    check("fallback computes next_outage_end", fb["next_outage_end"], "2026-12-05T11:30:00+02:00")
+    check("fallback updates all_queues[13.1] and keeps weekly w",
+          (fb["all_queues"]["13.1"].get("t"), len(fb["all_queues"]["13.1"].get("w") or [])),
+          ("y" * 8 + "nnnf" + "y" * 12, 7))
+    check("fallback clears Dec 2 DTEK outage_active after >3h", fb["outage_active"], False)
+    check("fallback clears outdated DTEK reason", fb["outage_reason"], None)
+
+    # Same-day transient YASNO timeout must keep today's cached Dec 5 YASNO schedule.
+    p.fetch_yasno = y_boom
+    fb_same_day = p.apply_yasno(copy.deepcopy(stale_payload), fb_cache,
+                                DEC5_NOW + timedelta(minutes=10), "м. Дніпро")
+    check("same-day YASNO hiccup keeps cached Dec 5 schedule",
+          (fb_same_day["schedule_source"], fb_same_day["today"]),
+          ("yasno", "y" * 8 + "nnnf" + "y" * 12))
+
+    # Multi-line merge in YASNO fallback (1.1 dark 01-03 + 13.1 dark 08-11:30)
+    multi = copy.deepcopy(stale_payload)
+    multi["queues"] = ["GPV1.1", "GPV13.1"]
+    p.fetch_yasno = lambda: dec5_yasno
+    fb_multi = p.apply_yasno(multi, {}, DEC5_NOW, "м. Дніпро")
+    check("multi-line YASNO fallback merges both queues",
+          fb_multi["today"], "ynnyyyyy" + "nnnf" + "y" * 12)
+finally:
+    p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice = saved_y19
+
+# Backoff helpers: WAF vs transient errors
+b_cache = {}
+err_403 = urllib.error.HTTPError(p.SHUTDOWNS_URL, 403, "Forbidden", {}, None)
+p.record_dtek_failure(b_cache, err_403, DEC5_NOW)
+check("first 403 backs off 15 min", b_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=15)).isoformat())
+check("backoff_active true inside window", p.backoff_active(b_cache, "dtek_backoff_until",
+      DEC5_NOW + timedelta(minutes=5)), True)
+check("backoff_active false after deadline", p.backoff_active(b_cache, "dtek_backoff_until",
+      DEC5_NOW + timedelta(minutes=16)), False)
+p.record_dtek_failure(b_cache, p.NotJson(200, "text/html", b"<html><title>Incapsula</title></html>"), DEC5_NOW)
+check("second WAF error backs off 30 min", b_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=30)).isoformat())
+p.clear_dtek_backoff(b_cache)
+check("clear_dtek_backoff resets counters",
+      (b_cache["dtek_fail_count"], b_cache["dtek_backoff_until"]), (0, None))
+
+t_cache = {}
+p.record_dtek_failure(t_cache, OSError("timed out"), DEC5_NOW)
+check("first transient timeout does not set backoff", t_cache["dtek_backoff_until"], None)
+p.record_dtek_failure(t_cache, OSError("timed out"), DEC5_NOW + timedelta(minutes=5))
+check("second transient timeout backs off 15 min", t_cache["dtek_backoff_until"],
+      (DEC5_NOW + timedelta(minutes=20)).isoformat())
+
+# Banner WAF 403 backs off GET /ua cleanly
+saved_b = (p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture)
+banner_calls = []
+try:
+    p.Session, p.save_cache = _Fake, lambda c: None
+    p.save_capture = lambda a, payload, s, h: None
+    p.read_secrets = lambda: ("м. Дніпро", "вул. Тестова", "1")
+
+    def banner_403(_s, _c):
+        banner_calls.append(1)
+        raise urllib.error.HTTPError(p.BANNER_URL, 403, "Forbidden", {}, None)
+
+    p.fetch_banner = banner_403
+    bc = {}
+    p.poll(bc)
+    p.poll(bc)
+    check("banner 403 skipped during backoff on second poll", len(banner_calls), 1)
+finally:
+    p.Session, p.read_secrets, p.fetch_banner, p.save_cache, p.save_capture = saved_b
+
+# Cold-start and long-stale YASNO address-to-queue fallback
+saved_addr = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice, p.fetch_yasno_address_queue)
+addr_calls = []
+try:
+    p.fetch_yasno = lambda: dec5_yasno
+    p.save_yasno_capture = lambda raw, verdict, now: None
+    p.fetch_yasno_notice = lambda: ""
+
+    def fake_addr_q(city, street, house):
+        addr_calls.append((city, street, house))
+        return "13.1"
+
+    p.fetch_yasno_address_queue = fake_addr_q
+
+    # 1. Cold start: no last_good (empty payload with stale=True)
+    cold_cache = {}
+    cold_in = {"status": "error", "stale": True, "error": "HTTPError: HTTP Error 403: Forbidden",
+               "fetched_at": None}
+    cold_out = p.apply_yasno(cold_in, cold_cache, DEC5_NOW, "м. Дніпро", "вул. Шевченка Тараса", "1")
+    check("cold start resolves queue 13.1 and sets address",
+          (cold_out.get("address"), cold_out.get("queue"), cold_out.get("queues"),
+           cold_out.get("schedule_in_effect"), cold_out.get("schedule_source")),
+          ("вул. Шевченка Тараса, 1", "13.1", ["GPV13.1"], True, "yasno"))
+    check("cold start populates today & yasno_updated_on for resolved queue",
+          (cold_out.get("today"), cold_out.get("yasno_status_today"), cold_out.get("schedule_update")),
+          ("y" * 8 + "nnnf" + "y" * 12, "ScheduleApplies", "04.12.2026 22:45"))
+    check("cold start called fetch_yasno_address_queue once", len(addr_calls), 1)
+
+    # 2. Long-stale cache (>24h old) with old queue 1.1 and old week/week_in_effect updates to 13.1
+    long_stale_payload = copy.deepcopy(stale_payload)
+    long_stale_payload["queue"] = "1.1"
+    long_stale_payload["queue_code"] = "GPV1.1"
+    long_stale_payload["queues"] = ["GPV1.1"]
+    long_stale_payload["week"] = ["y" * 24] * 7
+    long_stale_payload["week_in_effect"] = True
+    long_stale_payload["fetched_at"] = (DEC5_NOW - timedelta(days=10)).isoformat()
+    ls_cache = {}
+    ls_out = p.apply_yasno(long_stale_payload, ls_cache, DEC5_NOW, "м. Дніпро", "вул. Шевченка Тараса", "1")
+    check("long-stale cache updates queue from 1.1 to 13.1 and clears stale week",
+          (ls_out.get("queue"), ls_out.get("week"), ls_out.get("week_in_effect"),
+           ls_out.get("today"), ls_out.get("schedule_source")),
+          ("13.1", None, False, "y" * 8 + "nnnf" + "y" * 12, "yasno"))
+    check("long-stale cache called fetch_yasno_address_queue once", len(addr_calls), 2)
+
+    # Second call within 12h uses cache
+    ls_out2 = p.apply_yasno(copy.deepcopy(long_stale_payload), ls_cache,
+                            DEC5_NOW + timedelta(hours=2), "м. Дніпро", "вул. Шевченка Тараса", "1")
+    check("cached address queue avoids extra lookup within 12h",
+          (ls_out2.get("queue"), len(addr_calls)), ("13.1", 2))
+
+    # 3. Fresh DTEK (stale=False) never calls fetch_yasno_address_queue
+    fresh_payload = copy.deepcopy(stale_payload)
+    fresh_payload["stale"] = False
+    fresh_payload["queues"] = []
+    fresh_payload["fetched_at"] = DEC5_NOW.isoformat()
+    p.apply_yasno(fresh_payload, {}, DEC5_NOW, "м. Дніпро", "вул. Шевченка Тараса", "1")
+    check("fresh DTEK poll never calls fetch_yasno_address_queue", len(addr_calls), 2)
+finally:
+    p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice, p.fetch_yasno_address_queue = saved_addr
+
+# Street word-order & prefix matching in fetch_yasno_address_queue
+saved_get = p._yasno_addr_get
+try:
+    def fake_yasno_get(ep, params):
+        if ep == "cities":
+            return [{"id": 99, "value": "м. Дніпро"}]
+        if ep == "streets":
+            if params["query"] == "Шевченка":
+                return [{"id": 555, "value": "вул. Тараса Шевченка"}]
+            return []
+        if ep == "houses":
+            return [{"id": 777, "value": "1"}]
+        if ep == "group":
+            return {"group": 13, "subgroup": 1}
+        return None
+    p._yasno_addr_get = fake_yasno_get
+    check("fetch_yasno_address_queue matches reversed street word order",
+          p.fetch_yasno_address_queue("м. Дніпро", "вул. Шевченка Тараса", "1"), "13.1")
+finally:
+    p._yasno_addr_get = saved_get
+
+
+# --- 20. DTEK Telegram bot fallback (MeterBots /dtek/bot/state) -------------
+print("\n20. DTEK Telegram bot outage overlay and strict outage_end expiry")
+saved_bot = p.fetch_dtek_bot
+try:
+    bot_t0 = datetime(2026, 12, 6, 19, 30, tzinfo=KYIV)
+    bot_end = datetime(2026, 12, 6, 23, 6, tzinfo=KYIV)
+    bot_resp = {
+        "ok": True,
+        "bot": "DTEKDniprovskiElektromerezhiBot",
+        "listener_connected": True,
+        "authorized": True,
+        "last_msg_id": 414555,
+        "last_event_at": "2026-12-06T19:28:56+02:00",
+        "outage_active": True,
+        "event_kind": "start",
+        "outage_type": "2",
+        "outage_reason": "Аварійні ремонтні роботи",
+        "outage_start": "2026-12-06T19:28:56+02:00",
+        "outage_end": bot_end.isoformat(),
+        "outage_start_raw": "19:28 06.12.2026",
+        "outage_end_raw": "23:06 06.12.2026",
+    }
+    p.fetch_dtek_bot = lambda url, tok: dict(bot_resp)
+
+    # 1. Stale website + active bot push -> overlays outage and keeps stale=True
+    b_cache = {}
+    st_in = copy.deepcopy(stale_payload)
+    st_in["outage_active"] = False
+    st_in["outage_reason"] = None
+    st_in["outage_start"] = None
+    st_in["outage_end"] = None
+    b_out = p.apply_dtek_bot(copy.deepcopy(st_in), b_cache, bot_t0, "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("bot overlay activates outage while keeping stale=True",
+          (b_out["stale"], b_out["status"], b_out["outage_active"], b_out["outage_source"],
+           b_out["outage_reason"], b_out["outage_end"], b_out["bot_connected"]),
+          (True, "outage_emergency", True, "dtek_bot",
+           "Аварійні ремонтні роботи", bot_end.isoformat(), True))
+    check("bot overlay clears website-only street counts",
+          (b_out["street_outages"], b_out["street_houses"]), (None, None))
+
+    # 2. Strict expiry at now == outage_end (23:06:00) -> clears to stale / False
+    bot_resp["outage_active"] = False
+    b_exp = p.apply_dtek_bot(copy.deepcopy(b_out), b_cache, bot_end,
+                             "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("bot outage clears strictly at outage_end",
+          (b_exp["status"], b_exp["outage_active"], b_exp["outage_source"],
+           b_exp["outage_reason"], b_exp["outage_end"]),
+          ("stale", False, None, None, None))
+
+    # 3. Late extension re-activates outage after previous end elapsed
+    bot_ext_end = datetime(2026, 12, 7, 1, 0, tzinfo=KYIV)
+    bot_resp.update({
+        "outage_active": True,
+        "event_kind": "extended",
+        "outage_end": bot_ext_end.isoformat(),
+        "outage_end_raw": "01:00 07.12.2026",
+    })
+    b_re = p.apply_dtek_bot(copy.deepcopy(b_exp), b_cache, bot_end + timedelta(minutes=15),
+                            "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("late extension re-activates bot outage",
+          (b_re["status"], b_re["outage_active"], b_re["outage_end"]),
+          ("outage_emergency", True, bot_ext_end.isoformat()))
+
+    # 4. Cached bot outage survives a transient MeterBots fetch failure until outage_end
+    def bot_down(_u, _t):
+        raise OSError("connection refused")
+
+    p.fetch_dtek_bot = bot_down
+    b_hiccup = p.apply_dtek_bot(copy.deepcopy(st_in), b_cache, bot_end + timedelta(minutes=20),
+                                "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("cached bot outage stays active across transient MeterBots error",
+          (b_hiccup["outage_active"], b_hiccup["outage_source"], bool(b_hiccup["bot_error"])),
+          (True, "dtek_bot", True))
+    # ...and still expires strictly at bot_ext_end even if MeterBots is offline
+    b_hiccup_exp = p.apply_dtek_bot(copy.deepcopy(b_hiccup), b_cache, bot_ext_end,
+                                    "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("cached bot outage still expires strictly at outage_end",
+          (b_hiccup_exp["status"], b_hiccup_exp["outage_active"], b_hiccup_exp["outage_source"]),
+          ("stale", False, None))
+
+    # 5. Live website (stale=False) stays authoritative over bot state
+    p.fetch_dtek_bot = lambda url, tok: dict(bot_resp)
+    live_in = copy.deepcopy(stale_payload)
+    live_in["stale"] = False
+    live_in["status"] = "ok"
+    live_in["outage_active"] = False
+    live_in["outage_reason"] = None
+    live_in["outage_end"] = None
+    b_live = p.apply_dtek_bot(live_in, {}, bot_t0, "http://192.0.2.10:8770/dtek/bot/state", "tok")
+    check("live website outage_active=False wins over bot state",
+          (b_live["outage_active"], b_live["outage_source"], b_live["bot_connected"]),
+          (False, None, True))
+
+    # 6. Unconfigured (portable bundle / no secrets) leaves everything untouched & null,
+    #    and clears any prior dtek_bot overlay if bot was unconfigured later.
+    b_unconf = p.apply_dtek_bot(copy.deepcopy(st_in), {}, bot_t0, None, None)
+    check("unconfigured bot sets neutral null fields",
+          (b_unconf["outage_active"], b_unconf["outage_source"],
+           b_unconf["bot_connected"], b_unconf["bot_checked_at"], b_unconf["bot_error"]),
+          (False, None, None, None, None))
+    b_unconf_prev = p.apply_dtek_bot(copy.deepcopy(b_out), {}, bot_t0, None, None)
+    check("unconfigured bot clears prior dtek_bot overlay",
+          (b_unconf_prev["status"], b_unconf_prev["outage_active"], b_unconf_prev["outage_source"]),
+          ("stale", False, None))
+finally:
+    p.fetch_dtek_bot = saved_bot
+
+
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)
