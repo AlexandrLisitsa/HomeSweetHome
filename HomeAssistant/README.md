@@ -38,6 +38,12 @@ read before it goes live, and a `git revert` if it was wrong.
   the grid returns. The rules are built on the Shutdowns dashboard: any device,
   any number of steps, any action it supports
   ([`docs/load-shedding.md`](docs/load-shedding.md)).
+- **Voltage protection**: guards `switch.freezer_plug` (non-inverter chest
+  freezer) and `switch.fridge_plug` (LG GW-B509SLKM Smart Inverter) using each
+  plug's own voltage sensor (10 s Zigbee2MQTT poll), waits for running
+  compressors on soft sags, cuts immediately on emergency low/high/stall, and
+  restores after 10 continuous minutes inside the safe band in coordination
+  with load shedding ([`docs/voltage-protection.md`](docs/voltage-protection.md)).
 - **Electricity from the meter itself**: a photodiode on its imp/kWh LED,
   over MQTT, split day/night for the Energy dashboard
   ([`docs/electricity-meter.md`](docs/electricity-meter.md)).
@@ -151,6 +157,7 @@ sh tools/ha_get.sh /api/config
 | `tools/ha_automation_sim.py` | not a command: a small simulator the tests above use to run a package's `automation:` list against a fake house, `for:` timers on state triggers included (limits in its docstring) | — |
 | `tools/test_power_cards.js` | render and logic tests for the inverter, battery and load-shedding cards against a fake `hass` and a small DOM | no — pure local |
 | `tools/test_load_shedding.py` | renders the load-shedding engine's templates in `packages/load_shedding.yaml` (decision, warnings, validator, stores, restore) against fake states | no — pure local |
+| `tools/test_voltage_protection.py` | simulates `packages/voltage_protection.yaml` templates, debounced binary sensors, stabilization timers, overrides, long-off alerts, and load-shedding handoff | no — pure local |
 | `tools/test_climate_chart.js` | fixture tests for the climate card's chart and dial maths | no — no network |
 | `tools/test_console_history.js` | the inverter and battery cards' history: raw states inside the recorder's window, hourly statistics past it | no — pure local |
 | `tools/test_dtek_card.js` | the DTEK card's hero, Next window tile and today/tomorrow grid against the applied schedule, on a pinned clock | no — pure local |
@@ -198,6 +205,7 @@ python tools/test_gas_submit.py
 python tools/test_electricity_submit.py
 python tools/test_water_submit.py
 python tools/test_load_shedding.py
+python tools/test_voltage_protection.py
 node tools/test_power_cards.js
 node tools/test_meter_popup.js
 node tools/test_dtek_card.js
@@ -246,6 +254,7 @@ job or a nearly full Drive to `notify.household`.
 | [`docs/outage-precharge.md`](docs/outage-precharge.md) | charging the battery to full before a scheduled DTEK outage, at full current during a DTEK emergency, and its icon on the AC charge chip |
 | [`docs/adaptive-charge.md`](docs/adaptive-charge.md) | the night charge at the lowest current that fills the pack by 07:00, and its icon on the AC charge chip |
 | [`docs/load-shedding.md`](docs/load-shedding.md) | the load-shedding engine and its constructor tab: steps, warnings, holds, overrides, restore, backup |
+| [`docs/voltage-protection.md`](docs/voltage-protection.md) | kitchen smart-plug under/overvoltage protection, wait-for-idle, 10-minute stabilize recovery, Load Shedding coordination, and FloorPlan card |
 | [`docs/electricity-meter.md`](docs/electricity-meter.md) | the meter-reading board's entities, the day/night split, the Energy dashboard swap, correcting the register |
 | [`docs/gas-and-water-meters.md`](docs/gas-and-water-meters.md) | hand-read gas and water meters on the Energy dashboard |
 | [`docs/gas-reading-submission.md`](docs/gas-reading-submission.md) | the monthly gas reading to Gazmerezhi's Telegram bot, confirmed from the phone or global HA popup |

@@ -130,6 +130,26 @@ cut in either of two cases:
 
 When the grid returns, the plug comes back on first, then the device.
 
+## Waiting for a cycle to finish: `wait_idle`
+
+Optional, per device, for appliances like a fridge or chest freezer that should
+finish a compressor or defrost cycle before an off step cuts power:
+
+```json
+"wait_idle": { "sensor": "sensor.fridge_plug_power", "below": 5 }
+```
+
+- When `sensor` is a `binary_sensor.*`, off steps wait until its state is
+  `off`.
+- Otherwise `sensor` is read as watts and off steps wait until it is at or below
+  `below` (default `5` W). An `unknown` or `unavailable` reading counts as busy
+  so a dropped sensor never cuts a running compressor.
+- Checked both in the 1-minute evaluation and again right before `load_shed_apply`
+  acts. Non-off steps (such as dimming or raising a setpoint) are not delayed.
+- One-step-ahead warnings (`warn_margin`) still fire on schedule while the
+  appliance is busy, and holds / **Keep on** behave as usual: once a hold
+  expires, the step still waits until the sensor reads idle.
+
 ## Warned one step ahead, and holding a device
 
 When an armed device is within `warn_margin` % of its next step, the phones get

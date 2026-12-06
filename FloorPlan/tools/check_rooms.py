@@ -106,6 +106,8 @@ check("badge panels", [[b.get(k) for k in PANEL] for b in card["badges"]]
       == [[i.get(k) for k in PANEL] for i in by_kind("badge")])
 check("device panels", [[d.get(k) for k in PANEL] for d in card["devices"]]
       == [[i.get(k) for k in PANEL] for i in by_kind("device")])
+check("device guards", [(d.get("color"), d.get("voltage_guard")) for d in card["devices"]]
+      == [(i.get("color"), i.get("voltage_guard")) for i in by_kind("device")])
 check("printer overlays", [re.sub(r"\.png\?.*", "", p["overlay"].rsplit("/", 1)[1]) for p in card.get("printers", [])]
       == [i["overlay"] for i in by_kind("printer")])
 check("day image and sun", (card.get("day_image", "").startswith("/local/floorplan/%s.png?" % DAY["image"]),

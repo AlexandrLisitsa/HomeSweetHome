@@ -2780,6 +2780,132 @@ async function loadSheddingSuite() {
     eq("rule on a vanished entity", r2.q(".dev .sub .st").textContent, "entity not found");
     eq("vanished entity is off in Coming up", r2.q("tbody tr").querySelectorAll("td")[4].textContent, "off — left alone");
   }
+
+  group = "shed/wait-idle: ";
+  {
+    const FRIDGE = "switch.fridge_plug";
+    const FPWR = "sensor.fridge_plug_power";
+    const WRUN = "binary_sensor.washer_running";
+    const fridge = (extra) => dev("fridge", FRIDGE, [{ soc: 45, action: "switch.turn_off", data: {} }],
+      Object.assign({ name: "Fridge", wait_idle: { sensor: FPWR, below: 5 } }, extra || {}));
+
+    // _idleInfo
+    let r = mk(states({ extra: { [FRIDGE]: S("on"), [FPWR]: S("40", { unit_of_measurement: "W" }), [WRUN]: S("on") } }));
+    eq("idleInfo numeric busy", r.c._idleInfo(fridge()), { sensor: FPWR, isBinary: false, below: 5, value: 40, busy: true, text: "40 W (running)" });
+    eq("idleInfo unset", r.c._idleInfo(dev("b", BOILER, [])), null);
+    r = mk(states({ extra: { [FRIDGE]: S("on"), [FPWR]: S("1"), [WRUN]: S("off") } }));
+    eq("idleInfo numeric idle", r.c._idleInfo(fridge()), { sensor: FPWR, isBinary: false, below: 5, value: 1, busy: false, text: "1 W (idle)" });
+    eq("idleInfo below 0 keeps 0", r.c._idleInfo(fridge({ wait_idle: { sensor: FPWR, below: 0 } })),
+      { sensor: FPWR, isBinary: false, below: 0, value: 1, busy: true, text: "1 W (running)" });
+    eq("idleInfo below omitted defaults to 5", r.c._idleInfo(fridge({ wait_idle: { sensor: FPWR } })).below, 5);
+    eq("idleInfo binary idle", r.c._idleInfo(fridge({ wait_idle: { sensor: WRUN } })),
+      { sensor: WRUN, isBinary: true, below: null, value: null, busy: false, text: "idle" });
+
+    r = mk(states({ extra: { [FRIDGE]: S("on"), [FPWR]: S("unavailable"), [WRUN]: S("on") } }));
+    eq("idleInfo unavailable counts as busy", r.c._idleInfo(fridge()),
+      { sensor: FPWR, isBinary: false, below: 5, value: null, busy: true, text: "unavailable" });
+    eq("idleInfo binary running", r.c._idleInfo(fridge({ wait_idle: { sensor: WRUN } })),
+      { sensor: WRUN, isBinary: true, below: null, value: null, busy: true, text: "running" });
+
+    // _upcoming and _upcomingHTML during outage while busy
+    r = mk(states({
+      grid: "on", soc: "40",
+      devices: [fridge()],
+      extra: { [FRIDGE]: S("on"), [FPWR]: S("40", { unit_of_measurement: "W" }) },
+    }), { blocks: ["upcoming", "rules"] });
+    const row = r.q("tbody tr");
+    check("waiting row highlighted as soon", row.classList.contains("soon"));
+    eq("waiting row cells", row.querySelectorAll("td").map((td) => td.textContent.replace(/\s+/g, " ").trim()),
+      ["Fridge", "Turn off", "45%", "now", "waiting for idle (40 W)", "Keep on"]);
+    check("Keep on enabled while waiting in outage", !row.querySelector("button").disabled);
+    eq("rules status while waiting", r.c._status(fridge()), { cls: "warn", text: "on · 40 W · waiting for idle" });
+
+    // Held past re-arm point while busy: Release button stays
+    r = mk(states({
+      grid: "on", soc: "40",
+      devices: [fridge()],
+      loads: { fridge: { override_soc: 50 } },
+      extra: { [FRIDGE]: S("on"), [FPWR]: S("40") },
+    }), { blocks: ["upcoming"] });
+    const heldRow = r.q("tbody tr");
+    check("held waiting row not highlighted", !heldRow.classList.contains("soon"));
+    eq("held waiting status", heldRow.querySelectorAll("td")[4].textContent, "waiting for idle (40 W)");
+    eq("held waiting keeps Release", heldRow.querySelector("button").textContent, "Release");
+
+    // Binary sensor waiting in upcoming
+    r = mk(states({
+      grid: "on", soc: "40",
+      devices: [fridge({ wait_idle: { sensor: WRUN } })],
+      extra: { [FRIDGE]: S("on"), [WRUN]: S("on") },
+    }), { blocks: ["upcoming"] });
+    eq("binary waiting text", r.q("tbody tr").querySelectorAll("td")[4].textContent, "waiting for idle");
+
+    // Grid up: not waiting
+    r = mk(states({
+      grid: "off", soc: "40",
+      devices: [fridge()],
+      extra: { [FRIDGE]: S("on"), [FPWR]: S("40") },
+    }), { blocks: ["upcoming", "rules"] });
+    check("grid up: not waiting", !r.q("tbody tr").classList.contains("soon"));
+    eq("grid up upcoming status", r.q("tbody tr").querySelectorAll("td")[4].textContent, "on");
+    eq("grid up rules status (busy)", r.c._status(fridge()), { cls: "", text: "on · 40 W (running)" });
+    r = mk(states({
+      grid: "off", soc: "40",
+      devices: [fridge()],
+      extra: { [FRIDGE]: S("on"), [FPWR]: S("1") },
+    }), { blocks: ["rules"] });
+    eq("grid up rules status (idle)", r.c._status(fridge()), { cls: "", text: "on · 1 W (idle)" });
+
+    // Editing wait_idle in Rules
+    r = mk(states({
+      devices: [dev("fridge", FRIDGE, [{ soc: 45, action: "switch.turn_off", data: {} }], { name: "Fridge" })],
+      extra: { [FRIDGE]: S("on"), [FPWR]: S("40", { device_class: "power", unit_of_measurement: "W" }), [WRUN]: S("off") },
+    }), { blocks: ["rules"] });
+    check("wait_idle closed when unset", !r.q('[data-kind="wait-idle"][data-field="sensor"]'));
+    fire(r.q('[data-act="wait-idle"]'), "click");
+    const ws = r.q('[data-kind="wait-idle"][data-field="sensor"]');
+    check("wait_idle opened on click", !!ws);
+    check("datalist includes power sensor", r.qa("#ents-idle option").map((o) => o.value).indexOf(FPWR) >= 0);
+    ws.value = " " + FPWR + " ";
+    fire(ws, "change");
+    eq("setting power sensor defaults below: 5", SHARED.draft.devices[0].wait_idle, { sensor: FPWR, below: 5 });
+    check(".only-on mentions wait_idle", r.q(".only-on").textContent.indexOf("Off steps wait until " + FPWR + " is ≤ 5 W.") >= 0);
+
+    const wb = r.q('[data-kind="wait-idle"][data-field="below"]');
+    check("below input shown for numeric sensor", !!wb);
+    wb.value = "0";
+    fire(wb, "change");
+    eq("below 0 saved", SHARED.draft.devices[0].wait_idle, { sensor: FPWR, below: 0 });
+
+    const ws2 = r.q('[data-kind="wait-idle"][data-field="sensor"]');
+    ws2.value = WRUN;
+    fire(ws2, "change");
+    eq("switching to binary_sensor removes below", SHARED.draft.devices[0].wait_idle, { sensor: WRUN });
+    check("below input hidden for binary_sensor", !r.q('[data-kind="wait-idle"][data-field="below"]'));
+    check(".only-on mentions binary sensor off", r.q(".only-on").textContent.indexOf("Off steps wait until " + WRUN + " is off.") >= 0);
+
+    const ws3 = r.q('[data-kind="wait-idle"][data-field="sensor"]');
+    ws3.value = "";
+    fire(ws3, "change");
+    check("clearing sensor removes wait_idle", SHARED.draft.devices[0].wait_idle === undefined);
+
+    // _problems validation
+    eq("problems: non-object wait_idle",
+      r.c._problems({ devices: [{ name: "F", wait_idle: "bad", steps: [] }] }),
+      ["F: wait_idle must be an object"]);
+    eq("problems: bad sensor id",
+      r.c._problems({ devices: [{ name: "F", wait_idle: { sensor: "bad" }, steps: [] }] }),
+      ["F: wait_idle sensor must be an entity id"]);
+    eq("problems: negative below",
+      r.c._problems({ devices: [{ name: "F", wait_idle: { sensor: FPWR, below: -1 }, steps: [] }] }),
+      ["F: wait_idle below must be 0 or higher"]);
+    eq("problems: valid wait_idle variants",
+      r.c._problems({ devices: [
+        { name: "F1", wait_idle: { sensor: FPWR, below: 0 }, steps: [] },
+        { name: "F2", wait_idle: { sensor: WRUN }, steps: [] },
+      ] }),
+      []);
+  }
 }
 
 /* ========================================================================== */
