@@ -7,6 +7,7 @@
 # check_automations.py does the same for automations.yaml and the IR scripts.
 # test_outage_precharge.py does the same for packages/outage_precharge.yaml.
 # test_load_shedding.py does the same for packages/load_shedding.yaml.
+# test_dtek_bundle.py parses the bundle's portable cuts of dtek_*.yaml.
 # ha_automation_sim.py runs package automations against a fake house; used by
 # test_adaptive_charge.py, test_outage_precharge.py, test_battery_runtime.py
 # and test_tariff_switch.py.

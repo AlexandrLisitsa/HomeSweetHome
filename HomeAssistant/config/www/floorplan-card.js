@@ -178,7 +178,7 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.27.0";
+const VERSION = "1.27.1";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -768,14 +768,32 @@ class FloorplanCard extends HTMLElement {
       }
       if (rec.plug && rec.plug_cut) shed[rec.plug] = { kind: "cut", soc: rec.step_soc };
     }
-    // DTEK's next window, if it falls today and has not ended.
+    // DTEK's current or next scheduled window for today. The two sensors are
+    // the next light->dark (start) and dark->light (end) edges: outside a
+    // window `start < end`, while inside one `end` is when THIS window lifts
+    // and `start` has moved on to the FOLLOWING window (`end < start`, or
+    // `start` is unknown if no further window is published).
     let dtek = null;
     const start = Date.parse((this._stateObj(P.dtek_start) || {}).state);
     const end = Date.parse((this._stateObj(P.dtek_end) || {}).state);
+    const hasStart = !isNaN(start);
+    const hasEnd = !isNaN(end);
     const now = new Date();
-    if (!isNaN(start) && !isNaN(end) && end > now.getTime()
-        && new Date(start).toDateString() === now.toDateString()) {
-      dtek = { start: new Date(start), end: new Date(end) };
+    const nowMs = now.getTime();
+    const todayStr = now.toDateString();
+    const startToday = hasStart && new Date(start).toDateString() === todayStr;
+    if (hasEnd && end > nowMs && (!hasStart || end < start)) {
+      // Inside a scheduled outage window (mains still up).
+      const next = hasStart && start > nowMs && startToday ? new Date(start) : null;
+      dtek = { active: true, start: null, end: new Date(end), next };
+    } else if (hasStart && hasEnd && start <= nowMs && end > nowMs && start < end) {
+      // Just crossed `start` before the next 5-min poll flips the edge sensors.
+      dtek = { active: true, start: new Date(start), end: new Date(end), next: null };
+    } else if (hasStart && start > nowMs && startToday) {
+      // Upcoming scheduled window later today. Ignore a stale `end <= start`
+      // left over during the brief gap after a previous window ended.
+      const winEnd = hasEnd && end > start ? new Date(end) : null;
+      dtek = { active: false, start: new Date(start), end: winEnd, next: null };
     }
     return { down, returning: down && on(P.returning), gridW, battW, hours, shed, dtek };
   }
@@ -863,6 +881,7 @@ class FloorplanCard extends HTMLElement {
         [cfg.power.grid, cfg.power.battery_power].map((id) => Math.round((this._num(id) || 0) / 10)),
         [cfg.power.down, cfg.power.returning, cfg.power.runtime, cfg.power.priority,
           cfg.power.dtek_start, cfg.power.dtek_end].map(s),
+        [Date.now() >= Date.parse(s(cfg.power.dtek_start)), Date.now() >= Date.parse(s(cfg.power.dtek_end))],
         JSON.stringify((this._stateObj(cfg.power.shedding) || { attributes: {} }).attributes.loads || null),
         new Date().toDateString(),
       ],
@@ -1693,8 +1712,19 @@ class FloorplanCard extends HTMLElement {
       status = { kind: "down", text: "Grid down · on battery" + (left ? " · " + left : ""),
         tip: "Grid down — on battery" + (left ? ", " + left : "") };
     } else if (S.dtek) {
-      const span = hhmm(S.dtek.start) + "–" + hhmm(S.dtek.end);
-      status = { kind: "dtek", text: "Outage " + span, tip: "DTEK outage — today " + span };
+      if (S.dtek.active) {
+        const until = hhmm(S.dtek.end);
+        const tip = S.dtek.start
+          ? "DTEK outage — scheduled " + hhmm(S.dtek.start) + "–" + until
+          : "DTEK outage — scheduled until " + until + (S.dtek.next ? " · next at " + hhmm(S.dtek.next) : "");
+        status = { kind: "dtek", text: "Outage until " + until, tip };
+      } else if (S.dtek.end) {
+        const span = hhmm(S.dtek.start) + "–" + hhmm(S.dtek.end);
+        status = { kind: "dtek", text: "Outage " + span, tip: "DTEK outage — today " + span };
+      } else {
+        const from = hhmm(S.dtek.start);
+        status = { kind: "dtek", text: "Outage from " + from, tip: "DTEK outage — today from " + from };
+      }
     }
     // A printer fault, when nothing about the house's power outranks it.
     const faulty = this._printers.find((R) => R.look && R.look.state === "error");
