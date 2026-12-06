@@ -176,8 +176,9 @@
 
 const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
+import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.22.1";
+const VERSION = "1.27.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -198,6 +199,29 @@ const HVAC = {
   auto: ["Auto", [129, 199, 132]],
   heat_cool: ["Auto", [129, 199, 132]],
 };
+// Air purifier smooth AQI colour ramp (matches card-ramp.js / inverter scales).
+const PUR_EDGES = [
+  [16, "#4AD6C0", "#5BD48A"],
+  [40, "#5BD48A", "#E3B341"],
+  [72, "#E3B341", "#F2664A"],
+];
+const PUR_FADE = 8;
+
+function purBandPct(pm) {
+  const v = Math.max(0, pm);
+  if (v <= 12) return (v / 12) * 16;
+  if (v <= 35) return 16 + ((v - 12) / 23) * 24;
+  if (v <= 75) return 40 + ((v - 35) / 40) * 32;
+  return Math.min(100, 72 + ((Math.min(150, v) - 75) / 75) * 28);
+}
+
+function hexRgb(hex) {
+  return [
+    parseInt(hex.substr(1, 2), 16),
+    parseInt(hex.substr(3, 2), 16),
+    parseInt(hex.substr(5, 2), 16),
+  ];
+}
 // The climate card's bands (climate-console-card.js `_comfort`), named in a
 // badge's tooltip so both cards say the same about a room.
 const COMFORT = [
@@ -283,6 +307,8 @@ const HELP = {
     + "E.g. off on a lamp darkens its room on the plan; off on an A/C plug cuts that A/C.",
   ac: "The room's A/C: its mode and target; while it runs, air streams out in the mode's colour.\n"
     + "E.g. Cool 23°: blue streams, Heat orange; the living room unit shows its last sent mode.",
+  purifier: "The bedroom air purifier: mode, PM2.5 and clean-air streams in the air-quality colour.\n"
+    + "E.g. Auto · 4 μg/m³: mint streams for clean air, amber or coral when particles climb.",
   plug: "A switched device; with a meter on it, the power it draws right now.\n"
     + "E.g. an A/C plug at 25–60 W: the A/C's fan alone; from about 150 W, its compressor.\n"
     + PRESS,
@@ -529,6 +555,19 @@ class FloorplanCard extends HTMLElement {
       const [label, rgb] = HVAC[st.state] || [st.state, NEUTRAL];
       const t = st.attributes.temperature;
       return { text: label + (t != null ? " " + Math.round(t) + "°" : ""), active: true, rgb };
+    }
+    if (domain === "fan") {
+      if (st.state !== "on") return { text: "Off", active: false, rgb: NEUTRAL, hex: "#90A4AE", blowS: BLOW_S };
+      const preset = st.attributes.preset_mode;
+      const pct = Number(st.attributes.percentage);
+      const mode = ["Auto", "Sleep", "Favorite"].indexOf(preset) >= 0 ? preset
+        : Number.isFinite(pct) && pct > 0 ? (pct <= 34 ? "Level 1" : pct <= 67 ? "Level 2" : "Level 3") : "On";
+      const pm = value && value.state !== "" && !isNaN(Number(value.state)) ? Number(value.state) : null;
+      const hex = pm == null ? "#4AD6C0" : ramp(purBandPct(pm), PUR_EDGES, PUR_FADE);
+      const rgb = hexRgb(hex);
+      const blowS = preset === "Sleep" ? 3.8 : preset === "Auto" ? 2.6
+        : !Number.isFinite(pct) || pct <= 0 ? 2.6 : pct >= 90 ? 1.4 : pct >= 60 ? 1.9 : pct >= 30 ? 2.5 : 3.0;
+      return { text: mode + (pm != null ? " · " + Math.round(pm) + " μg/m³" : ""), active: true, rgb, hex, blowS };
     }
     if (domain === "media_player") {
       const on = st.state !== "off" && st.state !== "standby";
@@ -802,7 +841,8 @@ class FloorplanCard extends HTMLElement {
         const vp = d.voltage_guard ? this._stateObj("sensor.voltage_protection") : null;
         const vrec = vp && vp.attributes && vp.attributes.devices && vp.attributes.devices[d.voltage_guard];
         return [
-          s(d.entity), st && st.attributes.temperature, st && st.attributes.hvac_action, s(d.value),
+          s(d.entity), st && st.attributes.temperature, st && st.attributes.hvac_action,
+          st && st.attributes.preset_mode, st && st.attributes.percentage, s(d.value),
           vp && vp.state, vrec && vrec.mode, vrec && vrec.stabilize_ends_at,
           vrec && vrec.mode === "stabilizing" ? Math.floor(Date.now() / 1000) : null,
           d.voltage_guard ? s("input_boolean." + d.voltage_guard + "_voltage_protection") : null,
@@ -853,7 +893,8 @@ class FloorplanCard extends HTMLElement {
       return;
     }
     this._closePanel();
-    const dialog = this._el("dialog", p.panel_fill ? "panel fill" : "panel", this.shadowRoot);
+    const cls = "panel" + (p.panel_fill ? " fill" : "") + (p.panel_compact ? " compact" : "");
+    const dialog = this._el("dialog", cls, this.shadowRoot);
     dialog.setAttribute("aria-label", p.name || "3D printer");
     const close = this._el("button", "panel-close", dialog);
     close.setAttribute("aria-label", "Close");
@@ -871,6 +912,7 @@ class FloorplanCard extends HTMLElement {
     }, true);
     const body = this._el("div", "panel-body", dialog);
     const card = document.createElement(tag);
+    card.addEventListener("close-panel", () => this._closePanel());
     if (typeof card.setConfig === "function") card.setConfig(p.panel_config || {});
     if (this._hass) card.hass = this._hass;
     body.appendChild(card);
@@ -1135,10 +1177,43 @@ class FloorplanCard extends HTMLElement {
     }
 
     this._devices = cfg.devices.map((d) => {
+      const domain = this._domain(d.entity);
       let flow = null;
+      let flowStops = null;
       if (Array.isArray(d.flow) && d.flow.length) {
+        if (domain === "fan") {
+          const pts = d.flow.map((s) => s.match(/-?[\d.]+/g) || []).filter((a) => a.length >= 4);
+          if (pts.length) {
+            const x1 = pts.reduce((a, pt) => a + Number(pt[0]), 0) / pts.length;
+            const y1 = pts.reduce((a, pt) => a + Number(pt[1]), 0) / pts.length;
+            const x2 = pts.reduce((a, pt) => a + Number(pt[pt.length - 2]), 0) / pts.length;
+            const y2 = pts.reduce((a, pt) => a + Number(pt[pt.length - 1]), 0) / pts.length;
+            const defs = document.createElementNS(SVG, "defs");
+            const grad = document.createElementNS(SVG, "linearGradient");
+            grad.setAttribute("id", "fp-pur-grad");
+            grad.setAttribute("gradientUnits", "userSpaceOnUse");
+            grad.setAttribute("x1", x1.toFixed(1));
+            grad.setAttribute("y1", y1.toFixed(1));
+            grad.setAttribute("x2", x2.toFixed(1));
+            grad.setAttribute("y2", y2.toFixed(1));
+            flowStops = [
+              ["0%", "0.95"],
+              ["55%", "0.78"],
+              ["100%", "0.14"],
+            ].map(([off, op]) => {
+              const st = document.createElementNS(SVG, "stop");
+              st.setAttribute("offset", off);
+              st.setAttribute("stop-color", "#4AD6C0");
+              st.setAttribute("stop-opacity", op);
+              grad.appendChild(st);
+              return st;
+            });
+            defs.appendChild(grad);
+            air.appendChild(defs);
+          }
+        }
         flow = document.createElementNS(SVG, "g");
-        flow.setAttribute("class", "flow");
+        flow.setAttribute("class", domain === "fan" ? "flow purifier" : "flow");
         flow.dataset.room = d.room || "";
         d.flow.forEach((path, i) => {
           // Two puffs per stream, half a cycle apart, each stream a little out of step.
@@ -1152,7 +1227,7 @@ class FloorplanCard extends HTMLElement {
         });
         air.appendChild(flow);
       }
-      const spot = this._el("div", "spot", plane);
+      const spot = this._el("div", domain === "fan" ? "spot purifier" : "spot", plane);
       spot.style.left = d.x + "%";
       spot.style.top = d.y + "%";
       spot.dataset.room = d.room || "";
@@ -1165,7 +1240,7 @@ class FloorplanCard extends HTMLElement {
       const r = this._row(d, TOGGLES.indexOf(this._domain(d.entity)) >= 0 && !d.voltage_guard, open);
       r.rowLamp.classList.add("device");
       group(d.room).appendChild(r.row);
-      return Object.assign({ cfg: d, spot, btn: b.btn, icon: b.icon, label, flow, vgRing }, r);
+      return Object.assign({ cfg: d, spot, btn: b.btn, icon: b.icon, label, flow, flowStops, vgRing }, r);
     });
 
     this._badges = cfg.badges.map((b) => {
@@ -1414,7 +1489,7 @@ class FloorplanCard extends HTMLElement {
       D.icon.setAttribute("icon", icon);
       D.rowIcon.setAttribute("icon", icon);
       D.name.textContent = name;
-      const kind = D.cfg.voltage_guard ? "vg_plug" : domain === "climate" ? "ac" : TOGGLES.indexOf(domain) >= 0 ? "plug" : "reading";
+      const kind = D.cfg.voltage_guard ? "vg_plug" : domain === "climate" ? "ac" : domain === "fan" ? "purifier" : TOGGLES.indexOf(domain) >= 0 ? "plug" : "reading";
       const tipState = vg ? vg.tipVal : look.text;
       D.btn.dataset.tip = D.label.dataset.tip = D.head.dataset.tip = name + " — " + spaced(tipState) + "\n" + helpFor(kind, D.cfg);
       for (const el of [D.btn, D.rowLamp]) {
@@ -1437,9 +1512,15 @@ class FloorplanCard extends HTMLElement {
         // Blowing whenever it is on, unless it says it is not: a unit resting at its
         // target still moves air. Only some integrations report hvac_action.
         const action = st && st.attributes.hvac_action;
-        const blowing = look.active && this._domain(D.cfg.entity) === "climate" && action !== "off";
+        const blowing = look.active && ((domain === "climate" && action !== "off") || domain === "fan");
         D.flow.classList.toggle("on", blowing);
         D.flow.style.setProperty("--glow", rgb);
+        if (look.blowS) D.flow.style.setProperty("--blow-s", look.blowS + "s");
+        if (D.flowStops && look.hex) {
+          D.flowStops[0].setAttribute("stop-color", look.hex);
+          D.flowStops[1].setAttribute("stop-color", mix(look.hex, "#E6FFFA", 0.35));
+          D.flowStops[2].setAttribute("stop-color", mix(look.hex, "#E6FFFA", 0.65));
+        }
       }
       D.label.textContent = vg ? vg.label : (look.text === "Off" ? "" : look.text);
       D.value.textContent = vg ? (vg.mode === "stabilizing" ? vg.label : vg.mode === "cut" ? "Cut" : look.text) : look.text;
@@ -1779,7 +1860,7 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
   stroke-dashoffset: 22;
   filter: drop-shadow(0 0 3px var(--glow));
   opacity: 0;
-  animation: blow 2.6s linear infinite;
+  animation: blow var(--blow-s, 2.6s) linear infinite;
   animation-play-state: paused;
 }
 .flow.on path { animation-play-state: running; }
@@ -1827,6 +1908,8 @@ dialog.panel {
 }
 dialog.panel[open] { display: flex; flex-direction: column; }
 dialog.panel.fill { height: min(820px, 90dvh); max-height: none; }
+dialog.panel.compact { width: min(600px, 94vw); background: #0f1214; }
+dialog.panel.compact .panel-close { top: 10px; right: 12px; width: 32px; height: 32px; }
 dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .panel-body > * { display: block; }
@@ -1841,6 +1924,7 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
 .panel-close:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
 @media (max-width: 600px) {
   dialog.panel, dialog.panel.fill { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+  dialog.panel.compact { width: min(560px, calc(100vw - 16px)); height: fit-content; max-height: 92dvh; border-radius: 16px; }
 }
 .spot, .row {
   --level: 0;
@@ -1905,7 +1989,8 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }
-  .spot.printer.pulse .lamp, .spot.printer.breathe .lamp, .spot.printer.alert .lamp {
+  .spot.printer.pulse .lamp, .spot.printer.breathe .lamp, .spot.printer.alert .lamp,
+  .spot.purifier .lamp.device.on {
     animation: none; box-shadow: 0 0 12px 3px var(--glow);
   }
   .vg-stab .vg-ring { animation: none; }
@@ -1939,6 +2024,9 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
 .narrow:not(.zoomed) .pip ha-icon { --mdc-icon-size: 8px; }
 /* A printer's heat: fewer, slower, softer wisps than an A/C's air. */
 .flow.heat path { stroke-width: 2.5; animation-duration: 3.4s; }
+/* Clean-air gradient streams and subtle breathing halo on an active air purifier. */
+.flow.purifier path { stroke: url(#fp-pur-grad); stroke-width: 2.8; }
+.spot.purifier .lamp.device.on { animation: printer-glow 3.6s ease-in-out infinite; }
 /* The inverter's label goes beside its icon: the pack's icon sits just below-left. */
 .spot.side .pct {
   position: absolute; left: calc(100% + 6px); top: 50%;

@@ -98,7 +98,7 @@ check("printers", [(who(p), {k: p.get(k) for k in i["printer"]}, bool(p.get("flo
                    for p, i in zip(card.get("printers", []), by_kind("printer"))]
       == [(who(i), i["printer"], True) for i in by_kind("printer")]
       and len(card.get("printers", [])) == len(by_kind("printer")))
-PANEL = ("panel", "panel_config", "panel_fill", "dashboard")
+PANEL = ("panel", "panel_config", "panel_fill", "panel_compact", "dashboard")
 check("printer panels", [[p.get(k) for k in PANEL] for p in card.get("printers", [])]
       == [[i.get(k) for k in PANEL] for i in by_kind("printer")])
 check("power panel", [card.get("power", {}).get(k) for k in PANEL] == [POWER.get(k) for k in PANEL])

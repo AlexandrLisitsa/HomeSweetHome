@@ -193,6 +193,12 @@ EXTERNAL_PREFIXES = (
     "sensor.p2s_",
     "binary_sensor.p2s_",
     "image.p2s_",
+    # Bedroom Mijia Smart Air Purifier 6, via al-one/hass-xiaomi-miot -- a
+    # config entry; entities renamed from xiaomi_mb5_<mac>_* (docs/air-purifier.md).
+    "sensor.air_purifier_",
+    "switch.air_purifier_",
+    "select.air_purifier_",
+    "button.air_purifier_",
     "binary_sensor.0x",               # zigbee2mqtt names entities by IEEE address
     "switch.0x",
     "sensor.0x",

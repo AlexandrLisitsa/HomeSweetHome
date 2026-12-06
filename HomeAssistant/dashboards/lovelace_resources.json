@@ -21,12 +21,12 @@
       },
       {
         "id": "4555f6320abe4636813c150ae8979526",
-        "url": "/local/climate-console-card.js?v=1.5.2",
+        "url": "/local/climate-console-card.js?v=1.6.0",
         "type": "module"
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.22.1",
+        "url": "/local/floorplan-card.js?v=1.27.0",
         "type": "module"
       },
       {
@@ -52,6 +52,11 @@
       {
         "id": "2ff08eea02be44a3afb4971e3528347b",
         "url": "/local/voltage-guard-console-card.js?v=1.0.0",
+        "type": "module"
+      },
+      {
+        "id": "1db080d8f7b240b3a8a501aef976cdbc",
+        "url": "/local/air-purifier-console-card.js?v=1.2.0",
         "type": "module"
       }
     ]
