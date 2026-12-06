@@ -278,6 +278,9 @@ for item in ITEMS:
             entry["value"] = item["value"]
         if item.get("flow"):
             entry["flow"] = flow(item["flow"], item["room"])
+        for k in ("color", "voltage_guard"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
         entry.update(panel_keys(item))
         card["devices"].append(entry)
     elif item["kind"] == "printer":
