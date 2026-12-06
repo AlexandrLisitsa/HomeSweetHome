@@ -25,8 +25,8 @@ EXPOSE 8770
 HEALTHCHECK --interval=60s --timeout=5s --start-period=15s \
   CMD curl -fsS http://localhost:8770/health || exit 1
 
-# Two threads: tgclient.LOCK runs one bot conversation at a time anyway, and
-# the second thread keeps /health answering while a conversation (up to a
-# minute) holds the first.
+# Four threads: tgclient.LOCK runs one bot conversation at a time anyway, and
+# the remaining threads keep /health and /dtek/bot/state answering while a
+# conversation (up to a minute) holds the first.
 CMD ["python", "-m", "waitress", "--host=0.0.0.0", "--port=8770", \
-     "--threads=2", "--call", "service.app:create_app"]
+     "--threads=4", "--call", "service.app:create_app"]

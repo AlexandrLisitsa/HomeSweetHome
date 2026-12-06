@@ -160,6 +160,10 @@ def base_attrs(**over):
             "yasno_notice_emergency": False,
             "yasno_notice_checked_at": "2026-09-01T12:00:00+03:00",
             "yasno_notice_error": None,
+            "outage_source": None,
+            "bot_checked_at": None,
+            "bot_connected": None,
+            "bot_error": None,
             "all_queues": {}}
     data.update(over)
     return {(SENSOR, k): v for k, v in data.items()}
@@ -606,6 +610,10 @@ for label, frm, want in [("stabilisation record -> ok: silent", STAB, "False"),
                          ("restart: unavailable -> ok", st("unavailable"), "False"),
                          ("entity recreated: from_state None", None, "False")]:
     check("clear gate: " + label, gate(clr, status(frm, OK)), want)
+check("clear gate: emergency -> stale ok (bot outage expired)",
+      gate(clr, status(EMERG, STALE_OK)), "True")
+check("clear gate: emergency -> stale still active (website hiccup)",
+      gate(clr, status(EMERG, STALE_OUT)), "False")
 check("both edges share one tag, so the clear replaces the warning",
       sorted({x["data"]["data"].get("tag")
               for aid in ("dtek_outage_reported", "dtek_outage_cleared")
@@ -695,6 +703,24 @@ for label, active, end, at, want in [
 check("stabilisation record past its estimate -> silent",
       render(otrig, {}, {**GOLD, (SENSOR, "outage_reason"): STAB_REASON},
              AT.replace(hour=15, minute=26)), "False")
+check("bot outage past its estimate -> silent (auto-clears at end)",
+      render(otrig, {}, {**GOLD, (SENSOR, "outage_source"): "dtek_bot"},
+             AT.replace(hour=15, minute=26)), "False")
+check("dtek_bot_webhook_refresh triggers on POST local_only webhook",
+      (autos["dtek_bot_webhook_refresh"]["trigger"][0]["platform"],
+       autos["dtek_bot_webhook_refresh"]["trigger"][0]["local_only"],
+       autos["dtek_bot_webhook_refresh"]["action"][0]["service"]),
+      ("webhook", True, "homeassistant.update_entity"))
+exp_auto = autos["dtek_bot_outage_expired"]
+check("dtek_bot_outage_expired triggers at dtek_outage_ends_at",
+      (exp_auto["trigger"][0]["platform"], exp_auto["trigger"][0]["at"]),
+      ("time", "sensor.dtek_outage_ends_at"))
+check("dtek_bot_outage_expired gate: active dtek_bot -> True",
+      render(exp_auto["condition"][0]["value_template"], {},
+             {**GOLD, (SENSOR, "outage_source"): "dtek_bot"}, AT), "True")
+check("dtek_bot_outage_expired gate: website outage -> False",
+      render(exp_auto["condition"][0]["value_template"], {},
+             {**GOLD, (SENSOR, "outage_source"): "dtek"}, AT), "False")
 check("message", fire(over, rstates, GOLD, {})["message"],
       "DTEK's 15:25 estimate has passed and the outage is still on record "
       "(Аварійні ремонтні роботи, queue 1.1). The inverter still sees mains.")
@@ -885,6 +911,7 @@ dtek_poll.fetch_yasno = lambda: {"3.2": {"today": {"status": "NoOutages"}}}
 dtek_poll.save_yasno_capture = lambda raw, verdict, now: None
 dtek_poll.apply_yasno(_probe, {}, NOON)
 dtek_poll.fetch_yasno, dtek_poll.save_yasno_capture = _saved
+dtek_poll.apply_dtek_bot(_probe, {}, NOON)
 _listed = set()
 for _block in pkg.get("command_line") or []:
     for _item in _block.values():

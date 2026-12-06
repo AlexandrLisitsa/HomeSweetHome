@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.20.1";
+const VERSION = "2.20.4";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -194,6 +194,11 @@ const HELP = {
     + "E.g. 14:00–18:00, 4h 0m on the schedule row: DTEK's window for this afternoon.",
   ident: "The street and house as DTEK spells them, and the outage queue DTEK puts us in.\n"
     + "E.g. comes from secrets.yaml on the box, so the address is never typed into git.",
+  // The same two, for a house with no inverter (grid_entity: null).
+  now_claim: "The pill and the glow: amber for a DTEK notice, a scheduled hour or emergency outages.\n"
+    + "E.g. green: DTEK has no outage recorded and nothing scheduled right now.",
+  headline_claim: "What DTEK or YASNO says about this address; nothing here measures the mains.\n"
+    + "E.g. DTEK lists an outage: “DTEK reports an outage.”, in orange.",
   headline: "Mains as the inverter measures it; DTEK's notice counts only while mains is up.\n"
     + "E.g. mains present but DTEK lists an outage: “DTEK reports an outage.”, in orange.",
   reason: "DTEK's own words for why the power is off; “Not reported” outside an outage.\n"
@@ -219,6 +224,8 @@ const HELP = {
     + "Drift: DTEK answered, but sent a field or format the poller cannot read.",
   sched_src: "Which feed supplied today's schedule: DTEK directly or YASNO's public fallback.\n"
     + "E.g. YASNO fallback when DTEK returns 403; may lag DTEK by up to an hour.",
+  bot_src: "Live Telegram push listener for house-level DTEK fault notices via MeterBots.\n"
+    + "E.g. when DTEK's website returns 403, pushes still update outages in real time.",
   cell: "One hour of DTEK's recurring weekly table; it repeats until DTEK publishes anew.\n"
     + "E.g. a flickering bulb: power for half the hour; its tooltip says which half.",
   day_total: "Dark hours that day in the weekly table, possible outages counted as off.\n"
@@ -2083,8 +2090,10 @@ class DtekShutdownsCard extends HTMLElement {
     const inspecting = !!(hasMap && selRef && allQueuesRaw[selRef] && selRef !== homeRef);
     const activeQueueInfo = inspecting ? allQueuesRaw[selRef] : null;
 
-    let gridDown = inspecting ? false : this._state(cfg.grid_entity) === "on"; // on = no mains
-    let unscheduled = inspecting ? false : this._state(cfg.unscheduled_entity) === "on";
+    const measured = !!cfg.grid_entity;
+    let gridDown = !measured || inspecting ? false : this._state(cfg.grid_entity) === "on"; // on = no mains
+    let unscheduled = !measured || inspecting || !cfg.unscheduled_entity
+      ? false : this._state(cfg.unscheduled_entity) === "on";
     let dtekOutage = inspecting ? false : a.outage_active === true;
     let stale = this._state(cfg.stale_entity) === "on" || a.stale === true;
     let reason = inspecting ? null : a.outage_reason;
@@ -2202,6 +2211,11 @@ class DtekShutdownsCard extends HTMLElement {
       : a.schedule_in_effect === true;
     const yasnoFallback = stale && a.schedule_source === "yasno";
     const yasnoPoll = fmtClock(a.yasno_checked_at);
+    const botConnected = a.bot_connected === undefined ? null : a.bot_connected;
+    const botLive = !inspecting && botConnected === true;
+    const botCheckedAt = a.bot_checked_at || null;
+    const botError = a.bot_error || null;
+    const botOutage = !inspecting && dtekOutage && a.outage_source === "dtek_bot";
     const schedBrand = yasnoFallback ? "YASNO" : "DTEK";
     const appliedSource = yasnoFallback ? "YASNO schedule" : "applied schedule";
     const appliedRow = (row) => (inEffect && typeof row === "string" && row.length === 24 ? row : null);
@@ -2319,7 +2333,11 @@ class DtekShutdownsCard extends HTMLElement {
         start: schedNow.start,
       };
     } else if (appliedStart) {
-      const appliedEnd = parseDate(a.next_outage_end);
+      const rawEnd = parseDate(a.next_outage_end);
+      const validEnd = rawEnd && rawEnd.getTime() > appliedStart.getTime() ? rawEnd : null;
+      const fbNext = !validEnd ? queueNextWindow(rawToday, rawTmrw, now) : null;
+      const appliedEnd = validEnd || (fbNext && fbNext.start.getTime() === appliedStart.getTime()
+        ? fbNext.end : null);
       const at = pad2(appliedStart.getHours()) + ":" + pad2(appliedStart.getMinutes());
       const when = this._whenPhrase(now, appliedStart);
       win = {
@@ -2364,7 +2382,9 @@ class DtekShutdownsCard extends HTMLElement {
       } else if (unscheduled) {
         lede = yasnoFallback
           ? "The inverter sees no mains and YASNO's schedule for " + queue
-            + " does not have this hour dark (DTEK fault notices are unavailable)."
+            + " does not have this hour dark ("
+            + (botLive ? "DTEK Telegram bot has no outage notice on record)."
+                       : "DTEK fault notices are unavailable).")
           : "The inverter sees no mains and nobody said it would be: DTEK "
             + "reports no outage for " + queue + " and the schedule does not have "
             + "this hour dark.";
@@ -2388,8 +2408,10 @@ class DtekShutdownsCard extends HTMLElement {
                            : "by " + schedEnd + " (" + schedLeft + ")") + ".";
       } else {
         lede = "The inverter sees no mains. "
-          + (yasnoFallback ? "DTEK fault notices are unavailable, "
-                           : "DTEK reports no outage of its own, ")
+          + (yasnoFallback
+            ? (botLive ? "DTEK Telegram bot reports no outage of its own, "
+                       : "DTEK fault notices are unavailable, ")
+            : "DTEK reports no outage of its own, ")
           + "but the schedule has this hour dark, so it does not count as "
           + "unscheduled.";
       }
@@ -2404,7 +2426,7 @@ class DtekShutdownsCard extends HTMLElement {
       if (outageEnd) bits.push("expected back by " + fmtClock(outageEnd));
       lede = "DTEK says the power is off for " + queue
         + (bits.length ? " " + bits.join(", ") : "")
-        + ". The inverter still sees mains."
+        + (measured ? ". The inverter still sees mains." : ".")
         + (schedOverlap && (!noticeEnd || schedOverlap.end.getTime() > noticeEnd.getTime())
           ? " Applied schedule also keeps it off until "
             + (schedOverlap.open ? "midnight unless tomorrow's table extends it"
@@ -2418,17 +2440,21 @@ class DtekShutdownsCard extends HTMLElement {
       headline = "Scheduled outage until " + schedEnd + ".";
       lede = schedBrand + "'s schedule for " + queue + " has " + schedSpan + " "
         + (schedNow.certain ? "off" : "as a possible outage")
-        + (inspecting ? " (schedule view only, no local meter)." : ". The inverter still sees mains.");
+        + (inspecting
+          ? (measured ? " (schedule view only, no local meter)." : " (schedule view only).")
+          : (measured ? ". The inverter still sees mains." : "."));
     } else if (emergencyOn) {
       // Mains is up, but it can go at any minute and no table will say when.
-      headline = inspecting ? "Emergency outages." : "The power is on.";
+      headline = inspecting ? "Emergency outages."
+        : measured ? "The power is on." : "Emergency outages announced.";
       lede = inspecting
         ? "YASNO reports emergency outages for " + queue
           + ": the power can go at any time and no schedule applies."
         : "Ukrenergo has emergency outages on here: the power can go at any "
           + "time, and no schedule applies until they are lifted.";
     } else {
-      headline = inspecting ? "Scheduled on." : "The power is on.";
+      headline = inspecting ? "Scheduled on."
+        : measured ? "The power is on." : "No outage reported.";
       lede = win
         ? (inspecting ? "No scheduled outage right now for " : "No outage is running for ") + queue
           + ". The next " + (win.certain ? "scheduled" : "possible") + " window starts at "
@@ -2447,7 +2473,7 @@ class DtekShutdownsCard extends HTMLElement {
     // time rather than vanishing: a row that disappears looks like a rendering
     // fault on the one screen anybody actually opens during a blackout.
     let reasonText = inspecting ? "Schedule view only"
-      : (stale && !dtekOutage) ? "Unavailable (DTEK feed stale)"
+      : (stale && !dtekOutage && !botLive) ? "Unavailable (DTEK feed stale)"
       : "Not reported";
     let reasonKnown = false;
     // The rest of DTEK's notice, row for row as its own site prints it. Only
@@ -2538,7 +2564,7 @@ class DtekShutdownsCard extends HTMLElement {
       : schedNow ? (schedNow.certain ? "Scheduled outage" : "Possible outage")
       : emergencyOn ? "Emergency outages"
       : soon ? (win.certain ? "Outage soon" : "Possible outage soon")
-      : "Power on";
+      : measured ? "Power on" : (inspecting ? "Scheduled on" : "No outage reported");
     // The clock's ring is today: what DTEK/YASNO applied, else the recurring row.
     const todayRow = appliedToday ? { row: appliedToday, source: appliedSource }
       : weekLive && week[todayIdx] ? { row: week[todayIdx], source: "weekly table" }
@@ -2634,7 +2660,7 @@ class DtekShutdownsCard extends HTMLElement {
       };
     } else {
       center = {
-        big: "ON",
+        big: measured ? "ON" : MDASH,
         small: emergencyOn ? "emergency outages" : todayRow ? "nothing ahead" : "no schedule",
         note: emergencyOn ? "Emergency outages active; power can go at any time." : null,
       };
@@ -2655,10 +2681,14 @@ class DtekShutdownsCard extends HTMLElement {
       // Orange when only DTEK says it is off: a claim, not a measurement.
       accent: gridDown ? RED : dtekOutage || schedNow || emergencyOn ? ORANGE : GREEN,
       // The accent in words, for the eyebrow's tooltip.
-      nowWord: gridDown ? "power off"
+      nowWord: !measured
+        ? (dtekOutage ? "DTEK outage notice" : schedNow ? "scheduled outage"
+          : emergencyOn ? "emergency outages announced" : "no outage reported")
+        : gridDown ? "power off"
         : dtekOutage ? "DTEK outage notice, mains present"
         : schedNow ? "scheduled outage, mains present"
         : emergencyOn ? "emergency outages announced, mains present" : "power on",
+      measured,
       banner, emergencyOn,
       identity,
       headline, lede, note, code, queue, week, days, win, applied, inEffect,
@@ -2678,15 +2708,22 @@ class DtekShutdownsCard extends HTMLElement {
       warnings,
       yasnoFallback,
       yasnoPoll,
+      botConnected,
+      botLive,
+      botCheckedAt,
+      botError,
+      botOutage,
       feedSub,
-      feedLabel: yasnoFallback ? "YASNO only" : stale ? "Stale" : warnings.length ? "Drift" : "Healthy",
+      feedLabel: yasnoFallback ? (botLive ? "YASNO + bot" : "YASNO only") : stale ? "Stale" : warnings.length ? "Drift" : "Healthy",
       feedReason: feedInfo ? feedInfo.short : null,
       // The bright variants: this colour is text, and must read at 4.5:1.
       feedColor: stale || warnings.length ? "var(--ds-warn-hi)" : "var(--ds-ok-hi)",
       feedSentence: yasnoFallback
         ? "DTEK polling failed"
           + (feedInfo && feedInfo.detail ? " because " + feedInfo.detail : "")
-          + ", so today's schedule is served from YASNO's public feed (may lag DTEK by up to ~1 h; house-level repair notices are unavailable)."
+          + (botLive
+            ? ", so today's schedule comes from YASNO's public feed while house-level fault notices arrive live from DTEK's Telegram bot."
+            : ", so today's schedule is served from YASNO's public feed (may lag DTEK by up to ~1 h; house-level repair notices are unavailable).")
         : stale
           ? (feedInfo && feedInfo.detail
             ? "The poller has not returned fresh data because " + feedInfo.detail
@@ -2764,7 +2801,7 @@ class DtekShutdownsCard extends HTMLElement {
       + '<div class="hero-left">'
       // The eyebrow's tooltip covers the pill; the address chip means something
       // else and carries its own.
-      + '<div class="eyebrow"' + tip("Right now", d.nowWord, "now") + '>'
+      + '<div class="eyebrow"' + tip("Right now", d.nowWord, d.measured ? "now" : "now_claim") + '>'
       + '<span class="pill"><span class="dot"></span><span class="lbl">' + esc(d.pill)
       + "</span></span>"
       + (d.identity ? '<span class="ident"' + tip("Address and queue", d.identity, "ident")
@@ -2774,7 +2811,7 @@ class DtekShutdownsCard extends HTMLElement {
       + backBtn
       + "</div>"
       + this._banner(d.banner)
-      + "<h1" + tip("Headline", d.headline.replace(/\.$/, ""), "headline") + ">"
+      + "<h1" + tip("Headline", d.headline.replace(/\.$/, ""), d.measured ? "headline" : "headline_claim") + ">"
       + esc(d.headline) + "</h1>"
       + '<p class="lede">' + esc(d.lede) + "</p>"
       + '<p class="note">' + esc(d.note) + "</p>"
@@ -3748,7 +3785,11 @@ class DtekShutdownsCard extends HTMLElement {
     const schedPast = fresh ? span(2) : clip(runs, midnight, nowMs, " past");
     const rows = [
       ["Grid down", "measured by the inverter", clip(span(0), midnight, nowMs), this._config.grid_entity],
-      ["DTEK says outage", d.stale ? "unavailable (DTEK stale)" : "its live notice",
+      ["DTEK says outage",
+        d.botOutage ? "via Telegram bot"
+          : (d.stale && !d.botLive) ? "unavailable (DTEK stale)"
+          : d.botLive ? "via Telegram bot"
+          : "its live notice",
         clip(span(1), midnight, nowMs), this._config.outage_entity],
       ["On the schedule", d.todayRow ? d.todayRow.source : "no schedule",
         clip(schedPast, midnight, nowMs).concat(clip(runs, nowMs, midnight + DAY)), this._config.scheduled_entity],
@@ -5132,6 +5173,11 @@ class DtekShutdownsCard extends HTMLElement {
       // since the day they suspended them -- reading only that one makes a
       // live feed look six weeks dead.
       + kv(d.yasnoFallback ? "DTEK updated" : "Information updated", d.updatedAt || "not reported", "updated")
+      + (d.botConnected !== null || d.botCheckedAt || d.botError
+        ? kv("House notices",
+             d.botLive ? "DTEK Telegram bot (live)" : "DTEK Telegram bot (offline)",
+             "bot_src")
+        : "")
       + d.warnings.map((w) => '<div class="warn"' + tip("Format drift", w, "drift") + ">"
         + '<span class="k">Format drift</span>'
         + '<span class="v">' + esc(w) + "</span></div>").join("")

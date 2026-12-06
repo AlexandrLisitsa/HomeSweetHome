@@ -154,6 +154,8 @@ sh tools/ha_get.sh /api/config
 | `tools/test_climate_chart.js` | fixture tests for the climate card's chart and dial maths | no — no network |
 | `tools/test_console_history.js` | the inverter and battery cards' history: raw states inside the recorder's window, hourly statistics past it | no — pure local |
 | `tools/test_dtek_card.js` | the DTEK card's hero, Next window tile and today/tomorrow grid against the applied schedule, on a pinned clock | no — pure local |
+| `tools/build_dtek_bundle.py` / `tools/Build-DtekBundle.ps1` | builds the portable dtek-monitor zip (map, clock, bulbs; no inverter or meter) for someone else's Home Assistant ([`docs/dtek-monitor-bundle.md`](docs/dtek-monitor-bundle.md)) | no — writes a local zip |
+| `tools/test_dtek_bundle.py` | that zip: portable packages, payload checksums, fonts, map JSON, password handling, upgrade cleanup | no — pure local |
 | `tools/test_card_fx.js` | `config/www/card-fx.js`, the cards' visual effects: the `fx` key, data-fx on the host, the off-screen pause | no — pure local |
 | `tools/test_card_tooltips.js` | renders every custom card and checks each meaningful element's tooltip against [the standard](docs/dashboard-tooltips.md); `tools/fake_dom.js` is the small DOM it, `test_power_cards.js` and `test_floorplan_card.js` share | no — pure local |
 | `tools/test_router_card.js` | the router console card: units, the status pill, the WAN address's kind, today's peak and average, the statistics ranges, no timer off the page | no — pure local |
@@ -243,6 +245,7 @@ job or a nearly full Drive to `notify.household`.
 | --- | --- |
 | [`docs/private-files.md`](docs/private-files.md) | what is never mirrored into git, and the household-language files kept out of it |
 | [`docs/dtek-outage-schedule.md`](docs/dtek-outage-schedule.md) | the DTEK outage-schedule poller, its sensors and its card |
+| [`docs/dtek-monitor-bundle.md`](docs/dtek-monitor-bundle.md) | the dtek-monitor bundle: portable Shutdowns dashboard (map + clock + bulbs) for another Home Assistant, built with `Build-DtekBundle.ps1` |
 | [`docs/outage-precharge.md`](docs/outage-precharge.md) | charging the battery to full before a scheduled DTEK outage, at full current during a DTEK emergency, and its icon on the AC charge chip |
 | [`docs/adaptive-charge.md`](docs/adaptive-charge.md) | the night charge at the lowest current that fills the pack by 07:00, and its icon on the AC charge chip |
 | [`docs/load-shedding.md`](docs/load-shedding.md) | the load-shedding engine and its constructor tab: steps, warnings, holds, overrides, restore, backup |

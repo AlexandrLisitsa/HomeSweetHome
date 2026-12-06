@@ -34,6 +34,10 @@ HomeAssistant/config/dtek/.cache.json
 # HomeAssistant/tools/fixtures/ by hand; the rest is a rolling window of 30.
 HomeAssistant/config/dtek/captures/
 
+# Local recipient profiles for Build-DtekBundle.ps1 (contain IP, address, SSH password).
+HomeAssistant/tools/dtek_bundle/profiles/*.json
+!HomeAssistant/tools/dtek_bundle/profiles/*.example.json
+
 # gas_submit.py: the months already sent, and the meter photos
 # it puts under /local for the monthly notification.
 HomeAssistant/config/gas/.state.json
