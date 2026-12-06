@@ -5,10 +5,13 @@ distributor's own view of this address — the queue it sits in, whether DTEK ha
 an outage recorded against it, and the hourly stabilisation schedule for today
 and tomorrow — off the AJAX endpoint behind
 [the shutdowns page](https://www.dtek-dnem.com.ua/ua/shutdowns). The same run
-also reads YASNO's public per-queue status, YASNO's area notice and the popup on
-DTEK's home page, the places Ukrenergo's emergency outages show up
-([below](#ukrenergos-emergency-outages)). A `command_line:` sensor runs the
-script every five minutes.
+also reads YASNO's public per-queue status, YASNO's area notice, the popup on
+DTEK's home page ([below](#ukrenergos-emergency-outages)), and optionally
+MeterBots' cached `@DTEKDniprovskiElektromerezhiBot` push state (`dtekbot_state_url`
++ `dtekbot_token` in `secrets.yaml`) when DTEK's website is stale (`403`). A
+`command_line:` sensor runs the script every five minutes, and a LAN webhook
+(`dtek_bot_webhook_id`) plus expiry trigger at `sensor.dtek_outage_ends_at`
+refresh it immediately on new Telegram pushes and at the stated restore time.
 
 The point is not to know that the power is out; the inverter already knows that
 within five seconds. It is to tell a scheduled four-hour window apart from the
@@ -373,8 +376,12 @@ queue under emergency outages. An unknown status goes into `warnings`, which
 turns on `binary_sensor.dtek_format_drift`, and never raises the flag. A
 failed read keeps the last verdict, the same way the banner does. When our
 status changes, the raw answer is saved as `captures/yasno_*.json`.
-Section 15 of `test_dtek_schedule.py` covers all of it, starting from the real
-answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`).
+Sections 15 and 19 of `test_dtek_schedule.py` cover all of it, starting from the real
+answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`). When DTEK returns a WAF block
+(`403`/`429`/Incapsula `NotJson`) or stays stale, `dtek_poll.py` automatically falls back to YASNO's
+public slot schedules (`schedule_source: "yasno"`) for `today`/`tomorrow`/`now_state`/`next_outage_*`/`all_queues`,
+expires outdated DTEK house outage records, and applies polite exponential backoff (`15m → 30m → 1h → 3h → 6h`,
+bypassable with `--force-dtek`) to DTEK requests while keeping YASNO fresh every 5 minutes.
 
 ### YASNO's notice
 

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import atexit
 import contextlib
 import json
 import os
@@ -191,9 +192,252 @@ class Walk:
         raise BotError(msg, self.transcript)
 
 
+_RUNTIME = None
+_RUNTIME_LOCK = threading.Lock()
+
+
+class TelegramRuntime:
+    """Single daemon asyncio loop holding one persistent TelegramClient.
+
+    Used by the HTTP service so incoming push listeners and on-demand bot
+    walks (/gas, /yasno, /session) share one MTProto connection without SQLite
+    session locks or AUTH_KEY_DUPLICATED.
+    """
+
+    BACKOFF_S = (5, 15, 30, 60)
+
+    def __init__(self, on_connect=None, client_factory=None):
+        self.on_connect = on_connect
+        self.client_factory = client_factory
+        self.loop = None
+        self.client = None
+        self.connected = False
+        self.authorized = False
+        self.last_error = None
+        self._thread = None
+        self._stop_event = None
+        self._attempt_evt = None
+        self._ready = threading.Event()
+        self._stopping = False
+
+    def is_running(self):
+        return (self._thread is not None and self._thread.is_alive()
+                and self.loop is not None and not self._stopping)
+
+    def start(self):
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stopping = False
+        self._ready.clear()
+        self._thread = threading.Thread(
+            target=self._run_loop, name="telegram-runtime", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=10)
+
+    def stop(self, timeout=5):
+        self._stopping = True
+        loop = self.loop
+        if loop is not None and not loop.is_closed():
+            def _wake():
+                if self._stop_event is not None:
+                    self._stop_event.set()
+            try:
+                loop.call_soon_threadsafe(_wake)
+            except RuntimeError:
+                pass
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)
+        self._thread = None
+
+    def run_coro(self, coro_fn, *args, timeout=240):
+        if not self.is_running():
+            raise BotError("Telegram runtime is not running")
+        fut = asyncio.run_coroutine_threadsafe(coro_fn(*args), self.loop)
+        return fut.result(timeout=timeout)
+
+    def _run_loop(self):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        self.loop = loop
+        self._stop_event = asyncio.Event()
+        self._attempt_evt = asyncio.Event()
+        self._ready.set()
+        try:
+            loop.run_until_complete(self._supervise())
+        finally:
+            self.connected = False
+            self.client = None
+            loop.close()
+            self.loop = None
+
+    def _build_client(self):
+        if self.client_factory is not None:
+            return self.client_factory()
+        if not session_present():
+            raise BotError("no session file -- run the login steps")
+        api = api_settings()
+        from telethon import TelegramClient
+        return TelegramClient(
+            str(SESSION),
+            api["api_id"],
+            api["api_hash"],
+            auto_reconnect=True,
+            connection_retries=-1,
+            retry_delay=5,
+            catch_up=True,
+        )
+
+    async def _sleep_or_stop(self, seconds):
+        try:
+            await asyncio.wait_for(self._stop_event.wait(), timeout=seconds)
+        except asyncio.TimeoutError:
+            pass
+
+    async def _supervise(self):
+        fails = 0
+        while not self._stopping:
+            client = None
+            if self._attempt_evt is not None:
+                self._attempt_evt.clear()
+            try:
+                client = self._build_client()
+                self.client = client
+                await client.connect()
+                auth = await client.is_user_authorized()
+                self.authorized = bool(auth)
+                if not auth:
+                    self.connected = False
+                    self.last_error = "Telegram session is not logged in -- run the login steps"
+                    if self._attempt_evt is not None:
+                        self._attempt_evt.set()
+                    await self._sleep_or_stop(60)
+                    continue
+
+                self.connected = True
+                self.last_error = None
+                fails = 0
+                if self.on_connect is not None:
+                    await self.on_connect(client)
+
+                if self._attempt_evt is not None:
+                    self._attempt_evt.set()
+
+                disc_task = asyncio.create_task(client.run_until_disconnected())
+                stop_task = asyncio.create_task(self._stop_event.wait())
+                done, pending = await asyncio.wait(
+                    {disc_task, stop_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
+                if disc_task in done and not disc_task.cancelled():
+                    exc = disc_task.exception()
+                    if exc is not None:
+                        raise exc
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:        # noqa: BLE001 -- keep supervising
+                self.connected = False
+                self.last_error = "%s: %s" % (type(exc).__name__, exc)
+                if isinstance(exc, BotError) and "not logged in" in str(exc).lower():
+                    self.authorized = False
+                print("telegram runtime error: %s" % self.last_error,
+                      file=sys.stderr, flush=True)
+                fails += 1
+            finally:
+                self.connected = False
+                if self._attempt_evt is not None:
+                    self._attempt_evt.set()
+                self.client = None
+                if client is not None:
+                    with contextlib.suppress(Exception):
+                        await client.disconnect()
+
+            if not self._stopping:
+                delay = (60 if not self.authorized
+                         else self.BACKOFF_S[min(max(fails - 1, 0), len(self.BACKOFF_S) - 1)])
+                await self._sleep_or_stop(delay)
+
+
+def start_runtime(on_connect=None, client_factory=None):
+    """Start the shared persistent Telegram runtime (idempotent)."""
+    global _RUNTIME
+    with _RUNTIME_LOCK:
+        if _RUNTIME is None:
+            _RUNTIME = TelegramRuntime(on_connect=on_connect, client_factory=client_factory)
+        elif on_connect is not None and _RUNTIME.on_connect is None:
+            _RUNTIME.on_connect = on_connect
+        _RUNTIME.start()
+        return _RUNTIME
+
+
+def stop_runtime(timeout=5):
+    """Stop the shared persistent Telegram runtime cleanly."""
+    global _RUNTIME
+    with _RUNTIME_LOCK:
+        rt = _RUNTIME
+        _RUNTIME = None
+    if rt is not None:
+        rt.stop(timeout=timeout)
+
+
+def runtime_status():
+    """Current connection/auth status of the shared runtime."""
+    rt = _RUNTIME
+    if rt is None:
+        return {"running": False, "connected": False, "authorized": False, "last_error": None}
+    return {
+        "running": rt.is_running(),
+        "connected": rt.connected,
+        "authorized": rt.authorized,
+        "last_error": rt.last_error,
+    }
+
+
+atexit.register(stop_runtime)
+
+
+async def _runtime_client():
+    """Return the shared connected client when executing inside the runtime loop."""
+    rt = _RUNTIME
+    if rt is None or rt.loop is None:
+        return None
+    try:
+        if asyncio.get_running_loop() is not rt.loop:
+            return None
+    except RuntimeError:
+        return None
+
+    if not rt.connected or rt.client is None:
+        if rt.last_error:
+            raise BotError(rt.last_error)
+        if rt._attempt_evt is not None:
+            try:
+                await asyncio.wait_for(rt._attempt_evt.wait(), timeout=15)
+            except asyncio.TimeoutError:
+                raise BotError(rt.last_error or "Telegram client is not connected") from None
+        if not rt.connected or rt.client is None:
+            raise BotError(rt.last_error or "Telegram client is not connected")
+    return rt.client
+
+
 @contextlib.asynccontextmanager
 async def conversation(api, bot_name, watch_edits=False):
     """A connected, logged-in client and a started Walk with `bot_name`."""
+    shared = await _runtime_client()
+    if shared is not None:
+        if not await shared.is_user_authorized():
+            if _RUNTIME is not None:
+                _RUNTIME.authorized = False
+            raise BotError("Telegram session is not logged in -- run the login steps")
+        bot = await shared.get_entity(bot_name)
+        walk = Walk(shared, bot, watch_edits)
+        await walk.start()
+        yield walk
+        return
+
     from telethon import TelegramClient
 
     client = TelegramClient(str(SESSION), api["api_id"], api["api_hash"])
@@ -210,6 +454,28 @@ async def conversation(api, bot_name, watch_edits=False):
 
 
 async def _session_check():
+    shared = await _runtime_client()
+    if shared is not None:
+        if not await shared.is_user_authorized():
+            if _RUNTIME is not None:
+                _RUNTIME.authorized = False
+            raise BotError("Telegram session is not logged in -- run the login steps")
+        if hasattr(shared, "get_me"):
+            try:
+                me = await shared.get_me()
+            except Exception as exc:
+                if _RUNTIME is not None:
+                    _RUNTIME.authorized = False
+                    _RUNTIME.last_error = "%s: %s" % (type(exc).__name__, exc)
+                raise BotError("Telegram session check failed: %s" % exc) from None
+            if me is None:
+                if _RUNTIME is not None:
+                    _RUNTIME.authorized = False
+                raise BotError("Telegram session is not logged in -- run the login steps")
+        if _RUNTIME is not None:
+            _RUNTIME.authorized = True
+        return {"ok": True, "authorized": True}
+
     from telethon import TelegramClient
 
     api = api_settings()
@@ -237,6 +503,9 @@ def blocking(coro_fn, *args):
     """Run one conversation from a Flask route: locked, always JSON back."""
     with LOCK:
         try:
+            rt = _RUNTIME
+            if rt is not None and rt.is_running():
+                return rt.run_coro(coro_fn, *args)
             return asyncio.run(coro_fn(*args))
         except BotError as exc:
             return {"ok": False, "error": str(exc), "transcript": exc.transcript}

@@ -273,6 +273,80 @@ group = "dtek: ";
   }
   r = render({ [P.dtek_start]: S("unknown"), [P.dtek_end]: S("unknown") });
   check("no window (schedules suspended): no chip", r.$(".status").hidden);
+
+  // Time-independent pinned clock tests for inverted/active/lagged edge sensors.
+  const pinAt = (hh, mm) => {
+    const fixed = new Date(2026, 11, 5, hh, mm, 0, 0).getTime();
+    return class extends Date {
+      constructor(...args) { if (args.length) super(...args); else super(fixed); }
+      static now() { return fixed; }
+    };
+  };
+  const isoOn = (hh, mm) => new Date(2026, 11, 5, hh, mm, 0, 0).toISOString();
+  const renderPin = (hh, mm, over) => {
+    const L = loadCard("floorplan-card.js", { Date: pinAt(hh, mm) });
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(over));
+    L.flushTimers();
+    const root = card.shadowRoot;
+    return { L, card, root, $: (s) => root.querySelector(s) };
+  };
+
+  // Live bug case: inside 07:00-13:30 at 13:15, so dtek_end=13:30 < dtek_start=16:00.
+  r = renderPin(13, 15, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(13, 30)) });
+  check("inverted sensors inside active window still show amber chip",
+    !r.$(".status").hidden && r.$(".status").classList.contains("dtek"));
+  eq("inverted sensors inside active window show Outage until 13:30",
+    r.$(".status").textContent, "Outage until 13:30");
+  eq("tooltip describes active window and next window",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled until 13:30 · next at 16:00");
+
+  // Final window of the day: dtek_start is unknown (or tomorrow), dtek_end is 22:30.
+  r = renderPin(19, 0, { [P.dtek_start]: S("unknown"), [P.dtek_end]: S(isoOn(22, 30)) });
+  eq("active final window with unknown start shows Outage until 22:30",
+    r.$(".status").textContent, "Outage until 22:30");
+  eq("tooltip for final window without next start",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled until 22:30");
+
+  // Poll lag just after window start: start <= now < end with start < end.
+  r = renderPin(16, 1, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(22, 30)) });
+  eq("just past start before poll flip shows Outage until 22:30",
+    r.$(".status").textContent, "Outage until 22:30");
+  eq("tooltip names both endpoints when start is known",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled 16:00–22:30");
+
+  // Poll lag just after window end: end <= now < start.
+  r = renderPin(13, 31, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(13, 30)) });
+  eq("stale past end <= start does not invert and falls back to Outage from 16:00",
+    r.$(".status").textContent, "Outage from 16:00");
+  eq("tooltip for stale past end shows today from 16:00",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — today from 16:00");
+
+  // Upcoming window with unknown end.
+  r = renderPin(14, 0, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S("unknown") });
+  eq("upcoming window with unknown end shows Outage from 16:00",
+    r.$(".status").textContent, "Outage from 16:00");
+
+  // Crossing dtek_start across hass updates triggers signature change and re-renders.
+  let clockMs = new Date(2026, 11, 5, 15, 59, 0, 0).getTime();
+  class SteppingDate extends Date {
+    constructor(...args) { if (args.length) super(...args); else super(clockMs); }
+    static now() { return clockMs; }
+  }
+  const Lsig = loadCard("floorplan-card.js", { Date: SteppingDate });
+  const csig = new Lsig.Card();
+  csig.setConfig(JSON.parse(JSON.stringify(CFG)));
+  const stSig = house({ [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(18, 0)) });
+  csig.hass = mkHass(stSig);
+  Lsig.flushTimers();
+  eq("before start boundary: Outage 16:00–18:00",
+    csig.shadowRoot.querySelector(".status").textContent, "Outage 16:00–18:00");
+  clockMs = new Date(2026, 11, 5, 16, 1, 0, 0).getTime();
+  csig.hass = mkHass(stSig);
+  Lsig.flushTimers();
+  eq("after start boundary with same sensor states: Outage until 18:00",
+    csig.shadowRoot.querySelector(".status").textContent, "Outage until 18:00");
 }
 
 /* --- an outage ------------------------------------------------------------- */
@@ -991,10 +1065,8 @@ group = "outage chip: ";
   eq("…and its tooltip says so, last", d.tip.split("\n").pop(), "Tap: opens the Shutdowns console over the plan.");
   const back = chip({ [P.down]: S("on", {}), [P.returning]: S("on", {}), [P.runtime]: S("3.4", {}) }, true);
   check("Grid returning: the same", !!back.el && back.seen.length === 0);
-  const dtekNow = new Date();
-  const at = (h) => { const t = new Date(dtekNow); t.setHours(h, 0, 0, 0); return t.toISOString(); };
-  const dt = chip({ [P.dtek_start]: S(at(23)), [P.dtek_end]: S(at(23)) }, true);
-  if (dt.tip) check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
+  const dt = chip({ [P.dtek_start]: S("unknown"), [P.dtek_end]: S(new Date(Date.now() + 1800e3).toISOString()) }, true);
+  check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
   const missing = chip(down, false);
   eq("without the console card the chip opens the runtime, as before", missing.seen, [P.runtime]);
 }

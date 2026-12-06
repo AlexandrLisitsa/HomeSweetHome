@@ -25,16 +25,17 @@ def check(name, cond, got=""):
         sys.exit(1)
 
 
-def load(gas_token, yasno_token=None, water_token=None):
+def load(gas_token, yasno_token=None, water_token=None, dtek_token=None):
     """The app as it starts with these tokens in its environment. Both bots'
     run() are stubbed and record into the same list, tagged by bot."""
+    os.environ["METERBOTS_NO_RUNTIME"] = "1"
     for name, value in (("GASBOT_TOKEN", gas_token), ("YASNOBOT_TOKEN", yasno_token),
-                        ("WATERWEB_TOKEN", water_token)):
+                        ("WATERWEB_TOKEN", water_token), ("DTEKBOT_TOKEN", dtek_token)):
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
-    from service import app as appmod, gasbot, waterweb, yasnobot
+    from service import app as appmod, dtekwatch, gasbot, waterweb, yasnobot
     appmod = importlib.reload(appmod)
     calls = []
 
@@ -46,6 +47,8 @@ def load(gas_token, yasno_token=None, water_token=None):
     gasbot.run = stub("gas")
     yasnobot.run = stub("yasno")
     waterweb.run = stub("water")
+    dtekwatch.get_state = lambda: calls.append(("dtek",)) or {
+        "ok": True, "outage_active": False, "listener_connected": True, "authorized": True}
     appmod.tgclient.session_check = lambda: calls.append(("session",)) or {"ok": True,
                                                                          "authorized": True}
     return appmod.create_app().test_client(), calls
@@ -56,8 +59,9 @@ client, _ = load(TOKEN)
 r = client.get("/health")
 body = r.get_json()
 check("200 and ok", r.status_code == 200 and body["status"] == "ok")
-check("carries the version", body.get("version") == "1.3.2", body)
-check("says which bots are configured", body.get("bots") == {"gas": True, "yasno": False, "water": False}, body)
+check("carries the version", body.get("version") == "1.4.0", body)
+check("says which bots are configured",
+      body.get("bots") == {"gas": True, "yasno": False, "water": False, "dtek": False}, body)
 check("no secret in it", TOKEN not in r.get_data(as_text=True))
 
 print("tokens")
@@ -79,7 +83,7 @@ check("token unset: submit refused",
       client.post("/gas/bot/submit", json={"value": 2262},
                   headers={"X-Gasbot-Token": ""}).status_code == 401)
 check("token unset: health says the gas bot is off",
-      client.get("/health").get_json()["bots"] == {"gas": False, "yasno": False, "water": False})
+      client.get("/health").get_json()["bots"] == {"gas": False, "yasno": False, "water": False, "dtek": False})
 check("and the bot was never called", calls == [])
 
 print("gas submit: what reaches the bot")
@@ -153,7 +157,7 @@ print("water: tokens")
 client, calls = load(TOKEN, "yasno-token", "water-token")
 W = {"X-Waterweb-Token": "water-token"}
 check("health says the water cabinet is configured",
-      client.get("/health").get_json()["bots"] == {"gas": True, "yasno": True, "water": True})
+      client.get("/health").get_json()["bots"] == {"gas": True, "yasno": True, "water": True, "dtek": False})
 check("no token -> 401", client.get("/water/web/status").status_code == 401)
 check("the gas token does not open the water routes",
       client.get("/water/web/status", headers={"X-Waterweb-Token": TOKEN}).status_code == 401)
@@ -184,5 +188,27 @@ for value in ["", "abc", 0, -5, 100000, 2875.5, "2875.0", "2 875", None, "nan"]:
     r = client.post("/water/web/submit", json={"value": value}, headers=W)
     check("%r -> 400, cabinet not called" % (value,), r.status_code == 400 and calls == [],
           (r.status_code, calls))
+
+print("dtek: tokens")
+client, calls = load(TOKEN, "yasno-token", "water-token", "dtek-token")
+D = {"X-Dtekbot-Token": "dtek-token"}
+check("health says the dtek watcher is configured",
+      client.get("/health").get_json()["bots"] == {"gas": True, "yasno": True, "water": True, "dtek": True})
+check("no token -> 401", client.get("/dtek/bot/state").status_code == 401)
+check("wrong token -> 401", client.get("/dtek/bot/state", headers={"X-Dtekbot-Token": "nope"}).status_code == 401)
+check("gas token does not open dtek route",
+      client.get("/dtek/bot/state", headers={"X-Dtekbot-Token": TOKEN}).status_code == 401)
+check("dtek token does not open gas route",
+      client.get("/gas/bot/status", headers={"X-Gasbot-Token": "dtek-token"}).status_code == 401)
+check("dtek token opens /session",
+      client.get("/session", headers=D).status_code == 200 and calls == [("session",)], calls)
+calls.clear()
+r = client.get("/dtek/bot/state", headers=D)
+check("dtek token reaches dtek state",
+      r.status_code == 200 and calls == [("dtek",)] and r.get_json()["listener_connected"] is True,
+      (r.status_code, calls))
+client, calls = load(TOKEN, None, None, None)
+check("dtek token unset: refused even with empty header",
+      client.get("/dtek/bot/state", headers={"X-Dtekbot-Token": ""}).status_code == 401 and calls == [])
 
 print("%d checks passed" % checks)
