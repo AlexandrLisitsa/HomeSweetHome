@@ -41,7 +41,7 @@ const CARD = "load-shedding-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "4.3.0";
+const VERSION = "4.4.1";
 
 // Text colours, so the bright variants: they must read at 4.5:1 on the panels.
 const RED = "var(--ls-bad-hi)";
@@ -204,6 +204,12 @@ const HELP = {
     + "E.g. binary_sensor.a_c_running still on 2 min after the off step: the plug is cut.",
   guard_online: "A sensor that says the remote that sends the \"off\" is reachable.\n"
     + "E.g. the IR bridge offline at an off step: the plug is cut 30 s after it.",
+  wait_idle: "Shows the idle wait: delays an off step until a running cycle finishes.\n"
+    + "E.g. a fridge or freezer waits for its compressor to stop before cutting the plug.",
+  wait_idle_sensor: "A power sensor (W) or binary sensor that tells whether the device is busy.\n"
+    + "E.g. sensor.fridge_plug_power: off steps wait while it reads above the limit.",
+  wait_idle_below: "Power ceiling in watts at or below which the device counts as idle.\n"
+    + "E.g. 5 W: a fridge idling at 1 W is switched off; cooling at 40 W waits.",
   step_soc: "The battery % at which this step applies, 1–100; the deepest step reached wins.\n"
     + "E.g. 80: when an outage takes the pack down to 80 %, the hall A/C goes off.\n"
     + "One device cannot have two steps at the same %.",
@@ -281,7 +287,7 @@ class LoadSheddingCard extends HTMLElement {
     this._offscreen = false;
     this._onVisibility = () => this._pause();
     this._pending = false;
-    this._ui = { picker: false, query: "", adv: {}, guard: {}, exportOpen: false, importText: "" };
+    this._ui = { picker: false, query: "", adv: {}, guard: {}, waitIdle: {}, exportOpen: false, importText: "" };
     this._onShared = () => this._render(true);
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
@@ -371,6 +377,35 @@ class LoadSheddingCard extends HTMLElement {
   _num(id) {
     const v = parseFloat(this._state(id));
     return Number.isFinite(v) ? v : null;
+  }
+
+  /** Does this step switch the device off? Only off steps wait for idle. */
+  _stepTurnsOff(step) {
+    const a = String((step && step.action) || "");
+    const mode = step && step.data && step.data.hvac_mode;
+    return a.endsWith(".turn_off") || (a === "climate.set_hvac_mode" && mode === "off");
+  }
+
+  /** Current busy/idle reading from `d.wait_idle`, or null if unset. */
+  _idleInfo(d) {
+    const wi = d && d.wait_idle;
+    const sensor = wi && typeof wi.sensor === "string" ? wi.sensor.trim() : "";
+    if (!sensor) return null;
+    const isBinary = sensor.startsWith("binary_sensor.");
+    if (isBinary) {
+      const st = this._state(sensor);
+      const busy = st !== "off";
+      const text = st === "off" ? "idle" : st === "on" ? "running" : st;
+      return { sensor, isBinary: true, below: null, value: null, busy, text };
+    }
+    const rawBelow = wi.below;
+    const below = rawBelow !== undefined && rawBelow !== null && rawBelow !== ""
+      && typeof rawBelow !== "boolean" && Number.isFinite(Number(rawBelow)) ? Number(rawBelow) : 5;
+    const value = this._num(sensor);
+    const busy = value === null || value > below;
+    const text = value === null ? this._state(sensor)
+      : Math.round(value) + " W" + (busy ? " (running)" : " (idle)");
+    return { sensor, isBinary: false, below, value, busy, text };
   }
 
   /** The rules as saved. */
@@ -469,8 +504,10 @@ class LoadSheddingCard extends HTMLElement {
     rules.devices.forEach((d) => {
       const st = this._obj(d.entity);
       const a = (st && st.attributes) || {};
+      const wi = d.wait_idle && d.wait_idle.sensor ? "=" + this._state(d.wait_idle.sensor) : "";
+      const gr = d.guard && d.guard.running ? "=" + this._state(d.guard.running) : "";
       parts.push(d.entity + "=" + (st ? st.state : "-") + "/" + a.temperature + "/" + a.brightness
-        + "/" + a.percentage);
+        + "/" + a.percentage + wi + gr);
     });
     return parts.join("|") + "|" + JSON.stringify(SHARED.draft) + SHARED.error + SHARED.saving
       + JSON.stringify(this._ui);
@@ -524,6 +561,9 @@ class LoadSheddingCard extends HTMLElement {
       this._render(true);
     } else if (act === "guard") {
       this._ui.guard[di] = !this._ui.guard[di];
+      this._render(true);
+    } else if (act === "wait-idle") {
+      this._ui.waitIdle[di] = !this._ui.waitIdle[di];
       this._render(true);
     } else if (act === "picker") {
       this._ui.picker = !this._ui.picker;
@@ -619,6 +659,23 @@ class LoadSheddingCard extends HTMLElement {
         if (el.value.trim()) dev.guard[el.dataset.field] = el.value.trim();
         else delete dev.guard[el.dataset.field];
         if (!Object.keys(dev.guard).length) delete dev.guard;
+      } else if (kind === "wait-idle") {
+        dev.wait_idle = dev.wait_idle || {};
+        const fld = el.dataset.field;
+        if (fld === "sensor") {
+          const val = el.value.trim();
+          if (val) {
+            dev.wait_idle.sensor = val;
+            if (val.startsWith("binary_sensor.")) delete dev.wait_idle.below;
+            else if (dev.wait_idle.below === undefined) dev.wait_idle.below = 5;
+          } else {
+            delete dev.wait_idle;
+          }
+        } else if (fld === "below") {
+          if (el.value === "") delete dev.wait_idle.below;
+          else dev.wait_idle.below = Number(el.value);
+          if (!dev.wait_idle.sensor) delete dev.wait_idle;
+        }
       } else if (kind === "ostep") d.override_step = Number(el.value) || 10;
       else if (kind === "margin") d.warn_margin = Number.isFinite(Number(el.value)) ? Number(el.value) : 1;
     });
@@ -673,6 +730,23 @@ class LoadSheddingCard extends HTMLElement {
   _problems(rules) {
     const out = [];
     rules.devices.forEach((d) => {
+      if (d.wait_idle !== undefined && d.wait_idle !== null) {
+        if (typeof d.wait_idle !== "object" || Array.isArray(d.wait_idle)) {
+          out.push(d.name + ": wait_idle must be an object");
+        } else {
+          const ws = d.wait_idle.sensor === undefined || d.wait_idle.sensor === null
+            ? "" : String(d.wait_idle.sensor).trim();
+          const parts = ws ? ws.split(".") : [];
+          if (ws && (parts.length !== 2 || !parts[0] || !parts[1])) {
+            out.push(d.name + ": wait_idle sensor must be an entity id");
+          }
+          const wb = d.wait_idle.below;
+          if (wb !== undefined && wb !== null
+              && (wb === "" || typeof wb === "boolean" || !Number.isFinite(Number(wb)) || Number(wb) < 0)) {
+            out.push(d.name + ": wait_idle below must be 0 or higher");
+          }
+        }
+      }
       const seen = [];
       (d.steps || []).forEach((s, i) => {
         const soc = Number(s.soc);
@@ -877,6 +951,7 @@ class LoadSheddingCard extends HTMLElement {
     const rules = this._stored();
     const shed = this._shed();
     const soc = this._num(this._config.soc);
+    const outage = this._state(this._config.on_battery) === "on";
     const rows = [];
     rules.devices.forEach((d) => {
       if (d.enabled === false || !(d.steps || []).length) return;
@@ -899,9 +974,23 @@ class LoadSheddingCard extends HTMLElement {
       const st = this._obj(d.entity);
       const on = (st && ["off", "unavailable", "unknown"].indexOf(st.state) < 0)
         || (!!g.running && this._state(g.running) === "on");
-      const away = next && soc !== null ? soc - next.at : null;
-      rows.push({ d, rec, held, applied, next, on, away,
-        soon: on && away !== null && away > 0 && away <= rules.warn_margin });
+      const idle = this._idleInfo(d);
+      let waiting = false;
+      if (!held && outage && on && idle && idle.busy) {
+        const reached = steps.filter((s) => soc !== null && Number(s.soc) >= soc)
+          .filter((s) => !applied || Number(s.soc) < Number(rec.step_soc))
+          .sort((a, b) => a.soc - b.soc)[0];
+        if (reached && this._stepTurnsOff(reached)) {
+          waiting = true;
+          next = { at: Number(reached.soc), step: reached };
+        }
+      } else if (held && outage && on && idle && idle.busy && next && soc !== null && soc <= next.at
+          && next.step && this._stepTurnsOff(next.step)) {
+        waiting = true;
+      }
+      const away = waiting ? 0 : (next && soc !== null ? soc - next.at : null);
+      const soon = on && !waiting && away !== null && away > 0 && away <= rules.warn_margin;
+      rows.push({ d, rec, held, applied, next, on, idle, waiting, away, soon });
     });
     // Closest first; devices with nothing left last.
     return rows.sort((a, b) => (a.away === null ? 1e9 : a.away) - (b.away === null ? 1e9 : b.away));
@@ -929,10 +1018,17 @@ class LoadSheddingCard extends HTMLElement {
       let state;
       let btn = "";
       const id = this._esc(r.d.id);
+      const waitText = r.waiting
+        ? "waiting for idle" + (!r.idle.isBinary && r.idle.value !== null ? " (" + Math.round(r.idle.value) + " W)" : "")
+        : null;
       if (r.held) {
-        state = word("warn", "kept on by you");
+        state = word("warn", waitText || "kept on by you");
         btn = `<button class="btn small" data-act="release" data-id="${id}"${
           this._tip("Release", r.d.name, "release")}>Release</button>`;
+      } else if (r.waiting) {
+        state = word("warn", waitText);
+        btn = `<button class="btn small" data-act="hold" data-id="${id}"${this._tip("Keep on", r.d.name, "keep_on")}
+          ${outage && r.on && r.next ? "" : "disabled"}>Keep on</button>`;
       } else if (r.applied) {
         state = word("bad", "stepped down at " + Math.round(r.rec.step_soc) + "%");
         btn = `<button class="btn small" data-act="hold" data-id="${id}"${this._tip("Put back", r.d.name, "put_back")}
@@ -949,7 +1045,7 @@ class LoadSheddingCard extends HTMLElement {
         + (r.away === null ? "" : r.away > 0 ? ", " + Math.round(r.away * 10) / 10 + " % away" : ", due now")
         : "nothing left";
       const st = this._obj(r.d.entity);
-      return `<tr class="${r.soon && !r.held ? "soon" : ""}"${this._tip(r.d.name, row, "up_row")}>
+      return `<tr class="${(r.soon || r.waiting) && !r.held ? "soon" : ""}"${this._tip(r.d.name, row, "up_row")}>
         <td><span class="name" data-act="more" data-ent="${r.d.entity}"${
           this._tip(r.d.name, st ? st.state : "not found", "up_device")}>${this._esc(r.d.name)}</span></td>
         <td>${r.next ? this._esc(this._stepLabel(r.d, r.next.step))
@@ -995,6 +1091,19 @@ class LoadSheddingCard extends HTMLElement {
     if (a.temperature !== undefined && a.temperature !== null && st.state !== "off") now += " · " + a.temperature + "°";
     if (a.brightness !== undefined && a.brightness !== null) now += " · " + Math.round(a.brightness / 2.55) + " %";
     if (a.percentage !== undefined && a.percentage !== null) now += " · " + a.percentage + " %";
+    const idle = this._idleInfo(d);
+    if (idle && ["off", "unavailable", "unknown"].indexOf(st.state) < 0) {
+      const outage = this._state(this._config.on_battery) === "on";
+      const soc = this._num(this._config.soc);
+      const reached = (d.steps || []).filter((s) => Number.isFinite(Number(s.soc)))
+        .filter((s) => soc !== null && Number(s.soc) >= soc)
+        .sort((a, b) => a.soc - b.soc)[0];
+      if (outage && d.enabled !== false && idle.busy && reached && this._stepTurnsOff(reached)) {
+        return { cls: "warn", text: now + (idle.value !== null && !idle.isBinary ? " · " + Math.round(idle.value) + " W" : "")
+          + " · waiting for idle" };
+      }
+      now += " · " + idle.text;
+    }
     if (d.enabled === false) return { cls: "dim", text: now + " · disabled" };
     if (!(d.steps || []).length) return { cls: "dim", text: now + " · no steps yet" };
     return { cls: "", text: now };
@@ -1080,6 +1189,12 @@ class LoadSheddingCard extends HTMLElement {
       .sort((a, b) => (Number(b.s.soc) || 0) - (Number(a.s.soc) || 0));
     const g = d.guard || {};
     const guardOpen = this._ui.guard[i] !== undefined ? this._ui.guard[i] : Object.keys(g).length > 0;
+    const wi = d.wait_idle || {};
+    const wiSensor = typeof wi.sensor === "string" ? wi.sensor.trim() : "";
+    const wiIsBinary = wiSensor.startsWith("binary_sensor.");
+    const wiBelow = wi.below !== undefined && wi.below !== null && wi.below !== ""
+      && typeof wi.below !== "boolean" && Number.isFinite(Number(wi.below)) ? Number(wi.below) : 5;
+    const wiOpen = this._ui.waitIdle[i] !== undefined ? this._ui.waitIdle[i] : !!wiSensor;
 
     return `
       <div class="dev ${enabled ? "" : "off"}">
@@ -1106,7 +1221,9 @@ class LoadSheddingCard extends HTMLElement {
               "add_step")}>+ Add step</button>
           <p class="only-on">Applies only while it is on${g.running
             ? ` (measured by <code>${this._esc(g.running)}</code>)` : ""}. Never switches it on, and the grid's
-            return never switches on what you switched off.</p>
+            return never switches on what you switched off.${wiSensor
+            ? ` Off steps wait until <code>${this._esc(wiSensor)}</code> is ${wiIsBinary ? "off" : "≤ " + wiBelow + " W"}.`
+            : ""}</p>
         </div>
         <div class="guard">
           <button class="link" data-act="guard" data-dev="${i}"${
@@ -1120,6 +1237,26 @@ class LoadSheddingCard extends HTMLElement {
             ${this._guardInput(i, "plug", g.plug, "switch", "Plug (switch)")}
             ${this._guardInput(i, "running", g.running, "binary_sensor", "Running (binary sensor)")}
             ${this._guardInput(i, "online", g.online, "binary_sensor", "Online (binary sensor)")}
+          </div>` : ""}
+        </div>
+        <div class="guard">
+          <button class="link" data-act="wait-idle" data-dev="${i}"${
+            this._tip("Wait until idle", wiSensor ? "on" : "not set", "wait_idle")}>${
+            wiOpen ? "▾" : "▸"} Wait until idle${wiSensor ? " · on" : ""}</button>
+          ${wiOpen ? `
+          <p class="blurb">For an appliance that should finish its cycle first (a fridge or freezer). Off steps wait
+            while <b>sensor</b> is above <b>below</b> W, or while a binary sensor is not off.</p>
+          <div class="gfields">
+            <label class="gf"${this._tip("Sensor", wiSensor || "not set", "wait_idle_sensor")}>
+              <span class="cap">Sensor (power or binary)</span>
+              <input class="txt" list="ents-idle" data-kind="wait-idle" data-dev="${i}" data-field="sensor"
+                     value="${this._esc(wiSensor)}" placeholder="sensor.…">
+              ${this._idleDatalist()}</label>
+            ${wiIsBinary ? "" : `<label class="gf gf-num"${this._tip("Idle below", wiBelow + " W", "wait_idle_below")}>
+              <span class="cap">Idle below</span>
+              <span class="in"><input class="num" type="number" min="0" step="1" data-kind="wait-idle" data-dev="${i}"
+                     data-field="below" value="${wi.below === undefined || wi.below === null ? "" : this._esc(wi.below)}"
+                     placeholder="5"><span class="u">W</span></span></label>`}
           </div>` : ""}
         </div>
       </div>`;
@@ -1136,6 +1273,18 @@ class LoadSheddingCard extends HTMLElement {
   _datalist(domain) {
     const ids = Object.keys(this._hass.states).filter((e) => e.startsWith(domain + ".")).sort();
     return `<datalist id="ents-${domain}">${ids.map((e) => `<option value="${e}">`).join("")}</datalist>`;
+  }
+
+  _idleDatalist() {
+    const states = (this._hass && this._hass.states) || {};
+    const isPower = (e) => {
+      const a = (states[e] && states[e].attributes) || {};
+      return e.startsWith("sensor.") && (a.device_class === "power" || a.unit_of_measurement === "W" || /power/i.test(e));
+    };
+    const ids = Object.keys(states)
+      .filter((e) => e.startsWith("sensor.") || e.startsWith("binary_sensor."))
+      .sort((a, b) => (isPower(b) - isPower(a)) || a.localeCompare(b));
+    return `<datalist id="ents-idle">${ids.map((e) => `<option value="${this._esc(e)}">`).join("")}</datalist>`;
   }
 
   _stepHTML(d, i, s, si) {
@@ -1472,6 +1621,8 @@ b { font-weight: 600; }
 .guard { padding-left: 34px; display: flex; flex-direction: column; gap: 8px; }
 .gfields { display: flex; flex-wrap: wrap; gap: 10px; }
 .gf { display: inline-flex; flex-direction: column; gap: 2px; min-width: 220px; }
+.gf-num { min-width: 130px; }
+.gf .in { display: inline-flex; align-items: center; gap: 4px; }
 .txt, .num, .sel, .code { font: inherit; font-size: 13px; color: var(--ls-text); background: var(--ls-panel);
   border: 1px solid var(--ls-line2); border-radius: 6px; padding: 6px 8px; box-sizing: border-box; }
 .txt.name { font-size: 15px; font-weight: 600; border-color: transparent; padding: 2px 6px; margin-left: -6px; background: transparent; }

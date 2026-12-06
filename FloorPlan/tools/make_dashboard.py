@@ -281,6 +281,9 @@ for item in ITEMS:
         if item.get("flow"):
             kw = PURIFIER_FLOW if item["entity"].startswith("fan.") else {}
             entry["flow"] = flow(item["flow"], item["room"], **kw)
+        for k in ("color", "voltage_guard"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
         entry.update(panel_keys(item))
         card["devices"].append(entry)
     elif item["kind"] == "printer":

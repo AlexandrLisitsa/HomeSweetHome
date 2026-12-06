@@ -6,17 +6,17 @@
     "items": [
       {
         "id": "1f7842bdff194a86b0760a3b04ad05bc",
-        "url": "/local/dtek-shutdowns-card.js?v=2.3.0",
+        "url": "/local/dtek-shutdowns-card.js?v=2.19.2",
         "type": "module"
       },
       {
         "id": "504a7eef6aab46e38dae85aab34e7ea7",
-        "url": "/local/powmr-inverter-console-card.js?v=2.14.2",
+        "url": "/local/powmr-inverter-console-card.js?v=2.15.0",
         "type": "module"
       },
       {
         "id": "7005a1469b8546f2b0f05a4e7ab9c216",
-        "url": "/local/jkbms-battery-console-card.js?v=1.8.2",
+        "url": "/local/jkbms-battery-console-card.js?v=1.9.0",
         "type": "module"
       },
       {
@@ -26,12 +26,32 @@
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.26.0",
+        "url": "/local/floorplan-card.js?v=1.27.0",
         "type": "module"
       },
       {
         "id": "46a82c8ffad94f3fadc0e885a72e0236",
-        "url": "/local/load-shedding-card.js?v=4.3.0",
+        "url": "/local/load-shedding-card.js?v=4.4.1",
+        "type": "module"
+      },
+      {
+        "id": "d480dea0f90045758edf5d6fa45844db",
+        "url": "/bambu_lab/ha-bambulab-cards.js?v=0.8.5",
+        "type": "module"
+      },
+      {
+        "id": "8c6f7126400d4d09b1b4925014d9d908",
+        "url": "/local/p2s-printer-console-card.js?v=0.11.2",
+        "type": "module"
+      },
+      {
+        "id": "e1255e9e9a84457f852b897a6fe2088b",
+        "url": "/local/router-console-card.js?v=1.0.1",
+        "type": "module"
+      },
+      {
+        "id": "2ff08eea02be44a3afb4971e3528347b",
+        "url": "/local/voltage-guard-console-card.js?v=1.0.0",
         "type": "module"
       },
       {

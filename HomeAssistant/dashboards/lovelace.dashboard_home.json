@@ -144,7 +144,17 @@
                   "x": 80.3,
                   "y": 56.6,
                   "room": "kitchen",
-                  "value": "sensor.fridge_plug_power"
+                  "value": "sensor.fridge_plug_power",
+                  "color": [
+                    90,
+                    156,
+                    255
+                  ],
+                  "voltage_guard": "fridge",
+                  "panel": "voltage-guard-console-card",
+                  "panel_config": {
+                    "device": "fridge"
+                  }
                 },
                 {
                   "entity": "switch.freezer_plug",
@@ -153,7 +163,17 @@
                   "x": 74.2,
                   "y": 57.6,
                   "room": "kitchen",
-                  "value": "sensor.freezer_plug_power"
+                  "value": "sensor.freezer_plug_power",
+                  "color": [
+                    90,
+                    156,
+                    255
+                  ],
+                  "voltage_guard": "freezer",
+                  "panel": "voltage-guard-console-card",
+                  "panel_config": {
+                    "device": "freezer"
+                  }
                 },
                 {
                   "entity": "climate.153931629566331_climate",

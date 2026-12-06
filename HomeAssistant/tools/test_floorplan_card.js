@@ -772,9 +772,11 @@ group = "printer: ";
 group = "consoles: ";
 {
   const WITH = CFG.devices.filter((d) => d.panel);
-  eq("the A/Cs, the purifier, the router, the inverter and the pack have a console",
+  eq("the A/Cs, the purifier, the router, the inverter, the pack and the plugs have a console",
     WITH.map((d) => [d.entity, d.panel, d.dashboard]),
-    [["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
+    [["switch.fridge_plug", "voltage-guard-console-card", undefined],
+      ["switch.freezer_plug", "voltage-guard-console-card", undefined],
+      ["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
       ["sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed", "router-console-card",
         "/dashboard-network/router"],
       ["fan.air_purifier", "air-purifier-console-card", "/dashboard-climate/purifier"],
@@ -843,16 +845,40 @@ group = "consoles: ";
     eq((dev.panel_config.tab || dev.panel) + ": its row's name opens the console, no dialog",
       [!!m.dialog() && !!m.dialog().querySelector(dev.panel), m.seen], [true, []]);
   }
-  {
+  for (const eid of ["switch.fridge_plug", "switch.freezer_plug"]) {
     const m = mount();
-    const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+    const D = m.card._devices.find((x) => x.cfg.entity === eid);
+    eq(eid + " has no bare row switch", !!D.sw, false);
+  }
+
+  // A plain plug without a console still toggles on tap and opens its dialog from the row name.
+  const mountPlainPlug = () => {
+    const L = loadCard("floorplan-card.js");
+    const cfg = JSON.parse(JSON.stringify(CFG));
+    cfg.devices.push({
+      entity: "switch.test_plain_plug",
+      name: "Test plug",
+      icon: "mdi:power-socket-eu",
+      x: 50,
+      y: 50,
+      room: "kitchen",
+    });
+    const card = new L.Card();
+    card.setConfig(cfg);
+    card.hass = mkHass(Object.assign(house(), { "switch.test_plain_plug": S("on") }));
+    L.flushTimers();
+    const seen = [];
+    card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    return { L, card, seen, dialog: () => card.shadowRoot.querySelector("dialog.panel") };
+  };
+  {
+    const m = mountPlainPlug();
+    const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
     fire(plug.name, "click");
     eq("a plug's row name still opens its dialog", [m.seen, !!m.dialog()], [[plug.cfg.entity], false]);
   }
-
-  // A plug has no console: its tap still toggles it, and its tooltip keeps its own tap line.
-  const m = mount();
-  const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+  const m = mountPlainPlug();
+  const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
   fire(plug.btn, "pointerdown", { button: 0 });
   fire(plug.btn, "pointerup");
   eq("a plug's tap still toggles it", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
@@ -1045,6 +1071,121 @@ group = "purifier: ";
   eq("modal card receives panel_config", inner && inner.configs, [pur.panel_config]);
   if (inner) fire(inner, "close-panel", {});
   check("close-panel event closes the dialog", !card.shadowRoot.querySelector("dialog.panel"));
+}
+
+/* --- voltage guard visuals & console card ----------------------------------- */
+
+group = "voltage guard: ";
+{
+  const vpStates = (mode, over) => {
+    const endsAt = mode === "stabilizing" ? new Date(Date.now() + 330000).toISOString() : null;
+    const devs = {
+      freezer: {
+        mode,
+        reason: mode === "cut" ? "soft_low" : "",
+        since: new Date(Date.now() - 60000).toISOString(),
+        cut_at: mode === "cut" ? new Date(Date.now() - 3600000).toISOString() : null,
+        stabilize_ends_at: endsAt,
+      },
+      fridge: { mode: "idle", reason: "" },
+    };
+    return Object.assign({
+      "input_boolean.freezer_voltage_protection": S("on"),
+      "input_boolean.fridge_voltage_protection": S("on"),
+      "input_number.freezer_stabilize_minutes": S("10"),
+      "sensor.freezer_plug_power": S(mode === "cut" ? "0" : "92", { unit_of_measurement: "W" }),
+      "sensor.freezer_plug_voltage": S(mode === "cut" ? "195" : "225", { unit_of_measurement: "V" }),
+      "switch.freezer_plug": S(mode === "cut" ? "off" : "on"),
+      "sensor.voltage_protection": S(mode === "idle" ? "ok" : mode, { devices: devs }),
+    }, over || {});
+  };
+
+  const renderPlan = (states) => {
+    const L = loadCard("floorplan-card.js");
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(states));
+    L.flushTimers();
+    const dev = card._devices.find((x) => x.cfg.entity === "switch.freezer_plug");
+    return { L, card, dev };
+  };
+
+  {
+    const { card, dev } = renderPlan(vpStates("idle"));
+    eq("normal state keeps configured blue glow", dev.spot.style.getPropertyValue("--glow"), "rgb(90, 156, 255)");
+    eq("normal state has no vg-ring stabilizing class", dev.spot.classList.contains("vg-stab"), false);
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("waiting_idle"));
+    check("waiting_idle applies amber vg-wait class", dev.spot.classList.contains("vg-wait")
+      && dev.spot.style.getPropertyValue("--glow") === "rgb(255, 166, 0)");
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("cut"));
+    check("cut applies red vg-cut class & Cut label", dev.spot.classList.contains("vg-cut")
+      && dev.label.textContent === "Cut" && !dev.btn.classList.contains("on"));
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("stabilizing"));
+    check("stabilizing enables vg-stab bezel, draining level & MM:SS label",
+      dev.spot.classList.contains("vg-stab")
+      && /^\d\d:\d\d$/.test(dev.label.textContent)
+      && Number(dev.spot.style.getPropertyValue("--level")) < 1
+      && Number(dev.vgRing.style.getPropertyValue("--vg-frac")) < 1
+      && card._vgInterval != null);
+    card.hass = mkHass(house(vpStates("idle")));
+    eq("stabilizing interval stops when returning to idle", card._vgInterval, null);
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("override"));
+    check("override applies violet vg-over class", dev.spot.classList.contains("vg-over")
+      && dev.spot.style.getPropertyValue("--glow") === "rgb(192, 132, 252)");
+    card.disconnectedCallback();
+  }
+
+  // Voltage guard console card: 2-step OFF safety, Force ON, Re-arm, drawer & ticker cleanup
+  const LC = loadCard("voltage-guard-console-card.js");
+  const cc = new LC.Card();
+  cc.setConfig({ device: "freezer" });
+  cc.hass = mkHass(vpStates("idle", {
+    "input_number.freezer_cut_voltage": S("200"),
+    "input_number.freezer_emergency_low_voltage": S("182"),
+    "input_number.freezer_recover_voltage": S("207"),
+    "input_number.freezer_recover_high_voltage": S("245"),
+    "input_number.freezer_high_voltage": S("253"),
+    "input_number.freezer_idle_power": S("5"),
+    "input_number.freezer_stall_power": S("250"),
+    "input_number.freezer_long_off_hours": S("8"),
+  }));
+  const root = cc.shadowRoot;
+  eq("console renders voltage tile", root.querySelector(".val-volt").textContent, "225 V");
+  eq("console renders power tile", root.querySelector(".val-power").textContent, "92 W");
+  fire(root.querySelector(".btn-power"), "click");
+  eq("first tap arms 2-step OFF without calling switch.turn_off",
+    [root.querySelector(".btn-power").textContent, cc._hass.calls.length],
+    ["Tap again to turn OFF?", 0]);
+  fire(root.querySelector(".btn-power"), "click");
+  eq("second tap calls switch.turn_off",
+    cc._hass.calls.map((c) => [c[0], c[1], c[2].entity_id]),
+    [["switch", "turn_off", "switch.freezer_plug"]]);
+  fire(root.querySelector(".drawer-toggle"), "click");
+  eq("thresholds drawer opens on click", root.querySelector(".drawer-body").classList.contains("hidden"), false);
+  cc.hass = mkHass(vpStates("cut"));
+  fire(root.querySelector(".btn-force"), "click");
+  eq("Force ON calls voltage_protection_force_on",
+    cc._hass.calls.slice(-1)[0], ["script", "voltage_protection_force_on", { id: "freezer" }]);
+  cc.hass = mkHass(vpStates("override"));
+  fire(root.querySelector(".btn-rearm"), "click");
+  eq("Re-arm calls voltage_protection_reset_override",
+    cc._hass.calls.slice(-1)[0], ["script", "voltage_protection_reset_override", { id: "freezer" }]);
+  cc.hass = mkHass(vpStates("stabilizing"));
+  check("console starts 1s ticker during stabilizing", cc._tick != null);
+  cc.disconnectedCallback();
+  eq("console cleans up ticker on disconnect", cc._tick, null);
 }
 
 /* --- report ---------------------------------------------------------------- */

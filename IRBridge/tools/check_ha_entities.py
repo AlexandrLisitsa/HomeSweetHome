@@ -144,10 +144,14 @@ EXTERNAL = {
     "sensor.0xa4c13858c97f07f8_humidity",
     "sensor.0x70b3d52b600fddcb_power",         # A/C energy meter, zigbee2mqtt
     "sensor.0x70b3d52b600fddcb_energy",
+    "switch.fridge_plug",
     "sensor.fridge_plug_power",                # Fridge smart plug, zigbee2mqtt
     "sensor.fridge_plug_energy",
+    "sensor.fridge_plug_voltage",
+    "switch.freezer_plug",
     "sensor.freezer_plug_power",               # Freezer smart plug, zigbee2mqtt
     "sensor.freezer_plug_energy",
+    "sensor.freezer_plug_voltage",
     "sensor.electricity_meter_energy",         # ElectricityMeter board, MQTT discovery
     "sensor.electricity_meter_power",
     "binary_sensor.electricity_meter_grid",    # on while the meter is lit (fw 2.3.0)

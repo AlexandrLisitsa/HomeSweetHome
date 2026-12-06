@@ -73,6 +73,7 @@ APPLY_ON = script_check("load_shed_apply", "meter")
 RESTORE_OK = script_check("load_shed_restore_one", "meter")
 # ...and a device that reports off takes only an off step.
 APPLY_OFF = script_check("load_shed_apply", "turns_off or")
+APPLY_IDLE = script_check("load_shed_apply", "wait_idle")
 SEED = PACKAGE["script"]["load_shedding_seed"]["sequence"][0]["data"]["config"]
 
 
@@ -144,13 +145,15 @@ def led_dev(enabled=True):
 
 def decide(soc=70, devices=None, shed=None, grid_bad=True, master=True,
            ac="cool", ac_temp=24, running="on", plug="on", led="on", led_b=255, ostep=10,
-           margin=1):
+           margin=1, extra=None):
     states = {
         "sensor.jkbms_gateway_bms_state_of_charge": soc,
         "binary_sensor.house_on_battery": "on" if grid_bad else "off",
         "input_boolean.load_shedding_enabled": "on" if master else "off",
         AC: ac, RUN: running, PLUG: plug, LED: led,
     }
+    if extra:
+        states.update(extra)
     attrs = {
         ("sensor.load_shedding_config", "devices"): [ac_dev(), led_dev()] if devices is None else devices,
         ("sensor.load_shedding_config", "override_step"): ostep,
@@ -473,6 +476,26 @@ check("the message's left-off list", render(RESTORE["stay_off"], st, CFG, shed=b
 check("...and its put-back list", render(RESTORE["names"], shed=both, back=["ac", "led"], stay_off=["ac"]), "LED")
 check("...named", render(RESTORE["off_names"], shed=both, stay_off=["ac"]), "x")
 
+# Voltage protection handoff: held kitchen plugs leave names untouched and populate vp_held_names.
+freezer_shed = {
+    "ac": {"entity": AC, "name": "Hall A/C", "since": "2026-11-02T13:50:00+02:00", "step_soc": 80, "override_soc": None},
+    "freezer": {"entity": "switch.freezer_plug", "name": "Freezer", "since": "2026-11-02T13:50:00+02:00", "step_soc": 40, "override_soc": None},
+}
+check("unsafe freezer plug is held out of normal restore names",
+      render(RESTORE["vp_held"], {"binary_sensor.freezer_voltage_safe": "off"}, CFG,
+             shed=freezer_shed, back=["ac", "freezer"], stay_off=[]),
+      ["freezer"])
+check("safe freezer plug is not held by voltage protection",
+      render(RESTORE["vp_held"], {"binary_sensor.freezer_voltage_safe": "on"}, CFG,
+             shed=freezer_shed, back=["ac", "freezer"], stay_off=[]),
+      [])
+check("restore names exclude vp_held items",
+      render(RESTORE["names"], shed=freezer_shed, back=["ac", "freezer"], stay_off=[], vp_held=["freezer"]),
+      "Hall A/C")
+check("vp_held_names lists held kitchen plugs",
+      render(RESTORE["vp_held_names"], shed=freezer_shed, vp_held=["freezer"]),
+      "Freezer")
+
 
 print("corner cases")
 check("battery exactly at a step (80%) -> that step is due", due(soc=80), [{"id": "ac", "soc": 80.0}])
@@ -517,6 +540,104 @@ check("validator: devices as a string is refused",
 check("validator: step data that is not an object",
       errors({"devices": [dict(led_dev(), steps=[{"soc": 50, "action": "light.turn_off", "data": "x"}])]}),
       ["LED: step at 50% has data that is not an object"])
+
+print("wait until idle")
+FRIDGE = "switch.fridge_plug"
+FRIDGE_PWR = "sensor.fridge_plug_power"
+WASHER = "switch.washer"
+WASHER_RUN = "binary_sensor.washer_running"
+
+
+def fridge_dev(below=5, steps=((45, "switch.turn_off", {}),), sensor=FRIDGE_PWR):
+    wi = {"sensor": sensor}
+    if below is not None:
+        wi["below"] = below
+    return {"id": "fridge", "name": "Fridge", "entity": FRIDGE, "enabled": True,
+            "wait_idle": wi,
+            "steps": [{"soc": s, "action": a, "data": d} for s, a, d in steps]}
+
+
+for w in ("0", "1", "5"):
+    check(f"fridge idle at {w} W -> due",
+          due(soc=45, devices=[fridge_dev()], extra={FRIDGE: "on", FRIDGE_PWR: w}),
+          [{"id": "fridge", "soc": 45.0}])
+for w in ("6", "40", "131", "unavailable", "unknown"):
+    check(f"fridge busy/bad ({w}) -> deferred",
+          due(soc=45, devices=[fridge_dev()], extra={FRIDGE: "on", FRIDGE_PWR: w}), [])
+
+check("below: 0 allows 0 W",
+      due(soc=45, devices=[fridge_dev(below=0)], extra={FRIDGE: "on", FRIDGE_PWR: "0"}),
+      [{"id": "fridge", "soc": 45.0}])
+check("below: 0 defers 1 W",
+      due(soc=45, devices=[fridge_dev(below=0)], extra={FRIDGE: "on", FRIDGE_PWR: "1"}), [])
+check("below omitted defaults to 5 W (5 due, 6 deferred)",
+      [due(soc=45, devices=[fridge_dev(below=None)], extra={FRIDGE: "on", FRIDGE_PWR: "5"}),
+       due(soc=45, devices=[fridge_dev(below=None)], extra={FRIDGE: "on", FRIDGE_PWR: "6"})],
+      [[{"id": "fridge", "soc": 45.0}], []])
+check("fridge already off even at 0 W -> left alone",
+      due(soc=45, devices=[fridge_dev()], extra={FRIDGE: "off", FRIDGE_PWR: "0"}), [])
+check("warning still fires on schedule while fridge is busy",
+      decide(soc=46, devices=[fridge_dev()], extra={FRIDGE: "on", FRIDGE_PWR: "40"})["warn"],
+      [{"id": "fridge", "at": 45.0, "key": "fridge@45.0"}])
+HOLD_FRIDGE = {"fridge": dict(rec(45), entity=FRIDGE, step_soc=None, snapshot=None, override_soc=50)}
+check("expired hold still waits while busy, then fires when idle",
+      [due(soc=40, devices=[fridge_dev()], shed=HOLD_FRIDGE, extra={FRIDGE: "on", FRIDGE_PWR: "40"}),
+       due(soc=40, devices=[fridge_dev()], shed=HOLD_FRIDGE, extra={FRIDGE: "on", FRIDGE_PWR: "1"})],
+      [[], [{"id": "fridge", "soc": 45.0}]])
+check("non-off step with wait_idle is not deferred",
+      due(soc=70, devices=[dict(led_dev(), wait_idle={"sensor": FRIDGE_PWR, "below": 5})],
+          extra={FRIDGE_PWR: "90"}),
+      [{"id": "led", "soc": 70.0}])
+
+WASHER_DEV = {"id": "washer", "name": "Washer", "entity": WASHER, "enabled": True,
+              "wait_idle": {"sensor": WASHER_RUN},
+              "steps": [{"soc": 50, "action": "switch.turn_off", "data": {}}]}
+check("binary wait_idle off -> due",
+      due(soc=50, devices=[WASHER_DEV], extra={WASHER: "on", WASHER_RUN: "off"}),
+      [{"id": "washer", "soc": 50.0}])
+check("binary wait_idle on/unavailable -> deferred",
+      [due(soc=50, devices=[WASHER_DEV], extra={WASHER: "on", WASHER_RUN: "on"}),
+       due(soc=50, devices=[WASHER_DEV], extra={WASHER: "on", WASHER_RUN: "unavailable"})],
+      [[], []])
+
+
+def apply_idle(dev, states, turns_off=True):
+    return render(APPLY_IDLE, states, {}, dev=dev, turns_off=turns_off)
+
+
+check("apply re-check: turns_off + busy/unavailable -> stop",
+      [apply_idle(fridge_dev(), {FRIDGE_PWR: "40"}),
+       apply_idle(fridge_dev(), {FRIDGE_PWR: "unavailable"}),
+       apply_idle(WASHER_DEV, {WASHER_RUN: "on"})],
+      [False, False, False])
+check("apply re-check: turns_off + idle -> go",
+      [apply_idle(fridge_dev(), {FRIDGE_PWR: "1"}),
+       apply_idle(WASHER_DEV, {WASHER_RUN: "off"})],
+      [True, True])
+check("apply re-check: non-off step while busy -> go",
+      apply_idle(fridge_dev(), {FRIDGE_PWR: "90"}, turns_off=False), True)
+check("apply re-check: no wait_idle -> go",
+      apply_idle(led_dev(), {}, turns_off=True), True)
+
+check("validator: valid wait_idle variants pass",
+      errors({"devices": [
+          dict(fridge_dev(), id="f1"),
+          dict(fridge_dev(below=0), id="f2"),
+          dict(fridge_dev(below=None), id="f3"),
+          WASHER_DEV,
+      ]}), [])
+check("validator: wait_idle not an object",
+      errors({"devices": [dict(fridge_dev(), wait_idle="sensor.x")]}),
+      ["Fridge: wait_idle must be an object"])
+check("validator: wait_idle invalid sensor",
+      errors({"devices": [fridge_dev(sensor="bad_sensor")]}),
+      ["Fridge: wait_idle sensor must be an entity id"])
+check("validator: wait_idle negative below",
+      errors({"devices": [fridge_dev(below=-1)]}),
+      ["Fridge: wait_idle below must be 0 or higher"])
+check("validator: wait_idle non-numeric below",
+      errors({"devices": [fridge_dev(below="abc")]}),
+      ["Fridge: wait_idle below must be 0 or higher"])
 
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)
