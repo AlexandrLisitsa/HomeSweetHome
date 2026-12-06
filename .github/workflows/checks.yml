@@ -55,6 +55,8 @@ jobs:
         run: python HomeAssistant/tools/test_adaptive_charge.py
       - name: Load shedding engine
         run: python HomeAssistant/tools/test_load_shedding.py
+      - name: Voltage protection engine
+        run: python HomeAssistant/tools/test_voltage_protection.py
       - name: Battery runtime
         run: python HomeAssistant/tools/test_battery_runtime.py
       - name: Day/night tariff switch
@@ -80,6 +82,8 @@ jobs:
         run: node HomeAssistant/tools/test_card_tooltips.js
       - name: Floor plan card
         run: node HomeAssistant/tools/test_floorplan_card.js
+      - name: Air purifier modal card
+        run: node HomeAssistant/tools/test_air_purifier_card.js
       - name: Global meter-reading popup overlay
         run: node HomeAssistant/tools/test_meter_popup.js
       # The entity check inside it skips here: the registry is gitignored.

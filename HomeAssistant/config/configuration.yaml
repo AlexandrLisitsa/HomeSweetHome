@@ -333,6 +333,24 @@ template:
         device_class: temperature
         unit_of_measurement: "°C"
 
+      - name: "Google Air Purifier PM25"
+        unique_id: google_shim_air_purifier_pm25
+        state: "{{ states('sensor.air_purifier_pm25') | float(0) }}"
+        availability: >-
+          {{ states('sensor.air_purifier_pm25')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Air Purifier Filter"
+        unique_id: google_shim_air_purifier_filter
+        state: "{{ states('sensor.air_purifier_filter_life') | float(0) }}"
+        availability: >-
+          {{ states('sensor.air_purifier_filter_life')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
 # --- IR Bridge -----------------------------------------------------------
 # Added by tools/ha_deploy.sh on 20260823-132417
 homeassistant:

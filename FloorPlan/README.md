@@ -56,7 +56,7 @@ more with every degree: a warm wash from 26 °C, at its fullest by 34 °C, a coo
 one from 20 °C, at its fullest by 14 °C. Even at its fullest it stays a soft
 wash, never a red alarm; a comfortable room stays untinted.
 
-The 3D printer (the P2S on the black cabinet in the bedroom) is one icon that reads
+The 3D printer (the P2S on the right side of the 80 × 55 × 90 cm grey bedroom cabinet) is one icon that reads
 all its entities. Switched off (`binary_sensor.p2s_online` off) it is a grey, faded
 icon saying *Off* and nothing else moves. On, its colour says what it does: green
 *Ready*; amber and breathing while it heats, the ring filling towards the target; blue
@@ -67,11 +67,10 @@ as the `p2s_plate_cool` alert); red *Error* on a failed job or an HMS error, wit
 chip on the plan unless an outage outranks it. Its chamber light has a rendered overlay
 like a lamp's. An open door puts a door pip on the icon (amber while it prints or
 heats), and while the printer is warm its heat drifts out of the front, the A/C's
-airflow drawn in amber (`flow` names the piece). Tap opens its console (`panel`, the
-card of `/dashboard-printer`) in a modal over the plan, hold its status; each A/C's tap
-likewise opens its tab of the Climate console (`climate-console-card`);
-on a phone its row has a switch for the chamber light. It has no smart plug, so no
-power wire runs to it.
+airflow drawn in amber (`flow` names the piece). Beside it on the left of the cabinet sits the Xiaomi Smart Air Purifier 6 (`fan.air_purifier`): when running, rising airflow streamlines and a subtle halo glow in its air-quality colour (mint through coral) paced by motor RPM. Tap opens the printer console (`panel`, the
+card of `/dashboard-printer`), an A/C tab of `/dashboard-climate`, or the dedicated compact purifier modal (`air-purifier-console-card`, with all 21 entities, an AQI band gauge, 2-step filter reset and a jump to `/dashboard-climate/purifier`) over the plan; hold always opens the HA dialog;
+on a phone the printer row has a switch for the chamber light. Neither the printer nor the purifier has a smart plug, so no
+power wire runs to them.
 
 Everything in the flat runs through the inverter, and the plan shows how: a
 stream from the grid's entry to it and one between it and the pack (backwards

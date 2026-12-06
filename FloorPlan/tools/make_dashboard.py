@@ -60,9 +60,11 @@ REACH, STREAMS, STEPS, FAN = 180.0, 7, 24, 70.0
 # A printer's heat, while its door is open: a few short wisps out of the top of its front,
 # rising as they go (lift > 0) instead of sinking like an A/C's air.
 PRINTER_FLOW = {"reach": 40.0, "fan": 40.0, "streams": 4, "lift": 35.0, "top": 0.75}
+# An air purifier's clean air: streams fanning out from the top grille into the room.
+PURIFIER_FLOW = {"reach": 125.0, "fan": 95.0, "streams": 6, "lift": 18.0, "top": 0.92}
 
 
-PANEL_KEYS = ("panel", "panel_config", "panel_fill", "dashboard")
+PANEL_KEYS = ("panel", "panel_config", "panel_fill", "panel_compact", "dashboard")
 
 
 def panel_keys(item):
@@ -277,7 +279,11 @@ for item in ITEMS:
         if item.get("value"):
             entry["value"] = item["value"]
         if item.get("flow"):
-            entry["flow"] = flow(item["flow"], item["room"])
+            kw = PURIFIER_FLOW if item["entity"].startswith("fan.") else {}
+            entry["flow"] = flow(item["flow"], item["room"], **kw)
+        for k in ("color", "voltage_guard"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
         entry.update(panel_keys(item))
         card["devices"].append(entry)
     elif item["kind"] == "printer":
