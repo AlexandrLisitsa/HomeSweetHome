@@ -1003,13 +1003,23 @@ group = "purifier: ";
   eq("sleep: slower airflow", devOf(r).flow.style.getPropertyValue("--blow-s"), "3.8s");
 
   r = render({
-    "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
-    "sensor.air_purifier_pm25": S("90", { unit_of_measurement: "μg/m³" }),
+    "fan.air_purifier": S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("12", { unit_of_measurement: "μg/m³" }),
   });
   D = devOf(r);
-  eq("poor AQI: coral colour", D.flow.style.getPropertyValue("--glow"), "rgb(239, 108, 92)");
+  eq("12 μg/m³ threshold blends mint and green smoothly", D.flow.style.getPropertyValue("--glow"), "rgb(83, 213, 165)");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
+    "sensor.air_purifier_pm25": S("110", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  eq("poor AQI: coral colour", D.flow.style.getPropertyValue("--glow"), "rgb(242, 102, 74)");
   eq("level 3: fast airflow", D.flow.style.getPropertyValue("--blow-s"), "1.4s");
-  eq("level 3: label", D.label.textContent, "Level 3 · 90 μg/m³");
+  eq("level 3: label", D.label.textContent, "Level 3 · 110 μg/m³");
+  const grad = r.card.shadowRoot.querySelector("#fp-pur-grad");
+  check("purifier airflow defines #fp-pur-grad linearGradient", !!grad && grad.querySelectorAll("stop").length === 3);
+  eq("purifier airflow gradient origin stop tracks poor colour", grad.querySelectorAll("stop")[0].getAttribute("stop-color"), "#F2664A");
 
   eq("purifier panel uses compact modal card", [pur.panel, pur.panel_compact, pur.panel_config],
     ["air-purifier-console-card", true, { dashboard: "/dashboard-climate/purifier" }]);

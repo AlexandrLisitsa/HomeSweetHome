@@ -26,7 +26,7 @@
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.24.0",
+        "url": "/local/floorplan-card.js?v=1.25.0",
         "type": "module"
       },
       {
@@ -36,7 +36,7 @@
       },
       {
         "id": "1db080d8f7b240b3a8a501aef976cdbc",
-        "url": "/local/air-purifier-console-card.js?v=1.0.0",
+        "url": "/local/air-purifier-console-card.js?v=1.1.0",
         "type": "module"
       }
     ]

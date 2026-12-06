@@ -1,5 +1,5 @@
 /**
- * Air Purifier Console Card (v1.0.0)
+ * Air Purifier Console Card (v1.1.0)
  *
  * Compact floor-plan modal card for the bedroom Xiaomi / Mijia Smart Air
  * Purifier 6 (xiaomi.airp.mb5 over local LAN). Mirrors voltage-guard-console-card
@@ -11,9 +11,25 @@
  *   dashboard: /dashboard-climate/purifier
  */
 import { cardTip } from "./card-tip.js?v=1.0.0";
+import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
+
+const AQI_EDGES = [
+  [16, "#4AD6C0", "#5BD48A"],
+  [40, "#5BD48A", "#E3B341"],
+  [72, "#E3B341", "#F2664A"],
+];
+const AQI_FADE = 8;
+
+function hexToRgb(hex) {
+  return [
+    parseInt(hex.substr(1, 2), 16),
+    parseInt(hex.substr(3, 2), 16),
+    parseInt(hex.substr(5, 2), 16),
+  ];
+}
 
 const DEFAULTS = {
   name: "Bedroom Air Purifier",
@@ -228,7 +244,11 @@ const STYLE = `
     color: var(--pm-ink);
   }
   ha-card {
-    background: var(--pm-bg);
+    background: var(--pm-bg) !important;
+    --ha-card-background: var(--pm-bg);
+    --ha-card-border-color: var(--pm-line);
+    --ha-card-border-radius: 14px;
+    --ha-card-box-shadow: none;
     color: var(--pm-ink);
     border: 1px solid var(--pm-line);
     border-radius: 14px;
@@ -532,15 +552,10 @@ const STYLE = `
   .gauge-track {
     height: 10px;
     border-radius: 999px;
-    overflow: hidden;
-    background: #1f2735;
-    display: flex;
+    background: ${rampCss(AQI_EDGES, AQI_FADE)};
+    opacity: 0.88;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   }
-  .gz { height: 100%; }
-  .gz-ex { width: 16%; background: rgba(74, 214, 192, 0.78); }
-  .gz-gd { width: 24%; background: rgba(91, 212, 138, 0.72); }
-  .gz-md { width: 32%; background: rgba(227, 179, 65, 0.72); }
-  .gz-pr { width: 28%; background: rgba(242, 102, 74, 0.78); }
   .needle {
     position: absolute;
     top: 1px;
@@ -904,11 +919,44 @@ const STYLE = `
     .fx-ring.on { animation: none !important; }
   }
   @media (max-width: 540px) {
-    .hero-row { grid-template-columns: 1fr; }
-    .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .screen-row { flex-direction: column; align-items: stretch; }
-    .screen-row .seg-3 { flex: 1 1 auto; }
-    .maint-grid { grid-template-columns: 1fr; }
+    ha-card { padding: 12px; }
+    .head { padding-right: 34px; gap: 8px; margin-bottom: 10px; }
+    .title { font-size: 14px; }
+    .sub { font-size: 11px; margin-left: 16px; }
+    .head-right { gap: 7px; }
+    .pill { font-size: 10px; padding: 3px 7px; }
+    .pwr-sw { width: 36px; height: 20px; }
+    .pwr-sw::after { width: 14px; height: 14px; }
+    .pwr-sw.on::after { transform: translateX(16px); }
+    .hero-row { grid-template-columns: 118px 1fr; gap: 8px; margin-bottom: 10px; }
+    .dial-card { padding: 6px; }
+    .dial-box { width: 104px; height: 104px; }
+    .dial-k { font-size: 9.5px; }
+    .dial-v { font-size: 25px; }
+    .dial-u { font-size: 9px; margin-top: 2px; }
+    .dial-sub { font-size: 9.5px; margin-top: 2px; }
+    .tiles-2x2 { gap: 6px; }
+    .tile { padding: 7px 8px; }
+    .tile-k { font-size: 9.5px; margin-bottom: 2px; }
+    .tile-v { font-size: 14px; }
+    .tile-s { font-size: 10px; margin-top: 2px; }
+    .gauge-card { padding: 9px 10px; margin-bottom: 10px; }
+    .ctl-panel { padding: 10px; gap: 9px; margin-bottom: 10px; }
+    .pill-btn { padding: 7px 4px; font-size: 11.5px; }
+    .seg-item { padding: 6px 3px; font-size: 10.5px; white-space: nowrap; }
+    .feat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+    .feat-btn { padding: 7px 6px; font-size: 10px; gap: 4px; }
+    .feat-top { gap: 3px; }
+    .mini-pill { width: 20px; height: 11px; flex-shrink: 0; }
+    .mini-pill::after { width: 7px; height: 7px; }
+    .feat-btn.on .mini-pill::after { transform: translateX(9px); }
+    .screen-row { flex-direction: row; align-items: center; padding: 7px 10px; gap: 8px; margin-bottom: 10px; }
+    .screen-row .seg-3 { flex: 0 1 180px; }
+    .maint-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .mwell { padding: 6px 7px; }
+    .mwell-k { font-size: 9.5px; }
+    .mwell-v { font-size: 11.5px; }
+    button.btn { font-size: 11px; padding: 6px 8px; min-height: 32px; }
   }
 `;
 
@@ -1065,9 +1113,10 @@ class AirPurifierConsoleCard extends HTMLElement {
             <svg viewBox="0 0 160 160">
               <defs>
                 <linearGradient id="purGrad" gradientUnits="userSpaceOnUse" x1="16" y1="144" x2="144" y2="16">
-                  <stop offset="0" stop-color="#4ad6c0"></stop>
-                  <stop offset="0.55" id="gradMid" stop-color="#4ad6c0"></stop>
-                  <stop offset="1" stop-color="#f2664a"></stop>
+                  <stop offset="0%" stop-color="#4AD6C0"></stop>
+                  <stop offset="35%" stop-color="#5BD48A"></stop>
+                  <stop offset="70%" stop-color="#E3B341"></stop>
+                  <stop offset="100%" stop-color="#F2664A"></stop>
                 </linearGradient>
               </defs>
               <circle id="fxRing" class="fx-ring" cx="80" cy="80" r="71" fill="none" stroke="#4ad6c0" stroke-width="1.5" stroke-dasharray="3 8"></circle>
@@ -1116,12 +1165,7 @@ class AirPurifierConsoleCard extends HTMLElement {
           <span id="gaugeBandText">—</span>
         </div>
         <div class="gauge-wrap">
-          <div class="gauge-track">
-            <div class="gz gz-ex"></div>
-            <div class="gz gz-gd"></div>
-            <div class="gz gz-md"></div>
-            <div class="gz gz-pr"></div>
-          </div>
+          <div class="gauge-track"></div>
           <div class="needle hidden" id="gaugeNeedle"></div>
           <div class="ticks">
             <span class="tick-lbl first" style="left: 0%">0</span>
@@ -1245,7 +1289,6 @@ class AirPurifierConsoleCard extends HTMLElement {
       banner: q("#banner"),
       bannerText: q("#bannerText"),
       dialCard: q("#dialCard"),
-      gradMid: q("#gradMid"),
       fxRing: q("#fxRing"),
       dialTrack: q("#dialTrack"),
       dialArc: q("#dialArc"),
@@ -1448,14 +1491,19 @@ class AirPurifierConsoleCard extends HTMLElement {
               : "poor";
     const meta = AQI_META[aqiKey] || AQI_META.excellent;
 
+    const accHex = pm25 !== null && !dead
+      ? ramp(bandPct(Math.max(0, pm25)), AQI_EDGES, AQI_FADE)
+      : meta.c;
+    const [ar, ag, ab] = hexToRgb(accHex);
+
     els.card.setAttribute("data-dead", dead ? "1" : "0");
     els.card.setAttribute("data-off", !dead && !on ? "1" : "0");
 
     if (on) {
-      els.card.style.setProperty("--pm-acc", meta.c);
-      els.card.style.setProperty("--pm-soft", meta.soft);
-      els.card.style.setProperty("--pm-edge", meta.edge);
-      els.card.style.setProperty("--pm-glow", meta.glow);
+      els.card.style.setProperty("--pm-acc", accHex);
+      els.card.style.setProperty("--pm-soft", `rgba(${ar}, ${ag}, ${ab}, 0.14)`);
+      els.card.style.setProperty("--pm-edge", `rgba(${ar}, ${ag}, ${ab}, 0.45)`);
+      els.card.style.setProperty("--pm-glow", `rgba(${ar}, ${ag}, ${ab}, 0.35)`);
     } else {
       els.card.style.setProperty("--pm-acc", "#8b95a7");
       els.card.style.setProperty("--pm-soft", "rgba(255,255,255,0.06)");
@@ -1509,10 +1557,9 @@ class AirPurifierConsoleCard extends HTMLElement {
     els.dialKnob.setAttribute("cy", arc.y.toFixed(1));
     els.dialArc.style.opacity = pm25 !== null && !dead ? (on ? "1" : "0.38") : "0";
     els.dialKnob.style.opacity = pm25 !== null && !dead ? (on ? "1" : "0.45") : "0";
-    els.gradMid.setAttribute("stop-color", on ? meta.c : "#64748b");
 
     els.fxRing.classList.toggle("on", on);
-    els.fxRing.setAttribute("stroke", meta.c);
+    els.fxRing.setAttribute("stroke", accHex);
     const spinSec = rpm !== null ? Math.max(6, Math.min(26, 26 - (rpm / 1500) * 20)) : 20;
     els.fxRing.style.setProperty("--spin-s", `${spinSec.toFixed(1)}s`);
 
@@ -1542,7 +1589,7 @@ class AirPurifierConsoleCard extends HTMLElement {
 
     // Air Quality Band Gauge
     els.gaugeBandText.textContent = pm25Txt;
-    els.gaugeBandText.style.color = on ? meta.c : "#8b95a7";
+    els.gaugeBandText.style.color = on ? accHex : "#8b95a7";
     if (pm25 !== null && !dead) {
       els.gaugeNeedle.classList.remove("hidden");
       els.gaugeNeedle.style.left = `${bandPct(Math.max(0, pm25)).toFixed(1)}%`;

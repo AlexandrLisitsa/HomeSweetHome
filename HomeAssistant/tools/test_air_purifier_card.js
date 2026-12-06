@@ -91,6 +91,14 @@ function mount(over) {
   check("banner hidden in healthy state", m.q("#banner").classList.contains("hidden"));
   const needleClean = parseFloat(m.q("#gaugeNeedle").style.left);
   check("needle sits in Excellent band (<=16%)", needleClean > 0 && needleClean <= 16);
+  check("gauge-track uses smooth ramp linear-gradient (no stepped gz blocks)",
+    m.q("style").textContent.includes("linear-gradient(90deg,") && !m.q(".gz"));
+}
+
+{
+  const m = mount({ "sensor.air_purifier_pm25": S("12") });
+  eq("12 μg/m³ threshold blends mint & green smoothly",
+    m.q("ha-card").style.getPropertyValue("--pm-acc"), "#53D5A5");
 }
 
 {
