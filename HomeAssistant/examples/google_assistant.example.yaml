@@ -292,3 +292,36 @@ entity_config:
   binary_sensor.0xa4c138bd02b6c32c_presence:
     name: "Bathroom presence sensor"
     expose: true
+
+  # --- AIR PURIFIER (BEDROOM, XIAOMI MIOT) ---
+  fan.air_purifier:
+    name: "Bedroom air purifier"
+    aliases: ["Air purifier", "Purifier", "Bedroom purifier"]
+    expose: true
+
+  switch.air_purifier_uv:
+    name: "Air purifier UV light"
+    aliases: ["Purifier UV", "Purifier sterilizer"]
+    expose: true
+
+  switch.air_purifier_anion:
+    name: "Air purifier ionizer"
+    aliases: ["Purifier ionizer"]
+    expose: true
+
+  switch.air_purifier_screen:
+    name: "Air purifier screen"
+    aliases: ["Purifier display", "Purifier screen"]
+    expose: true
+
+  # Numerical shims: PM2.5 in ug/m3 and HEPA filter life in % exposed via /30
+  # Google Home temperature-sensor shims (`Google Air Purifier PM25` / `Filter`).
+  sensor.google_air_purifier_pm25:
+    name: "Bedroom PM2.5"
+    aliases: ["Bedroom air quality", "Purifier PM2.5"]
+    expose: true
+
+  sensor.google_air_purifier_filter:
+    name: "Air purifier filter life"
+    aliases: ["Purifier filter"]
+    expose: true

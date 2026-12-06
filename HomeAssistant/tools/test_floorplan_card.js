@@ -57,9 +57,11 @@ function house(over) {
   }
   for (const d of CFG.devices) {
     const dom = d.entity.split(".")[0];
-    st[d.entity] = dom === "climate" ? S("off", { temperature: 22 }) : dom === "switch" ? S("off", {})
-      : S("80", { unit_of_measurement: d.entity.includes("charge") ? "%" : "W" });
-    if (d.value) st[d.value] = S("0", W);
+    st[d.entity] = dom === "climate" ? S("off", { temperature: 22 })
+      : dom === "fan" ? S("off", { preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto", percentage: 33 })
+        : dom === "switch" ? S("off", {})
+          : S("80", { unit_of_measurement: d.entity.includes("charge") ? "%" : "W" });
+    if (d.value) st[d.value] = S(dom === "fan" ? "4" : "0", dom === "fan" ? { unit_of_measurement: "μg/m³" } : W);
   }
   for (const b of CFG.badges) {
     st[b.entities[0]] = S("23", { unit_of_measurement: "°C" });
@@ -770,15 +772,16 @@ group = "printer: ";
 group = "consoles: ";
 {
   const WITH = CFG.devices.filter((d) => d.panel);
-  eq("the A/Cs, the router, the inverter and the pack have a console",
+  eq("the A/Cs, the purifier, the router, the inverter and the pack have a console",
     WITH.map((d) => [d.entity, d.panel, d.dashboard]),
     [["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
       ["sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed", "router-console-card",
         "/dashboard-network/router"],
+      ["fan.air_purifier", "air-purifier-console-card", "/dashboard-climate/purifier"],
       ["climate.daewoo_a_c", "climate-console-card", "/dashboard-climate/living-room"],
       [P.hub_entity, "powmr-inverter-console-card", "/dashboard-inverter/0"],
       [P.battery_entity, "jkbms-battery-console-card", "/dashboard-inverter/battery"]]);
-  eq("each A/C opens its own tab", WITH.filter((d) => d.panel === "climate-console-card")
+  eq("each climate console opens its own tab", WITH.filter((d) => d.panel === "climate-console-card")
     .map((d) => d.panel_config.tab), ["bedroom", "hall"]);
   const TAGS = new Set(WITH.map((d) => d.panel));
 
@@ -968,6 +971,70 @@ group = "outage chip: ";
   if (dt.tip) check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
   const missing = chip(down, false);
   eq("without the console card the chip opens the runtime, as before", missing.seen, [P.runtime]);
+}
+
+/* --- the bedroom air purifier: airflow colour, speed and console modal ---- */
+
+group = "purifier: ";
+{
+  const pur = CFG.devices.find((d) => d.entity === "fan.air_purifier");
+  check("purifier is configured with airflow paths", !!pur && Array.isArray(pur.flow) && pur.flow.length >= 4);
+  const devOf = (r) => r.card._devices.find((D) => D.cfg.entity === "fan.air_purifier");
+
+  let r = render();
+  let D = devOf(r);
+  check("off: airflow not running", !on(D.flow));
+  eq("off: empty plan label", D.label.textContent, "");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("4", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  check("auto at 4 μg/m³: airflow runs", on(D.flow));
+  eq("auto at 4 μg/m³: mint colour", D.flow.style.getPropertyValue("--glow"), "rgb(74, 214, 192)");
+  eq("auto at 4 μg/m³: standard pace", D.flow.style.getPropertyValue("--blow-s"), "2.6s");
+  eq("auto at 4 μg/m³: label", D.label.textContent, "Auto · 4 μg/m³");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "Sleep", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("4", { unit_of_measurement: "μg/m³" }),
+  });
+  eq("sleep: slower airflow", devOf(r).flow.style.getPropertyValue("--blow-s"), "3.8s");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
+    "sensor.air_purifier_pm25": S("90", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  eq("poor AQI: coral colour", D.flow.style.getPropertyValue("--glow"), "rgb(239, 108, 92)");
+  eq("level 3: fast airflow", D.flow.style.getPropertyValue("--blow-s"), "1.4s");
+  eq("level 3: label", D.label.textContent, "Level 3 · 90 μg/m³");
+
+  eq("purifier panel uses compact modal card", [pur.panel, pur.panel_compact, pur.panel_config],
+    ["air-purifier-console-card", true, { dashboard: "/dashboard-climate/purifier" }]);
+
+  // Tapping purifier opens compact dialog.panel containing air-purifier-console-card, and close-panel closes it
+  const SL = loadCard("floorplan-card.js");
+  SL.sandbox.window.customElements = { get: (t) => (t === pur.panel ? class {} : undefined) };
+  SL.sandbox.document.createElement = ((make) => (t) => {
+    const e = make(t);
+    if (t === pur.panel) { e.configs = []; e.setConfig = function (cfg) { this.configs.push(cfg); }; }
+    return e;
+  })(SL.sandbox.document.createElement);
+  const card = new SL.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  SL.flushTimers();
+  const sDev = card._devices.find((x) => x.cfg.entity === "fan.air_purifier");
+  fire(sDev.btn, "pointerdown", { button: 0 });
+  fire(sDev.btn, "pointerup", {});
+  const dlg = card.shadowRoot.querySelector("dialog.panel");
+  const inner = dlg && dlg.querySelector(pur.panel);
+  check("tap opens compact dialog", !!dlg && dlg.classList.contains("compact"));
+  eq("modal card receives panel_config", inner && inner.configs, [pur.panel_config]);
+  if (inner) fire(inner, "close-panel", {});
+  check("close-panel event closes the dialog", !card.shadowRoot.querySelector("dialog.panel"));
 }
 
 /* --- report ---------------------------------------------------------------- */

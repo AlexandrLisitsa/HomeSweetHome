@@ -61,6 +61,11 @@ read before it goes live, and a `git revert` if it was wrong.
   ([`docs/water-reading-submission.md`](docs/water-reading-submission.md)).
 - **Two air conditioners**: an infrared one through [`../IRBridge`](../IRBridge)
   and a networked one ([`docs/climate-dashboard.md`](docs/climate-dashboard.md)).
+- **Bedroom air purifier**: the Xiaomi / Mijia Smart Air Purifier 6 over local
+  LAN (`al-one/hass-xiaomi-miot`), shown on the **Air purifier** tab of the
+  Climate dashboard and animated on the floor plan, with low-filter and fault
+  phone alerts in `packages/air_purifier.yaml`
+  ([`docs/air-purifier.md`](docs/air-purifier.md)).
 - **Kitchen light button**: an Aqara double rocker. Left toggles the kitchen
   light, right toggles the LED strip, clicking both switches both, and holding
   a rocker glides the strip dimmer or brighter ([`docs/kitchen-button.md`](docs/kitchen-button.md)).
@@ -158,6 +163,7 @@ sh tools/ha_get.sh /api/config
 | `tools/test_card_tooltips.js` | renders every custom card and checks each meaningful element's tooltip against [the standard](docs/dashboard-tooltips.md); `tools/fake_dom.js` is the small DOM it, `test_power_cards.js` and `test_floorplan_card.js` share | no — pure local |
 | `tools/test_router_card.js` | the router console card: units, the status pill, the WAN address's kind, today's peak and average, the statistics ranges, no timer off the page | no — pure local |
 | `tools/test_floorplan_card.js` | the Home floor plan card with its real config: room tints, the power path's streams and labels, the DTEK chip, outage mode with load shedding's marks, patching and taps | no — pure local |
+| `tools/test_air_purifier_card.js` | `config/www/air-purifier-console-card.js` compact floor-plan modal: AQI dial + RPM ring spin, 4-zone gauge needle, modes/speed/Favorite controls, switches, OLED brightness, 2-step filter reset and close-panel jump | no — pure local |
 | `tools/build_dtek_map.py` | builds the static `config/www/dtek-map-data.json` v2 regional geometry (86 hromadas, 8 Dnipro districts, clipped Voronoi microzones) from official borders, OSM, GeoNames and YASNO `addresses/v2` | one-off (network; caches under `.state/`) |
 | `tools/ha_www_push.sh` | pushes `config/www/` (the custom cards) to the box over SSH; follow with `ha_dashboard.py --card` to bump the resource version — **changes the house** | yes, deliberately |
 
@@ -206,6 +212,7 @@ node tools/test_climate_chart.js
 node tools/test_card_fx.js
 node tools/test_card_tooltips.js
 node tools/test_floorplan_card.js
+node tools/test_air_purifier_card.js
 node tools/test_router_card.js
 python ../FloorPlan/tools/check_rooms.py
 ```
@@ -254,6 +261,7 @@ job or a nearly full Drive to `notify.household`.
 | [`docs/dashboard-effects.md`](docs/dashboard-effects.md) | the console cards' visual effects and the `fx` key that switches them on per card |
 | [`docs/power-station-dashboard.md`](docs/power-station-dashboard.md) | the Power station dashboard: the inverter and battery cards, the grid-return countdown, the palette |
 | [`docs/climate-dashboard.md`](docs/climate-dashboard.md) | the climate dashboard and its checker |
+| [`docs/air-purifier.md`](docs/air-purifier.md) | the bedroom Xiaomi Smart Air Purifier 6: local LAN integration, renamed entities, visual effects, filter alerts and Google Home shims |
 | [`docs/dashboard-tooltips.md`](docs/dashboard-tooltips.md) | the tooltip standard every custom card follows: format, scope, examples, the CI check |
 | [`docs/ac-features.md`](docs/ac-features.md) | the inventory of both A/C units' features the climate card is built from |
 | [`docs/router-dashboard.md`](docs/router-dashboard.md) | the router console and the Network dashboard: where its numbers come from, CGNAT, deploying |

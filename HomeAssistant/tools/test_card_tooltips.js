@@ -68,12 +68,13 @@ const READ_ONLY = {
   "load-shedding-card.js": ["h1", ".tile", ".mark", ".st", "tbody tr"],
   "climate-console-card.js": [".badge", ".tile", ".well", ".row", ".fval", ".zone", ".vbox",
     ".st-v", ".ch-name", ".win", ".dial", ".dial-v", ".rmark", ".fine", "#bed-fan-fine",
-    ".cost-c", ".feat-l"],
+    "#pur-fan-fine", ".fcard", ".cost-c", ".feat-l"],
   "dtek-shutdowns-card.js": [".eyebrow", ".ident", ".banner", "h1", ".reason", ".tile", ".c", ".bulb", ".dtot", ".dlit", ".lc-win", ".lc-stat",
     ".legend span", ".stamp", ".kv div", ".arc", ".ctr", ".tlname", ".blk"],
   "floorplan-card.js": [".badge", ".row .value", ".pct"],
   "p2s-printer-console-card.js": [".pill", ".doorchip", ".kv", ".slot", ".tag", ".vpbox", ".cambox", ".pct", ".pbar"],
   "router-console-card.js": [".pill", ".tile", ".plot"],
+  "air-purifier-console-card.js": [".pill", ".dial-card", ".tile", ".gauge-card", ".fcard", ".mwell"],
 };
 
 /** Selectors that are in scope by the rules above but exempt by the standard. */
@@ -86,6 +87,7 @@ const EXEMPT = {
   "floorplan-card.js": [],
   "p2s-printer-console-card.js": [],
   "router-console-card.js": [],
+  "air-purifier-console-card.js": [],
 };
 
 /**
@@ -181,6 +183,30 @@ const FIXTURES = {
       "input_number.electricity_tariff_day": S("4.32", { min: 0, max: 100, step: 0.01 }),
       "input_number.electricity_tariff_night": S("2.16", { min: 0, max: 100, step: 0.01 }),
       "sensor.a_c_cost_today": S("11.23", { day_kwh: 1.2, night_kwh: 2.8, battery_kwh: 0.0 }),
+      "fan.air_purifier": S("on", {
+        preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto",
+        percentage: 100, speed_list: ["Level1", "Level2", "Level3"], supported_features: 57,
+      }),
+      "sensor.air_purifier_pm25": S("5.0", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_pm1": S("5", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_pm10": S("1", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_air_quality": S("excellent"),
+      "sensor.air_purifier_temperature": S("22.7", { unit_of_measurement: "°C" }),
+      "sensor.air_purifier_humidity": S("37.0", { unit_of_measurement: "%" }),
+      "sensor.air_purifier_filter_life": S("100", { unit_of_measurement: "%" }),
+      "sensor.air_purifier_filter_left_time": S("1", { unit_of_measurement: "hours" }),
+      "sensor.air_purifier_filter_used_time": S("1", { unit_of_measurement: "hours" }),
+      "sensor.air_purifier_motor_rpm": S("380.0", { unit_of_measurement: "rpm" }),
+      "sensor.air_purifier_fault": S("no faults"),
+      "select.air_purifier_favorite_level": S("11", {
+        options: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+      }),
+      "select.air_purifier_screen_brightness": S("Normal", { options: ["Dim", "Normal"] }),
+      "switch.air_purifier_uv": S("on"),
+      "switch.air_purifier_anion": S("on"),
+      "switch.air_purifier_screen": S("on"),
+      "switch.air_purifier_buzzer": S("on"),
+      "switch.air_purifier_child_lock": S("off"),
     };
   },
   // DTEK's 29.09.2026 emergency notice while mains is present, with a live
@@ -234,6 +260,13 @@ const FIXTURES = {
         : S("on", { supported_color_modes: ["brightness"], brightness: 64 });
     });
     (cfg.devices || []).forEach((d) => {
+      if (d.entity.startsWith("fan.")) {
+        out[d.entity] = S("on", { preset_mode: "Auto", percentage: 100 });
+        if (d.value) out[d.value] = S("5", { unit_of_measurement: "μg/m³" });
+        if (d.quality) out[d.quality] = S("excellent");
+        if (d.rpm) out[d.rpm] = S("380", { unit_of_measurement: "rpm" });
+        return;
+      }
       if (d.value) out[d.value] = S("40", { unit_of_measurement: "W" });
       if (!d.entity.startsWith("sensor.")) return;
       out[d.entity] = /state_of_charge/.test(d.entity) ? S("80", { unit_of_measurement: "%" })
@@ -599,6 +632,106 @@ hoverSurvivesUpdate("load-shedding-card.js", cfgOf("load-shedding-card.js"),
     const p = tipProblems(tipOf(el));
     if (p.length) fail("dtek-shutdowns-card.js#map-inspect", describe(el), p);
   });
+}
+
+// Validate modal-only air-purifier-console-card.js (cardTip import/version, HELP map, scenarios, hover patch).
+{
+  const af = "air-purifier-console-card.js";
+  const src = fs.readFileSync(path.join(WWW, af), "utf8");
+  checked++;
+  const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
+  if (!m) fail(af, "cardTip", ["does not import cardTip from ./card-tip.js"]);
+  else if (m[1] !== TIP_VERSION) fail(af, "cardTip", ["imports card-tip.js?v=" + m[1] + ", but its VERSION is " + TIP_VERSION]);
+  if (/function cardTip\(/.test(src)) fail(af, "cardTip", ["carries its own copy; import the shared one"]);
+  if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(af, "cardTip", ["never started in the constructor"]);
+
+  const { fire } = require("./fake_dom");
+  const purStates = (over) => Object.assign({
+    "fan.air_purifier": S("on", { preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto", percentage: 100 }),
+    "sensor.air_purifier_pm25": S("5.0", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_pm1": S("5", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_pm10": S("1", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_air_quality": S("excellent"),
+    "sensor.air_purifier_temperature": S("22.7", { unit_of_measurement: "°C" }),
+    "sensor.air_purifier_humidity": S("37", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_motor_rpm": S("380", { unit_of_measurement: "rpm" }),
+    "sensor.air_purifier_filter_life": S("100", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_filter_left_time": S("1", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_filter_used_time": S("1", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_fault": S("no faults"),
+    "select.air_purifier_favorite_level": S("11", { options: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] }),
+    "select.air_purifier_screen_brightness": S("Normal", { options: ["Dim", "Normal"] }),
+    "switch.air_purifier_uv": S("on"),
+    "switch.air_purifier_anion": S("on"),
+    "switch.air_purifier_screen": S("on"),
+    "switch.air_purifier_buzzer": S("on"),
+    "switch.air_purifier_child_lock": S("off"),
+    "button.air_purifier_reset_filter": S("unknown"),
+    "button.air_purifier_info": S("unknown"),
+  }, over || {});
+
+  const L = loadCard(af);
+  checkHelp(af, L);
+  const scenarios = [
+    ["clean-auto", purStates(), (r) => { fire(r.querySelector("#drawerToggle"), "click"); }],
+    ["low-filter-fault", purStates({
+      "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
+      "sensor.air_purifier_pm25": S("96"),
+      "sensor.air_purifier_air_quality": S("poor"),
+      "sensor.air_purifier_filter_life": S("11"),
+      "sensor.air_purifier_fault": S("Filter cover open"),
+    }), null],
+    ["off", purStates({ "fan.air_purifier": S("off"), "sensor.air_purifier_motor_rpm": S("0") }), null],
+  ];
+  scenarios.forEach(([label, stMap, act]) => {
+    const SL = loadCard(af);
+    const card = new SL.Card();
+    card.setConfig({ dashboard: "/dashboard-climate/purifier" });
+    const states = house(stMap);
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    const root = card.shadowRoot;
+    if (act) act(root);
+    root.querySelectorAll("[title], title").forEach((el) => {
+      fail(af + "#" + label, describe(el), ["a native title: it closes on every update, use data-tip"]);
+    });
+    const els = inScope(root, af);
+    const first = new Map();
+    els.forEach((el) => {
+      checked++;
+      const t = tipOf(el);
+      first.set(el, t);
+      const p = tipProblems(t);
+      if (p.length) fail(af + "#" + label, describe(el), p);
+    });
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    inScope(root, af).forEach((el) => {
+      if (!first.has(el)) return;
+      const t = tipOf(el);
+      if (t !== first.get(el)) fail(af + "#" + label, describe(el), ["tooltip changed on re-patch: " + JSON.stringify(t)]);
+    });
+    card.disconnectedCallback();
+  });
+
+  // Also check armed 2-step reset button tooltip without flushing its 4s auto-cancel timer
+  {
+    const SL = loadCard(af);
+    const card = new SL.Card();
+    card.setConfig({ dashboard: "/dashboard-climate/purifier" });
+    const states = house(purStates());
+    card.hass = mkHass(states);
+    const root = card.shadowRoot;
+    fire(root.querySelector("#drawerToggle"), "click");
+    fire(root.querySelector("#btnReset"), "click");
+    checked++;
+    const p = tipProblems(tipOf(root.querySelector("#btnReset")));
+    if (p.length) fail(af + "#reset-armed", "#btnReset", p);
+    card.disconnectedCallback();
+  }
+
+  hoverSurvivesUpdate(af, { dashboard: "/dashboard-climate/purifier" }, purStates(), ".dial-card",
+    { "sensor.air_purifier_pm25": S("18"), "sensor.air_purifier_air_quality": S("good") });
 }
 
 if (failures.length) {

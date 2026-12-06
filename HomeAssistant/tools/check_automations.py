@@ -649,5 +649,39 @@ check("restores that counter", render_ha(uv2["counter"], parts=parts), "input_nu
 check("names the slot", render_ha(uv2["slot"], counter="input_number.p2s_filament_ext"), "External")
 check("sets the counter", undo["action"][1]["target"]["entity_id"], "{{ counter }}")
 
+# --- air purifier alerts ---------------------------------------------------
+print("\n15. Air purifier: filter-low and fault alerts")
+pur_pkg = yaml.load((CONFIG / "packages" / "air_purifier.yaml").read_text(encoding="utf-8"), HaLoader)
+pur_autos = pur_pkg["automation"]
+pua = {a["id"]: a for a in pur_autos}
+check("unique ids in air_purifier package", len(pua), len(pur_autos))
+check("both expected automations present", sorted(pua), ["air_purifier_fault", "air_purifier_filter_low"])
+
+fl = pua["air_purifier_filter_low"]
+check("filter low thresholds 15 and 5, held 10 min",
+      sorted((t["id"], t["below"], t["for"]) for t in fl["trigger"]),
+      [("critical", 5, {"minutes": 10}), ("warn", 15, {"minutes": 10})])
+fl_cond = fl["condition"][0]["value_template"]
+for frm, want in (("15", "True"), ("unavailable", "False"), ("unknown", "False"), ("", "False")):
+    check("filter low from %r -> %s" % (frm, want),
+          render_ha(fl_cond, trigger=_Obj(from_state=_Obj(state=frm))), want)
+check("filter low from None -> False", render_ha(fl_cond, trigger=_Obj(from_state=None)), "False")
+check("filter low notifies Air purifier channel",
+      (fl["action"][0]["service"], fl["action"][0]["data"]["data"]["channel"]),
+      ("notify.household", "Air purifier"))
+
+ff = pua["air_purifier_fault"]
+check("fault triggers from 'no faults' held 1 min",
+      (ff["trigger"][0]["entity_id"], ff["trigger"][0]["from"], ff["trigger"][0]["for"]),
+      ("sensor.air_purifier_fault", "no faults", {"minutes": 1}))
+ff_cond = ff["condition"][0]["value_template"]
+for to_st, want in (("Motor fault", "True"), ("unavailable", "False"),
+                    ("unknown", "False"), ("no faults", "False"), ("", "False")):
+    check("fault to %r -> %s" % (to_st, want),
+          render_ha(ff_cond, trigger=_Obj(to_state=_Obj(state=to_st))), want)
+check("fault notifies Air purifier channel",
+      (ff["action"][0]["service"], ff["action"][0]["data"]["data"]["channel"]),
+      ("notify.household", "Air purifier"))
+
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)
