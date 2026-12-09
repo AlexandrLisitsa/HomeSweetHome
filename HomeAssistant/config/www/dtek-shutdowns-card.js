@@ -46,7 +46,7 @@
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 
-const VERSION = "2.20.4";
+const VERSION = "2.20.5";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -179,6 +179,8 @@ const HELP = {
     + "E.g. red on 01.11.2026, outages in Dnipro; grey for a notice about elsewhere.",
   yasno: "YASNO's public outage status for this queue, read every five minutes.\n"
     + "E.g. EmergencyShutdowns: Ukrenergo's emergency outages, no schedule applies.",
+  yasno_notice: "YASNO's public outage notice for Dnipro, read every five minutes.\n"
+    + "E.g. red when emergency outages apply in the city while queues run schedules.",
   now: "The pill and the glow: red without mains, amber for a DTEK claim or a window soon.\n"
     + "E.g. green: mains present and nothing scheduled within the hour.",
   clock_hour: "One hour of today on the clock: the applied schedule, else the weekly table.\n"
@@ -2151,6 +2153,11 @@ class DtekShutdownsCard extends HTMLElement {
     // Hidden outright, at the user's request: the live schedule line already
     // says which regime DTEK applies to this address.
     if (bannerOld) banner = null;
+    const noticeCheckedAt = a.yasno_notice_checked_at ? new Date(a.yasno_notice_checked_at) : null;
+    const noticeFresh = !inspecting && !dbgBanner && a.yasno_notice_emergency
+      && a.yasno_notice_text && String(a.yasno_notice_text).trim()
+      && noticeCheckedAt && !isNaN(noticeCheckedAt)
+      && now - noticeCheckedAt <= BANNER_MAX_AGE_MIN * 60000;
     if (banner) {
       banner = Object.assign({}, banner, {
         emergency: emergencyOn,
@@ -2161,6 +2168,15 @@ class DtekShutdownsCard extends HTMLElement {
           : banner.scope === "other" ? "DTEK announcement · not for this area"
           : "DTEK announcement",
       });
+    } else if (emergencyOn && noticeFresh) {
+      banner = {
+        emergency: true,
+        help: "yasno_notice",
+        title: null,
+        lines: String(a.yasno_notice_text).split("\n").filter((l) => l.trim()),
+        checked: fmtClock(a.yasno_notice_checked_at) || "unknown",
+        label: "Ukrenergo emergency outages · YASNO",
+      };
     } else if (emergencyOn) {
       // On from YASNO alone: no DTEK words to quote, so say whose status it is.
       banner = {

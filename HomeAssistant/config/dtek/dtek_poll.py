@@ -1252,6 +1252,24 @@ def fetch_banner(session, city):
 
 # --- YASNO's per-queue status ------------------------------------------------
 
+def yasno_day_for(block, expected_date):
+    """Return the YASNO day block matching `expected_date`, checking both
+    `today` and `tomorrow`.
+
+    YASNO rolls its `today`/`tomorrow` keys over a few minutes past Kyiv
+    midnight, so right after 00:00 `block["today"]` still holds yesterday's
+    date while `block["tomorrow"]` already carries today's schedule and status.
+    """
+    if not isinstance(block, dict):
+        return {}
+    iso = expected_date.isoformat()
+    for key in ("today", "tomorrow"):
+        cand = block.get(key)
+        if isinstance(cand, dict) and str(cand.get("date") or "")[:10] == iso:
+            return cand
+    return {}
+
+
 def yasno_verdict(data, queues, today):
     """Whether YASNO says emergency outages are on for this address today.
 
@@ -1261,10 +1279,10 @@ def yasno_verdict(data, queues, today):
     `today` is the Kyiv date.
 
     Strict on purpose, like banner_emergency(): the flag needs the exact
-    status, on a `today` block that really is today, for one of our queues.
-    With no queue known it needs EVERY queue in emergency -- a city-wide
-    order -- because an emergency can cover only part of the city (YASNO marks
-    it per queue). An unknown status is a warning, never the flag.
+    status, on a day block whose `.date` really is `today`, for one of our
+    queues. With no queue known it needs EVERY queue in emergency -- a
+    city-wide order -- because an emergency can cover only part of the city
+    (YASNO marks it per queue). An unknown status is a warning, never the flag.
     """
     if not isinstance(data, dict) or not data:
         raise ValueError("YASNO answer is not a non-empty object")
@@ -1272,12 +1290,17 @@ def yasno_verdict(data, queues, today):
     warnings = []
     per_queue = {}
     for name, block in data.items():
-        day = (block or {}).get("today") or {}
-        status = day.get("status")
-        if status not in YASNO_STATUSES:
-            warnings.append("yasno: unknown status %r for queue %s" % (status, name))
-        dated = str(day.get("date") or "")[:10] == today.isoformat()
-        per_queue[name] = status if dated else None
+        day = yasno_day_for(block, today)
+        if day:
+            status = day.get("status")
+            if status not in YASNO_STATUSES:
+                warnings.append("yasno: unknown status %r for queue %s" % (status, name))
+            per_queue[name] = status
+        else:
+            raw_status = ((block or {}).get("today") or {}).get("status")
+            if raw_status not in YASNO_STATUSES:
+                warnings.append("yasno: unknown status %r for queue %s" % (raw_status, name))
+            per_queue[name] = None
     if ours and not any(q in data for q in ours):
         warnings.append("yasno: our queue %s is not in the answer" % "/".join(ours))
 
@@ -1287,9 +1310,18 @@ def yasno_verdict(data, queues, today):
     else:
         emergency = bool(per_queue) and len(emergency_queues) == len(per_queue)
     mine = data.get(ours[0]) if ours else None
+    mine_today = yasno_day_for(mine, today) if mine else {}
+    mine_tmrw = yasno_day_for(mine, today + timedelta(days=1)) if mine else {}
+    rolled_over = bool(mine_today) and mine_today is (mine or {}).get("tomorrow")
     return {
-        "yasno_status_today": ((mine or {}).get("today") or {}).get("status"),
-        "yasno_status_tomorrow": ((mine or {}).get("tomorrow") or {}).get("status"),
+        "yasno_status_today": (
+            mine_today.get("status") if mine_today else ((mine or {}).get("today") or {}).get("status")
+        ),
+        "yasno_status_tomorrow": (
+            mine_tmrw.get("status")
+            if mine_tmrw
+            else (None if rolled_over else ((mine or {}).get("tomorrow") or {}).get("status"))
+        ),
         "yasno_updated_on": (mine or {}).get("updatedOn"),
         "yasno_emergency": emergency,
         "yasno_emergency_queues": emergency_queues,
@@ -1453,12 +1485,12 @@ def yasno_all_queues(data, today):
         block = data.get(name) or {}
         if not isinstance(block, dict):
             continue
-        t_blk = block.get("today") or {}
-        m_blk = block.get("tomorrow") or {}
+        t_blk = yasno_day_for(block, today)
+        m_blk = yasno_day_for(block, tomorrow)
         rec = {}
-        if str(t_blk.get("date") or "")[:10] == today.isoformat() and t_blk.get("status"):
+        if t_blk.get("status"):
             rec["y"] = t_blk.get("status")
-        if str(m_blk.get("date") or "")[:10] == tomorrow.isoformat() and m_blk.get("status"):
+        if m_blk.get("status"):
             rec["yt"] = m_blk.get("status")
         t_str = yasno_slots_to_day(t_blk, today)
         if t_str:
