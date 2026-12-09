@@ -1276,5 +1276,62 @@ finally:
     p.fetch_dtek_bot = saved_bot
 
 
+# --- 21. YASNO midnight rollover (00:02 lag before `today` flips) -----------
+print("\n21. YASNO midnight rollover")
+ROLLOVER_NOW = datetime(2026, 12, 10, 0, 2, tzinfo=KYIV)
+roll_yasno = {
+    f"{i}.1": {
+        "today": {
+            "date": "2026-12-09T00:00:00+02:00",
+            "status": "EmergencyShutdowns",
+            "slots": [{"start": 0, "end": 180, "type": "Definite"}],
+        },
+        "tomorrow": {
+            "date": "2026-12-10T00:00:00+02:00",
+            "status": "ScheduleApplies",
+            "slots": [{"start": 60, "end": 450, "type": "Definite"}] if i == 13 else [],
+        },
+        "updatedOn": "2026-12-09T20:15:02+00:00",
+    }
+    for i in range(1, 19)
+}
+yq_roll = p.yasno_all_queues(roll_yasno, ROLLOVER_NOW.date())
+check("yasno_all_queues picks Dec 10 from `tomorrow` block at 00:02",
+      (yq_roll["13.1"].get("y"), yq_roll["13.1"].get("t"),
+       "m" in yq_roll["13.1"], "yt" in yq_roll["13.1"]),
+      ("ScheduleApplies", "ynnnnnnf" + "y" * 16, False, False))
+
+v_roll = p.yasno_verdict(roll_yasno, ["GPV13.1"], ROLLOVER_NOW.date())
+check("yasno_verdict uses Dec 10 block and ignores Dec 9 EmergencyShutdowns",
+      (v_roll["yasno_emergency"], v_roll["yasno_status_today"], v_roll["yasno_status_tomorrow"]),
+      (False, "ScheduleApplies", None))
+
+roll_yasno_emerg = copy.deepcopy(roll_yasno)
+roll_yasno_emerg["13.1"]["tomorrow"]["status"] = "EmergencyShutdowns"
+v_roll_em = p.yasno_verdict(roll_yasno_emerg, ["GPV13.1"], ROLLOVER_NOW.date())
+check("yasno_verdict detects EmergencyShutdowns when Dec 10 block carries it",
+      (v_roll_em["yasno_emergency"], v_roll_em["yasno_status_today"]),
+      (True, "EmergencyShutdowns"))
+
+saved_y21 = (p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice)
+p.fetch_yasno = lambda: roll_yasno
+p.save_yasno_capture = lambda raw, verdict, now, label=None: None
+p.fetch_yasno_notice = lambda: ""
+try:
+    roll_in = copy.deepcopy(stale_payload)
+    roll_in["fetched_at"] = "2026-12-02T16:21:50+02:00"
+    roll_in["today"] = "nnnnfyynnnnnnfyynnnnnnfy"
+    roll_in["tomorrow"] = "ynnnnnnf" + "y" * 16
+    roll_out = p.apply_yasno(roll_in, {}, ROLLOVER_NOW, "м. Дніпро")
+    check("apply_yasno keeps schedule active across 00:02 rollover",
+          (roll_out["schedule_in_effect"], roll_out["schedule_source"],
+           roll_out["today"], roll_out["tomorrow"],
+           roll_out["next_outage_start"], roll_out["next_outage_end"]),
+          (True, "yasno", "ynnnnnnf" + "y" * 16, None,
+           "2026-12-10T01:00:00+02:00", "2026-12-10T07:30:00+02:00"))
+finally:
+    p.fetch_yasno, p.save_yasno_capture, p.fetch_yasno_notice = saved_y21
+
+
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)

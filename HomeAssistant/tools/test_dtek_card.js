@@ -222,6 +222,42 @@ r = render("10:00", noSched, { config: { debug_banner: "yasno" } });
 eq("debug_banner yasno", [r.text(".banner .k"), r.text(".pill .lbl")],
   ["Ukrenergo emergency outages · YASNO", "Emergency outages"]);
 
+const YAS_NOTICE = {
+  queue: "13.1",
+  yasno_notice_emergency: true,
+  yasno_notice_scope: "city",
+  yasno_notice_text: "У м. Нікополь, м. Марганець і м. Дніпро запроваджено екстрені відключення електроенергії.\nДля решти області діють стабілізаційні відключення.",
+  yasno_notice_checked_at: new Date(2026, 9, 17, 9, 58).toISOString(),
+  yasno_checked_at: new Date(2026, 9, 17, 10, 0).toISOString(),
+};
+r = render("10:05", Object.assign({}, noSched, YAS_NOTICE), { states: { [EMERG]: S("on") } });
+const yTipLines = r.root.querySelector(".banner").getAttribute("data-tip").split("\n");
+eq("fresh YASNO emergency notice quotes notice lines verbatim",
+  [r.root.querySelector(".banner").getAttribute("class"),
+    r.text(".banner .k"),
+    r.root.querySelectorAll(".banner p").map((el) => el.textContent),
+    yTipLines[0].endsWith("checked 09:58"),
+    yTipLines[1].startsWith("YASNO's public outage notice")],
+  ["banner emerg",
+    "Ukrenergo emergency outages · YASNO",
+    ["У м. Нікополь, м. Марганець і м. Дніпро запроваджено екстрені відключення електроенергії.",
+      "Для решти області діють стабілізаційні відключення."],
+    true,
+    true]);
+r = render("10:05", Object.assign({}, noSched, YAS_NOTICE,
+  { yasno_notice_checked_at: new Date(2026, 9, 17, 9, 30).toISOString() }),
+  { states: { [EMERG]: S("on") } });
+eq("stale YASNO notice (>20 min) falls back to queue line", r.text(".banner p"),
+  "YASNO marks queue 13.1 as under emergency outages: no schedule applies, no end time.");
+r = render("10:05", Object.assign({}, noSched, YAS_NOTICE, { yasno_notice_emergency: false }),
+  { states: { [EMERG]: S("on") } });
+eq("non-emergency YASNO notice falls back to queue line", r.text(".banner p"),
+  "YASNO marks queue 13.1 as under emergency outages: no schedule applies, no end time.");
+r = render("10:05", Object.assign({}, noSched, BANNER, YAS_NOTICE), { states: { [EMERG]: S("on") } });
+eq("fresh DTEK banner still wins over YASNO notice",
+  [r.text(".banner .k"), r.text(".banner p")],
+  ["Ukrenergo emergency outages", BANNER.banner_text.split("\n")[0]]);
+
 console.log("the Playground's switches: the mock read from entities");
 const PB = "input_select.playground_dtek_banner";
 const PS = "input_select.playground_dtek_power";
@@ -947,8 +983,10 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
     eq("map-lod switches to Microzones badge", m.text(".map-lod-badge"), "1 microzones");
     fire(m.root.querySelector('.map-l-qtr [data-reg-q="18.1"]'), "click");
     eq("clicking Dnipro microzone 18.1 inspects emergency outages",
-      [m.text("h1"), m.wrap.classList.contains("k-warn"), m.root.querySelector(".q-pill.active").getAttribute("data-val")],
-      ["Emergency outages.", true, "18.1"]);
+      [m.text("h1"), m.wrap.classList.contains("k-warn"), m.root.querySelector(".q-pill.active").getAttribute("data-val"),
+        m.text(".banner p")],
+      ["Emergency outages.", true, "18.1",
+        "YASNO marks queue 18.1 as under emergency outages: no schedule applies, no end time."]);
 
     // Camera presets & zoom buttons
     fire(m.root.querySelector('[data-act="map-cam"][data-val="dnipro"]'), "click");
@@ -1097,6 +1135,22 @@ eq("[hero, days, week]: all three", [!!r.root.querySelector(".hero"), r.root.que
         [fillsOf(emOtherOblast.root).h0, fillsOf(emOtherOblast.root).h1, fillsOf(emOtherOblast.root).h2]]
         .flat().some((f) => f === "url(#ds-map-emerg)"),
       false);
+
+    // Inspecting another queue in EmergencyShutdowns still shows the queue status line,
+    // even while the home card carries a fresh yasno_notice_text.
+    const emInspect = render("13:39", {
+      queue: "14.1", queue_code: "GPV14.1", queues: ["GPV14.1"], all_queues: queues18,
+      yasno_notice_emergency: true, yasno_notice_scope: "city",
+      yasno_notice_text: liveNotice, yasno_notice_checked_at: freshStamp,
+    }, {
+      blocks: ["hero"],
+      states: { "binary_sensor.dtek_emergency_shutdowns": S("on") },
+      config: { map_data: sampleMap },
+    });
+    fire(emInspect.root.querySelector('.q-pill[data-val="18.1"]'), "click");
+    eq("inspecting another EmergencyShutdowns queue ignores home yasno_notice_text",
+      emInspect.text(".banner p"),
+      "YASNO marks queue 18.1 as under emergency outages: no schedule applies, no end time.");
 
     // Map cache-buster picks up map_generated_at from sensor.dtek_map_refresh
     const fetchedUrls = [];

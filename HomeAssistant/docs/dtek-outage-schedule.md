@@ -380,6 +380,8 @@ Sections 15 and 19 of `test_dtek_schedule.py` cover all of it, starting from the
 answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`). When DTEK returns a WAF block
 (`403`/`429`/Incapsula `NotJson`) or stays stale, `dtek_poll.py` automatically falls back to YASNO's
 public slot schedules (`schedule_source: "yasno"`) for `today`/`tomorrow`/`now_state`/`next_outage_*`/`all_queues`,
+matching day blocks by `.date` across both YASNO `today` and `tomorrow` entries so a few-minute lag
+rolling keys over after Kyiv midnight never drops the schedule,
 expires outdated DTEK house outage records, and applies polite exponential backoff (`15m → 30m → 1h → 3h → 6h`,
 bypassable with `--force-dtek`) to DTEK requests while keeping YASNO fresh every 5 minutes.
 
@@ -459,9 +461,10 @@ is on the dashboard whatever the flag says.
    `both`.
 
 The card turns red and amber from that binary sensor, never from the raw
-attribute. When the sensor is on and there is no fresh popup to quote, the
-card shows one line instead: "YASNO marks queue 3.2 as under emergency
-outages". It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
+attribute. When the sensor is on and there is no fresh popup to quote, the card
+quotes a fresh YASNO emergency notice (`yasno_notice_text`) verbatim if active,
+or falls back to one line instead: "YASNO marks queue 3.2 as under emergency
+outages" when only queue status is active. It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
 the false-positive sentences; section 5h of `check_dtek_templates.py` covers
 the sensor and the alerts.
 
