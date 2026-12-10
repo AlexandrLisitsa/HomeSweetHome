@@ -1,11 +1,12 @@
 """Incremental, rate-limited YASNO queue refresh for dtek-map-data.json.
 
 Intended to be run one-shot by Home Assistant's `command_line` sensor
-(`packages/dtek_map_refresh.yaml`) once a day and when `sensor.dtek_queue`
-changes. Uses Python stdlib only, keeps a single persistent TLS socket with
-strict pacing and exponential backoff, updates JSON atomically, leaves zero
-background processes or temp files, and always prints one JSON status line on
-stdout before exiting 0.
+(`packages/dtek_map_refresh.yaml`) once a day at 04:30 (or manually via
+`--force`), with `--status-only` for instant zero-network HA startup. Uses
+Python stdlib only, keeps a single persistent TLS socket with strict pacing
+and exponential backoff, updates JSON atomically, leaves zero background
+processes or temp files, and always prints one JSON status line on stdout
+before exiting 0.
 """
 import argparse
 import http.client
@@ -457,27 +458,17 @@ def should_run(
         return True, "manual"
 
     status = status or {}
-    q_now = _clean_queue(current_queue)
-    prev_q = _clean_queue(status.get("home_queue"))
     last_run = _parse_iso(status.get("last_run_at"))
     last_ok = _parse_iso(status.get("last_ok_at")) or _parse_iso(map_generated_at)
 
     if last_run is not None and (now - last_run) < timedelta(minutes=cooldown_min):
-        if q_now and prev_q and q_now == prev_q:
-            return False, "up_to_date"
-        if status.get("last_action") == "refreshed":
+        if status.get("last_action") in ("refreshed", "error"):
             return False, "cooldown"
-
-    if q_now and prev_q and q_now != prev_q:
-        return True, "queue_changed"
 
     local_now = now.astimezone(KYIV)
     in_daily_window = (4, 20) <= (local_now.hour, local_now.minute) <= (5, 10)
     if in_daily_window and (last_ok is None or last_ok.astimezone(KYIV).date() < local_now.date()):
         return True, "daily"
-
-    if last_ok is None or (now - last_ok) >= timedelta(hours=overdue_hours):
-        return True, "overdue"
 
     return False, "up_to_date"
 
@@ -586,7 +577,7 @@ def _read_cache_queue(cache_path):
         return None
     try:
         data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-        payload = data.get("payload") or {}
+        payload = data.get("last_good") or data.get("payload") or {}
         q = _clean_queue(payload.get("queue"))
         if q:
             return q
@@ -633,7 +624,6 @@ def run_refresh(args, now=None, client_factory=None):
     map_path = Path(args.map)
     status_path = Path(args.status)
     log_path = Path(args.log)
-    cleanup_stale_temps([map_path.parent, status_path.parent, log_path.parent])
 
     prev_status = {}
     if status_path.is_file():
@@ -644,8 +634,30 @@ def run_refresh(args, now=None, client_factory=None):
 
     current_queue = _clean_queue(args.queue) or _read_cache_queue(args.cache)
     map_data = json.loads(map_path.read_text(encoding="utf-8"))
-    anchors = json.loads(anchors_path.read_text(encoding="utf-8"))
     map_gen_at = map_data.get("generated_at")
+
+    if getattr(args, "status_only", False):
+        out = _base_status(prev_status, now_iso, current_queue, log_path)
+        out["map_generated_at"] = map_gen_at
+        if not out.get("last_ok_at") and map_gen_at:
+            out["last_ok_at"] = map_gen_at
+        if not prev_status:
+            out["status"] = "ok"
+            out["last_action"] = "boot_cached"
+            out["trigger_reason"] = "status_only"
+        else:
+            out["last_run_at"] = prev_status.get("last_run_at") or now_iso
+            out["duration_s"] = prev_status.get("duration_s", 0.0)
+            out["requests"] = prev_status.get("requests", 0)
+            out["retries"] = prev_status.get("retries", 0)
+            out["rate_limit_hits"] = prev_status.get("rate_limit_hits", 0)
+            out["errors_count"] = prev_status.get("errors_count", 0)
+            out["error"] = prev_status.get("error")
+            out["failed_targets"] = prev_status.get("failed_targets") or []
+        return out
+
+    cleanup_stale_temps([map_path.parent, status_path.parent, log_path.parent])
+    anchors = json.loads(anchors_path.read_text(encoding="utf-8"))
 
     if not args.dry_run:
         with FileLock(args.lock) as lock:
@@ -819,6 +831,7 @@ def parse_args(argv=None):
     ap.add_argument("--lock", default=str(DEFAULT_LOCK))
     ap.add_argument("--queue", default=None, help="current home queue from HA sensor.dtek_queue")
     ap.add_argument("--force", action="store_true", help="refresh even if map is already up to date")
+    ap.add_argument("--status-only", action="store_true", help="return cached status and map timestamp without scraping YASNO")
     ap.add_argument("--dry-run", action="store_true", help="query YASNO and compute without writing files")
     ap.add_argument("--limit", type=int, default=None, help="cap anchors for smoke testing")
     ap.add_argument("--min-interval", type=float, default=0.25, help="minimum seconds between HTTP requests")

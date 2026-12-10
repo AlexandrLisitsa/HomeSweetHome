@@ -5,7 +5,8 @@ dashboard on someone else's Home Assistant: current status + 24-hour clock,
 the interactive Dnipropetrovsk region / Dnipro city outage map with queue
 pills, today/tomorrow lightbulb schedule (or recurring week when published),
 YASNO schedule & address fallback when DTEK blocks polling, and silent daily
-map queue synchronization. Monitoring only: no automations, no notifications,
+04:30 map queue synchronization (with zero-network `--status-only` on startup).
+Monitoring only: no automations, no notifications,
 no inverter or electricity meter required.
 
 They unzip it on a Windows PC on their network and double-click `Install.cmd`.
@@ -74,8 +75,9 @@ manifest checksums, assets, and upgrade logic locally; CI runs it on every push.
   `Grid outage unscheduled` sensor, and fails the build if anything outside
   `.dtek_*` is still referenced.
 - `dtek_map_refresh.yaml`: keeps `input_boolean`, `command_line`, `template`,
-  `script`, and the silent daily/queue-change `dtek_map_refresh_auto`
-  automation; drops `dtek_map_refresh_failed` and `dtek_map_refresh_recovered`
+  `script`, and the silent daily `04:30` `dtek_map_refresh_auto`
+  automation (while startup uses `--status-only`); drops `dtek_map_refresh_failed`
+  and `dtek_map_refresh_recovered`
   (which reference `notify.household` and `persistent_notification`).
 
 ### No inverter or meter on the card

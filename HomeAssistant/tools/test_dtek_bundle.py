@@ -116,15 +116,73 @@ with tempfile.TemporaryDirectory() as tmp:
     mpkg = files["dtek_map_refresh.yaml"].decode("utf-8")
     mdoc = yaml.safe_load(mpkg)
     ok("dtek_map_refresh parses cleanly", isinstance(mdoc, dict))
-    auto_ids = [a.get("id") for a in (mdoc.get("automation") or [])]
+    auto_list = mdoc.get("automation") or []
+    auto_ids = [a.get("id") for a in auto_list]
     ok("dtek_map_refresh keeps only dtek_map_refresh_auto automation",
        auto_ids == ["dtek_map_refresh_auto"], auto_ids)
+    auto_main = auto_list[0] if auto_list else {}
+    trigs = auto_main.get("trigger") or []
+    acts = auto_main.get("action") or []
+    ok("dtek_map_refresh_auto has 04:30:00 time trigger",
+       isinstance(trigs, list) and len(trigs) == 1
+       and trigs[0].get("platform") == "time" and trigs[0].get("at") == "04:30:00",
+       trigs)
+    ok("dtek_map_refresh_auto action updates sensor.dtek_map_refresh",
+       isinstance(acts, list) and len(acts) >= 1
+       and any(a.get("service") == "homeassistant.update_entity"
+               and (a.get("target") or {}).get("entity_id") == "sensor.dtek_map_refresh"
+               for a in acts),
+       acts)
+    mr_sensor = mdoc["command_line"][0]["sensor"]
+    ok("dtek_map_refresh command_line uses --status-only and 1800s timeout",
+       "--status-only" in mr_sensor.get("command", "") and mr_sensor.get("command_timeout") == 1800,
+       mr_sensor)
     mcode = "\n".join(l for l in mpkg.split("\n") if not l.strip().startswith("#"))
     ok("dtek_map_refresh references only dtek entities",
        all(".dtek_" in e or e in B.BUILTIN_SERVICES for e in B.ENTITY.findall(mcode)),
        sorted({e for e in B.ENTITY.findall(mcode) if ".dtek_" not in e and e not in B.BUILTIN_SERVICES}))
     ok("dtek_map_refresh drops notify and persistent_notification services",
        not B.SERVICE.findall(mcode))
+
+    # Regression test: nested `- id:` inside trigger must not split or truncate automation
+    nested_sample = """command_line:
+  - sensor:
+      name: "DTEK map refresh"
+      command: "python3 /config/dtek/dtek_map_refresh.py --status-only"
+
+automation:
+  - id: dtek_map_refresh_auto
+    alias: "Daily refresh"
+    mode: single
+    trigger:
+      - id: daily
+        platform: time
+        at: "04:30:00"
+      - id: extra
+        platform: state
+        entity_id: sensor.dtek_queue
+    action:
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_map_refresh
+
+  - id: dtek_map_refresh_failed
+    alias: "Alert"
+    trigger:
+      - platform: state
+        entity_id: sensor.dtek_map_refresh
+    action:
+      - service: notify.household
+        data:
+          message: "err"
+"""
+    cut_nested = B.portable_map_refresh_package(nested_sample)
+    cut_doc = yaml.safe_load(cut_nested)
+    ok("portable_map_refresh_package preserves nested trigger ids without truncation",
+       len(cut_doc.get("automation") or []) == 1
+       and [t.get("id") for t in cut_doc["automation"][0].get("trigger") or []] == ["daily", "extra"]
+       and len(cut_doc["automation"][0].get("action") or []) == 1,
+       cut_doc)
 
     print("the dashboard")
     dash = json.loads(files["dtek-monitor.json"])

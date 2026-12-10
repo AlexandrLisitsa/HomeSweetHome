@@ -1,14 +1,18 @@
 # ---------------------------------------------------------------------------
 # DTEK map queue refresh — keeps config/www/dtek-map-data.json in sync with
-# YASNO queue assignments once per day (04:30) and whenever sensor.dtek_queue
-# changes. Uses a single one-shot Python process launched on demand by HA:
-# zero background daemons, zero idle CPU/RAM.
+# YASNO queue assignments once per day (04:30) plus manual script.dtek_map_refresh_now.
+# HA startup runs --status-only (zero network requests). Uses a single one-shot
+# Python process launched on demand by HA: zero background daemons, zero idle CPU/RAM.
 # ---------------------------------------------------------------------------
 
 input_boolean:
   dtek_map_refresh_force:
     name: "DTEK map refresh force"
     icon: mdi:refresh
+    initial: false
+  dtek_map_refresh_scheduled:
+    name: "DTEK map refresh scheduled"
+    icon: mdi:calendar-clock
     initial: false
 
 command_line:
@@ -17,11 +21,11 @@ command_line:
       unique_id: dtek_map_refresh
       icon: mdi:map-sync
       command: >-
-        python3 /config/dtek/dtek_map_refresh.py --queue "{{ states('sensor.dtek_queue') }}"{% if is_state('input_boolean.dtek_map_refresh_force', 'on') %} --force{% endif %}
+        python3 /config/dtek/dtek_map_refresh.py --queue "{{ states('sensor.dtek_queue') }}"{% if is_state('input_boolean.dtek_map_refresh_force', 'on') %} --force{% elif not is_state('input_boolean.dtek_map_refresh_scheduled', 'on') %} --status-only{% endif %}
       # Only refreshed on automation / manual triggers; once a year avoids an
-      # idle timer while keeping initial boot validation cleanly covered.
+      # idle timer while keeping initial boot validation (--status-only) fast.
       scan_interval: 31536000
-      command_timeout: 900
+      command_timeout: 1800
       value_template: "{{ value_json.status }}"
       json_attributes:
         - last_action
@@ -85,27 +89,22 @@ script:
 
 automation:
   - id: dtek_map_refresh_auto
-    alias: "🗺️ DTEK map — daily & queue-change queue refresh"
+    alias: "🗺️ DTEK map — daily queue refresh (04:30)"
     mode: single
     trigger:
-      - id: daily
-        platform: time
+      - platform: time
         at: "04:30:00"
-      - id: queue_changed
-        platform: state
-        entity_id: sensor.dtek_queue
-    condition:
-      - condition: template
-        value_template: >-
-          {{ trigger.id == 'daily'
-             or (trigger.from_state is not none and trigger.to_state is not none
-                 and trigger.from_state.state not in ['unknown', 'unavailable', 'none', '']
-                 and trigger.to_state.state not in ['unknown', 'unavailable', 'none', '']
-                 and trigger.from_state.state != trigger.to_state.state) }}
     action:
+      - service: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.dtek_map_refresh_scheduled
       - service: homeassistant.update_entity
+        continue_on_error: true
         target:
           entity_id: sensor.dtek_map_refresh
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.dtek_map_refresh_scheduled
 
   - id: dtek_map_refresh_failed
     alias: "⚠️ Alert: DTEK map queue refresh failed"
