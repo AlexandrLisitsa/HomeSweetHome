@@ -22,7 +22,7 @@ What goes in, all from this checkout:
   config/packages/dtek_shutdowns.yaml  portable cut: command_line + template,
                                        without Grid outage unscheduled or
                                        automation: block
-  config/packages/dtek_map_refresh.yaml portable cut: daily/queue-change refresh,
+  config/packages/dtek_map_refresh.yaml portable cut: daily 04:30 refresh,
                                        without notify.household alert rules
   config/www/dtek-shutdowns-card.js    verbatim, plus card-tip.js,
                                        dtek-map-data.json, and exact FONTS
@@ -111,14 +111,17 @@ def portable_package(text):
 
 
 def portable_map_refresh_package(text):
-    """dtek_map_refresh.yaml keeping only the silent daily/queue-change refresh."""
+    """dtek_map_refresh.yaml keeping only the silent daily 04:30 refresh."""
     lines = text.split("\n")
     start = next((i for i, l in enumerate(lines) if l.startswith("automation:")), None)
     if start is not None:
         end = next((i for i in range(start + 1, len(lines))
                     if lines[i] and not lines[i][0].isspace() and not lines[i].startswith("#")), len(lines))
         auto_block = lines[start + 1:end]
-        item_starts = [i for i, l in enumerate(auto_block) if re.match(r"^\s*-\s+id:\s*", l)]
+        cand = [(len(l) - len(l.lstrip(" ")), i) for i, l in enumerate(auto_block)
+                if re.match(r"^\s*-\s+id:\s*", l)]
+        top_indent = min((ind for ind, _ in cand), default=None)
+        item_starts = [i for ind, i in cand if ind == top_indent]
         kept_auto = [lines[start]]
         if item_starts:
             kept_auto.extend(auto_block[:item_starts[0]])
@@ -131,13 +134,16 @@ def portable_map_refresh_package(text):
 
     out = "\n".join(lines).rstrip() + "\n"
     note = ("# PORTABLE CUT, built by tools/build_dtek_bundle.py for the dtek-monitor\n"
-            "# bundle: keeps daily and queue-change map sync, drops notify.household\n"
-            "# and persistent_notification alerts. Edit config/packages/dtek_map_refresh.yaml, not this.\n#\n")
+            "# bundle: keeps daily 04:30 map sync (and zero-network --status-only on boot),\n"
+            "# drops notify.household and persistent_notification alerts.\n"
+            "# Edit config/packages/dtek_map_refresh.yaml, not this.\n#\n")
     out = note + out
 
     _check_portable_entities(out, "portable map refresh package")
     if "dtek_map_refresh_auto" not in out:
         raise SystemExit("portable map refresh package is missing dtek_map_refresh_auto")
+    if not re.search(r"^\s+trigger:\s*$", out, re.M) or not re.search(r"^\s+action:\s*$", out, re.M):
+        raise SystemExit("portable map refresh package truncated dtek_map_refresh_auto")
     if "dtek_map_refresh_failed" in out or "dtek_map_refresh_recovered" in out:
         raise SystemExit("portable map refresh package still contains alert automations")
     return out

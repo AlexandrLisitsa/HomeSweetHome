@@ -151,26 +151,99 @@ class TestSchedulingAndRecompute(unittest.TestCase):
             "last_ok_at": yesterday_ok,
             "home_queue": "13.1",
         }
-        # Fresh boot: skip cleanly
-        self.assertEqual(m.should_run(t_noon, recent_status, yesterday_ok, "13.1"), (False, "up_to_date"))
-        # Inside 15 min cooldown after a refresh: skip queue change
-        self.assertEqual(m.should_run(t_noon, recent_status, yesterday_ok, "14.1"), (False, "cooldown"))
-        # After cooldown: queue change fires
+        # Outside daily window: always skip (even if queue changed or overdue > 26h)
         older_status = dict(recent_status, last_run_at=(t_noon - timedelta(minutes=25)).isoformat())
-        self.assertEqual(m.should_run(t_noon, older_status, yesterday_ok, "14.1"), (True, "queue_changed"))
+        self.assertEqual(m.should_run(t_noon, older_status, yesterday_ok, "13.1"), (False, "up_to_date"))
+        self.assertEqual(m.should_run(t_noon, older_status, yesterday_ok, "14.1"), (False, "up_to_date"))
+        stale_t = t_daily + timedelta(hours=27)
+        self.assertEqual(m.should_run(stale_t, older_status, yesterday_ok, "13.1"), (False, "up_to_date"))
+
         # Daily 04:30 trigger fires when last_ok was yesterday
         self.assertEqual(m.should_run(t_daily, older_status, yesterday_ok, "13.1"), (True, "daily"))
+        # Inside 15 min cooldown after refreshed OR error -> skip even in daily window
+        daily_recent_ok = dict(recent_status, last_run_at=(t_daily - timedelta(minutes=5)).isoformat())
+        self.assertEqual(m.should_run(t_daily, daily_recent_ok, yesterday_ok, "13.1"), (False, "cooldown"))
+        daily_recent_err = dict(daily_recent_ok, last_action="error")
+        self.assertEqual(m.should_run(t_daily, daily_recent_err, yesterday_ok, "13.1"), (False, "cooldown"))
         # Same day after 04:30 refresh: skip
         today_ok_status = dict(older_status, last_ok_at=t_daily.isoformat(), last_run_at=t_daily.isoformat())
         self.assertEqual(
             m.should_run(t_daily + timedelta(minutes=20), today_ok_status, t_daily.isoformat(), "13.1"),
             (False, "up_to_date"),
         )
-        # Overdue > 26h fires
-        stale_t = t_daily + timedelta(hours=27)
-        self.assertEqual(m.should_run(stale_t, today_ok_status, t_daily.isoformat(), "13.1"), (True, "overdue"))
         # Force always runs
         self.assertEqual(m.should_run(t_noon, recent_status, yesterday_ok, "13.1", force=True), (True, "manual"))
+
+    def test_status_only_and_read_cache_queue(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            map_file = p / "dtek-map-data.json"
+            map_gen = "2026-12-10T04:30:00+02:00"
+            map_file.write_text(json.dumps({"version": 2, "generated_at": map_gen, "hromadas": []}), encoding="utf-8")
+            anchors_file = p / "anchors.json"
+            anchors_file.write_text("{}", encoding="utf-8")
+            cache_file = p / ".cache.json"
+            cache_file.write_text(json.dumps({"last_good": {"queue": "13.1"}}), encoding="utf-8")
+            status_file = p / ".status.json"
+            log_file = p / "refresh.log"
+
+            self.assertEqual(m._read_cache_queue(cache_file), "13.1")
+            cache_multi = p / ".cache_multi.json"
+            cache_multi.write_text(json.dumps({"last_good": {"queues": ["GPV3.1", "GPV3.2"]}}), encoding="utf-8")
+            self.assertEqual(m._read_cache_queue(cache_multi), "3.1 / 3.2")
+            cache_legacy = p / ".cache_legacy.json"
+            cache_legacy.write_text(json.dumps({"payload": {"queue": "8.1"}}), encoding="utf-8")
+            self.assertEqual(m._read_cache_queue(cache_legacy), "8.1")
+
+            def fail_client(_lim):
+                raise AssertionError("network client must not be constructed in --status-only mode")
+
+            args = argparse.Namespace(
+                anchors=str(anchors_file), map=str(map_file), status=str(status_file),
+                log=str(log_file), cache=str(cache_file), lock=str(p / ".lock"),
+                queue=None, force=False, status_only=True, dry_run=False, limit=None,
+                min_interval=0.25, overdue_hours=26.0, cooldown_min=15.0, verbose=False,
+            )
+            res_fresh = m.run_refresh(args, client_factory=fail_client)
+            self.assertEqual(res_fresh["status"], "ok")
+            self.assertEqual(res_fresh["last_action"], "boot_cached")
+            self.assertEqual(res_fresh["trigger_reason"], "status_only")
+            self.assertEqual(res_fresh["map_generated_at"], map_gen)
+            self.assertEqual(res_fresh["last_ok_at"], map_gen)
+            self.assertEqual(res_fresh["home_queue"], "13.1")
+            self.assertFalse(status_file.exists())
+
+            saved = {
+                "status": "ok",
+                "last_action": "refreshed",
+                "trigger_reason": "daily",
+                "last_run_at": "2026-12-10T04:30:00+02:00",
+                "last_ok_at": "2026-12-10T04:30:00+02:00",
+                "map_generated_at": map_gen,
+                "duration_s": 734.74,
+                "home_queue": "13.1",
+                "requests": 1090,
+                "retries": 2,
+                "rate_limit_hits": 0,
+                "errors_count": 0,
+                "hromadas_ok": 83,
+                "hromadas_total": 83,
+                "quarters_ok": 40,
+                "quarters_total": 40,
+                "samples": 450,
+                "error": None,
+                "failed_targets": [],
+            }
+            saved_raw = json.dumps(saved)
+            status_file.write_text(saved_raw, encoding="utf-8")
+            res_cached = m.run_refresh(args, client_factory=fail_client)
+            self.assertEqual(res_cached["status"], "ok")
+            self.assertEqual(res_cached["last_action"], "refreshed")
+            self.assertEqual(res_cached["last_run_at"], "2026-12-10T04:30:00+02:00")
+            self.assertEqual(res_cached["duration_s"], 734.74)
+            self.assertEqual(res_cached["requests"], 1090)
+            self.assertEqual(res_cached["retries"], 2)
+            self.assertEqual(status_file.read_text(encoding="utf-8"), saved_raw)
 
     def test_recompute_map_preserves_geometry_and_updates_counts(self):
         map_data = {
@@ -300,14 +373,29 @@ class TestAtomicityAndCleanup(unittest.TestCase):
     def test_package_yaml_shape(self):
         pkg_path = ROOT / "config" / "packages" / "dtek_map_refresh.yaml"
         doc = yaml.safe_load(pkg_path.read_text(encoding="utf-8"))
+        self.assertIn("input_boolean", doc)
+        self.assertIn("dtek_map_refresh_scheduled", doc["input_boolean"])
+        self.assertIs(doc["input_boolean"]["dtek_map_refresh_scheduled"]["initial"], False)
         self.assertIn("command_line", doc)
+        sensor_cfg = doc["command_line"][0]["sensor"]
+        self.assertIn("--status-only", sensor_cfg["command"])
+        self.assertIn("--force", sensor_cfg["command"])
+        self.assertEqual(sensor_cfg["command_timeout"], 1800)
         self.assertIn("template", doc)
         self.assertIn("script", doc)
         self.assertIn("automation", doc)
         autos = {a["id"]: a for a in doc["automation"]}
         self.assertIn("dtek_map_refresh_auto", autos)
-        trig_ids = [t.get("id") for t in autos["dtek_map_refresh_auto"]["trigger"]]
-        self.assertEqual(trig_ids, ["daily", "queue_changed"])
+        auto = autos["dtek_map_refresh_auto"]
+        self.assertEqual(auto["trigger"], [{"platform": "time", "at": "04:30:00"}])
+        actions = auto["action"]
+        self.assertEqual(len(actions), 3)
+        self.assertEqual(actions[0]["service"], "input_boolean.turn_on")
+        self.assertEqual(actions[0]["target"]["entity_id"], "input_boolean.dtek_map_refresh_scheduled")
+        self.assertEqual(actions[1]["service"], "homeassistant.update_entity")
+        self.assertEqual(actions[1]["target"]["entity_id"], "sensor.dtek_map_refresh")
+        self.assertEqual(actions[2]["service"], "input_boolean.turn_off")
+        self.assertEqual(actions[2]["target"]["entity_id"], "input_boolean.dtek_map_refresh_scheduled")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ meter:
 - automatic fallback to YASNO's public schedule feed if DTEK blocks polling.
 
 It checks DTEK/YASNO every five minutes and silently refreshes the map's queue
-assignments once per day (04:30) or if your queue changes.
+assignments once per day (04:30).
 
 It only monitors. It adds no automations and sends no notifications, and it
 doesn't need an inverter or anything else in your house.
