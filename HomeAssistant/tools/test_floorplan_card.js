@@ -230,9 +230,17 @@ group = "loads: ";
   const plug = P.loads.find((l) => l.value);
   const relay = P.loads.find((l) => /relay/.test(l.entity));
   const tv = P.loads.find((l) => l.entity.startsWith("media_player."));
-  check("every lamp, plug and TV is a load, nothing else",
-    P.loads.every((l) => /^(light|switch|media_player)\./.test(l.entity))
-    && CFG.lights.every((l) => P.loads.some((x) => x.entity === l.entity)));
+  const fan = P.loads.find((l) => l.entity.startsWith("fan."));
+  const prCfg = (CFG.printers || [])[0];
+  const prLoad = prCfg && P.loads.find((l) => l.entity === prCfg.entity);
+  check("every lamp, plug, TV, fan and printer is a load, nothing else",
+    P.loads.every((l) => /^(light|switch|media_player|fan)\./.test(l.entity)
+      || (CFG.printers || []).some((p) => p.entity === l.entity))
+    && CFG.lights.every((l) => P.loads.some((x) => x.entity === l.entity))
+    && CFG.devices.filter((d) => /^(switch|fan)\./.test(d.entity)).every((d) => P.loads.some((x) => x.entity === d.entity))
+    && (CFG.printers || []).every((p) => P.loads.some((x) => x.entity === p.entity)));
+  check("purifier and printer loads carry no wattmeter value",
+    !!fan && !fan.value && !!prLoad && !prLoad.value);
 
   let r = render();
   eq("all off: no load stream", streams(r).slice(2).filter(on).length, 0);
@@ -251,6 +259,27 @@ group = "loads: ";
   check("a metered stream is wider than an unmetered one",
     Number(loadStream(r, plug.entity).style.getPropertyValue("--width"))
     > Number(loadStream(render({ [relay.entity]: S("on", {}) }), relay.entity).style.getPropertyValue("--width")));
+
+  // Purifier: its `value` on the device is PM2.5, not watts — even at PM2.5 <= 5 its stream runs while on.
+  r = render({ [fan.entity]: S("off", {}) });
+  check("purifier off: no stream", !on(loadStream(r, fan.entity)));
+  r = render({
+    [fan.entity]: S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("2", { unit_of_measurement: "μg/m³" }),
+  });
+  check("purifier on at PM2.5 2 μg/m³: stream runs", on(loadStream(r, fan.entity)));
+  r = render({ [fan.entity]: S("unavailable", {}) });
+  check("purifier unavailable: no stream", !on(loadStream(r, fan.entity)));
+
+  // 3D printer: unmetered stream runs whenever online and status is known/not offline.
+  r = render(printer(prCfg, { online: "off", status: "offline" }));
+  check("printer off: no stream", !on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "idle" }));
+  check("printer online & ready: stream runs", on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "running", progress: "27" }));
+  check("printer printing: stream runs", on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "offline" }));
+  check("printer online with offline status: no stream", !on(loadStream(r, prCfg.entity)));
 }
 
 /* --- DTEK's window --------------------------------------------------------- */

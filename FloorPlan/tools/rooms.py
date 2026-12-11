@@ -68,8 +68,8 @@ SPOTS = {
 }
 
 # The power path: the inverter every socket runs through, what feeds it, and what it says
-# about the grid. `hub` and `battery` are SPOTS keys; every light, plug and TV in ITEMS
-# gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
+# about the grid. `hub` and `battery` are SPOTS keys; every light, plug, TV, fan and
+# printer in ITEMS gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
 POWER = {
     "hub": "inverter",
     "hub_entity": "sensor.powmr_inverter_ac_output_power",
@@ -151,7 +151,7 @@ ITEMS = [
      "flow": "Air purifier",
      "panel": "air-purifier-console-card", "panel_config": {"dashboard": "/dashboard-climate/purifier"},
      "panel_compact": True, "dashboard": "/dashboard-climate/purifier"},
-    # The 3D printer: no plug, so no power wire. Off is p2s_online off.
+    # The 3D printer: unmetered power wire while online; off is p2s_online off.
     {"kind": "printer", "room": "bedroom", "spot": "bedroom_printer", "entity": "sensor.p2s_print_status",
      "name": "3D printer", "icon": "mdi:printer-3d-nozzle", "overlay": "p2s_chamber", "flow": "3D printer P2S",
      "panel": "p2s-printer-console-card", "panel_fill": True, "dashboard": "/dashboard-printer",
