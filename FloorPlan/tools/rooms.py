@@ -39,6 +39,8 @@ SPOTS = {
     "kitchen_ceiling":   (665.3, 451.6, 244.0),
     "kitchen_led":       (650.0, 386.0, 145.0),
     "kitchen_climate":   (560.0, 450.0, 130.0),
+    "kitchen_fridge_plug":  (865.0, 505.0, 125.0),
+    "kitchen_freezer_plug": (795.0, 525.0, 75.0),
     "hallway_light":     (299.0, 610.0, 120.0),   # the bulb is at 209; that reads as the next room
     "hallway_presence":  (300.0, 690.0, 120.0),
     "bathroom_light":    (340.0, 375.0, 150.0),
@@ -51,8 +53,9 @@ SPOTS = {
     "bedroom_ac_plug":   (842.0, 700.0, 110.0),
     "bedroom_router":    (860.0, 640.0, 90.0),
     "bedroom_climate":   (620.0, 745.0, 130.0),   # clear of the printer's heat
-    # Over the P2S on its cabinet by the north wall, pulled a little into the room.
-    "bedroom_printer":   (572.0, 600.0, 130.0),
+    # Over the P2S (right) and the air purifier (left) on the 80 cm cabinet by the north wall.
+    "bedroom_printer":   (590.0, 625.0, 136.0),
+    "bedroom_purifier":  (520.0, 595.0, 152.0),
     "living_ac":         (725.0, 870.0, 150.0),
     "living_ac_plug":    (680.0, 935.0, 110.0),
     "living_tv":         (713.0, 1110.0, 133.0),
@@ -65,8 +68,8 @@ SPOTS = {
 }
 
 # The power path: the inverter every socket runs through, what feeds it, and what it says
-# about the grid. `hub` and `battery` are SPOTS keys; every light, plug and TV in ITEMS
-# gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
+# about the grid. `hub` and `battery` are SPOTS keys; every light, plug, TV, fan and
+# printer in ITEMS gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
 POWER = {
     "hub": "inverter",
     "hub_entity": "sensor.powmr_inverter_ac_output_power",
@@ -105,6 +108,16 @@ ITEMS = [
      "entities": ["sensor.0xa4c1383900dd497c_temperature", "sensor.0xa4c1383900dd497c_humidity"],
      "panel": "climate-console-card", "panel_config": {"tab": "rooms", "fx": ["tinted_rooms"]},
      "dashboard": "/dashboard-climate/rooms"},
+    {"kind": "device", "room": "kitchen", "spot": "kitchen_fridge_plug",
+     "entity": "switch.fridge_plug", "value": "sensor.fridge_plug_power",
+     "name": "Fridge", "icon": "mdi:fridge-outline",
+     "color": [90, 156, 255], "voltage_guard": "fridge",
+     "panel": "voltage-guard-console-card", "panel_config": {"device": "fridge"}},
+    {"kind": "device", "room": "kitchen", "spot": "kitchen_freezer_plug",
+     "entity": "switch.freezer_plug", "value": "sensor.freezer_plug_power",
+     "name": "Freezer", "icon": "mdi:snowflake",
+     "color": [90, 156, 255], "voltage_guard": "freezer",
+     "panel": "voltage-guard-console-card", "panel_config": {"device": "freezer"}},
     # Hallway
     {"kind": "light", "room": "hallway", "spot": "hallway_light", "overlay": "hallway",
      "entity": "light.hallway_relay", "name": "Light", "icon": "mdi:lightbulb"},
@@ -132,7 +145,13 @@ ITEMS = [
      "entities": ["sensor.0xa4c138437ae3f5a6_temperature", "sensor.0xa4c138437ae3f5a6_humidity"],
      "panel": "climate-console-card", "panel_config": {"tab": "rooms", "fx": ["tinted_rooms"]},
      "dashboard": "/dashboard-climate/rooms"},
-    # The 3D printer: no plug, so no power wire. Off is p2s_online off.
+    {"kind": "device", "room": "bedroom", "spot": "bedroom_purifier",
+     "entity": "fan.air_purifier", "value": "sensor.air_purifier_pm25",
+     "name": "Air purifier", "icon": "mdi:air-purifier",
+     "flow": "Air purifier",
+     "panel": "air-purifier-console-card", "panel_config": {"dashboard": "/dashboard-climate/purifier"},
+     "panel_compact": True, "dashboard": "/dashboard-climate/purifier"},
+    # The 3D printer: unmetered power wire while online; off is p2s_online off.
     {"kind": "printer", "room": "bedroom", "spot": "bedroom_printer", "entity": "sensor.p2s_print_status",
      "name": "3D printer", "icon": "mdi:printer-3d-nozzle", "overlay": "p2s_chamber", "flow": "3D printer P2S",
      "panel": "p2s-printer-console-card", "panel_fill": True, "dashboard": "/dashboard-printer",

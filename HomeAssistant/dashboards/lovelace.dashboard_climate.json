@@ -85,6 +85,33 @@
           "path": "bedroom",
           "cards": [],
           "icon": "mdi:bed-outline"
+        },
+        {
+          "type": "sections",
+          "sections": [
+            {
+              "type": "grid",
+              "column_span": 5,
+              "cards": [
+                {
+                  "type": "custom:climate-console-card",
+                  "fx": [
+                    "gradient_dial"
+                  ],
+                  "tab": "purifier"
+                }
+              ]
+            }
+          ],
+          "footer": {
+            "max_width": 640
+          },
+          "badges": [],
+          "max_columns": 5,
+          "title": "Air purifier",
+          "path": "purifier",
+          "cards": [],
+          "icon": "mdi:air-purifier"
         }
       ]
     }

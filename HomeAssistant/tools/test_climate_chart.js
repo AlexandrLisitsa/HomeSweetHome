@@ -24,7 +24,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { cardSource } = require("./fake_dom");
+const { cardSource, fire, loadCard: loadDomCard, mkHass, S } = require("./fake_dom");
 
 const CARD = path.join(__dirname, "..", "config", "www", "climate-console-card.js");
 
@@ -1212,6 +1212,117 @@ const MIN = 60000, HOUR = 3600000, DAY = 24 * HOUR;
   eq("power: bedroom off -> turn_on (its integration resumes by itself)",
      press(BED, { [BED]: { state: "off", attributes: {} } }),
      [["climate", "turn_on", { entity_id: BED }]]);
+}
+
+/* --- purifier chart: domain floor, hover, zoom in/out, reset & live tail --- */
+{
+  const c = bare();
+  const d0 = c._domain([[[0, 0], [MIN, 2], [2 * MIN, 5]]], 2, 10, 0);
+  eq("purifier domain: clamps floor at 0", d0.lo, 0);
+  check("purifier domain: honours minSpan >= 10", d0.hi - d0.lo >= 10 - 1e-9, JSON.stringify(d0));
+  const step0 = (d0.hi - d0.lo) / 4;
+  eq("purifier domain: uniform grid spacing", step0 * 4, d0.hi);
+
+  const L = loadDomCard("climate-console-card.js");
+  const card = new L.Card();
+  const now = Date.now();
+  const purStates = {
+    "fan.air_purifier": S("on", { preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("15", { unit_of_measurement: "μg/m³" }, { last_updated: new Date(now).toISOString() }),
+    "sensor.air_purifier_pm1": S("12", { unit_of_measurement: "μg/m³" }, { last_updated: new Date(now).toISOString() }),
+    "sensor.air_purifier_pm10": S("20", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_air_quality": S("good"),
+    "sensor.air_purifier_temperature": S("22.5", { unit_of_measurement: "°C" }),
+    "sensor.air_purifier_humidity": S("40", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_filter_life": S("99", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_filter_left_time": S("1", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_filter_used_time": S("5", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_motor_rpm": S("420", { unit_of_measurement: "rpm" }),
+    "sensor.air_purifier_fault": S("no faults"),
+    "select.air_purifier_favorite_level": S("5", { options: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] }),
+    "select.air_purifier_screen_brightness": S("Normal", { options: ["Dim", "Normal"] }),
+    "switch.air_purifier_uv": S("on"),
+    "switch.air_purifier_anion": S("on"),
+    "switch.air_purifier_screen": S("on"),
+    "switch.air_purifier_buzzer": S("off"),
+    "switch.air_purifier_child_lock": S("off"),
+  };
+  card.setConfig({ tab: "purifier" });
+  card.hass = mkHass(purStates);
+  const q = (sel) => card.shadowRoot.querySelector(sel);
+  const rect = { left: 0, top: 0, width: 600, height: 220 };
+  q("#purch-svg").getBoundingClientRect = () => rect;
+  q("#purch-plot").getBoundingClientRect = () => rect;
+  q("#purch-tip").offsetWidth = 140;
+
+  // Higher values 18h ago (30/24) and lower recent values inside the last 13h (10, 5, 15)
+  card._hist.set("pm25|24h", {
+    at: now, start: now - DAY, end: now, note: null,
+    pts: [[now - 18 * HOUR, 30], [now - 13 * HOUR, 10], [now - 6 * HOUR, 5], [now - HOUR, 15]],
+  });
+  card._hist.set("pm1|24h", {
+    at: now, start: now - DAY, end: now, note: null,
+    pts: [[now - 18 * HOUR, 24], [now - 13 * HOUR, 8], [now - 6 * HOUR, 4], [now - HOUR, 12]],
+  });
+  card._drawPurChart("purch");
+
+  check("purifier chart: renders PM2.5 path", q("#purch-pm25").getAttribute("d").startsWith("M"));
+  check("purifier chart: renders PM1 path", q("#purch-pm1").getAttribute("d").startsWith("M"));
+  eq("purifier chart: populates Now/Min/Max PM2.5",
+    [q("#purch-now-pm25").textContent, q("#purch-min-pm25").textContent, q("#purch-max-pm25").textContent],
+    ["15", "5", "30"]);
+  eq("purifier chart: Reset button starts disabled while live",
+    q("#purch-zreset").getAttribute("data-live"), "1");
+
+  // Desktop mousemove hover snaps crosshair, dots and tooltip to sample near cursor
+  fire(q("#purch-plot"), "mousemove", { clientX: 450 });
+  check("purifier hover: activates vertical crosshair", q("#purch-hl").classList.contains("on"));
+  check("purifier hover: activates PM2.5 dot", q("#purch-hd-pm25").classList.contains("on"));
+  check("purifier hover: activates PM1 dot", q("#purch-hd-pm1").classList.contains("on"));
+  check("purifier hover: shows tooltip", q("#purch-tip").classList.contains("on"));
+  check("purifier hover: tooltip shows PM2.5 and PM1 values",
+    q("#purch-tip").innerHTML.includes("PM2.5") && q("#purch-tip").innerHTML.includes("PM1"));
+
+  // Zoom in button narrows window around live edge and restricts Max stat to the recent 12h
+  fire(q("#purch-zin"), "click");
+  near("purifier zoom in: halves window to 12 h", card._view.end - card._view.start, 12 * HOUR, 5);
+  eq("purifier zoom in: stays anchored at live edge", card._view.follow, true);
+  eq("purifier zoom in: narrows visible Max PM2.5 to recent 12h", q("#purch-max-pm25").textContent, "15");
+  eq("purifier zoom in: enables Reset button", q("#purch-zreset").getAttribute("data-live"), "0");
+  eq("purifier zoom in: shows window caption", q("#purch-win").textContent, "last 12 hours");
+
+  // Zoom in 2x more (to 6 h), pan deeply into the past, hide hover, then zoom out preserving center
+  fire(q("#purch-zin"), "click");
+  fire(q("#purch-plot"), "pointerdown", { pointerId: 1, button: 0, clientX: 50, pointerType: "mouse" });
+  fire(q("#purch-plot"), "pointermove", { pointerId: 1, clientX: 500, pointerType: "mouse" });
+  fire(q("#purch-plot"), "pointerup", { pointerId: 1, clientX: 500, pointerType: "mouse" });
+  eq("purifier pan: hides active hover while dragging", q("#purch-tip").classList.contains("on"), false);
+  eq("purifier pan: leaves follow mode", card._view.follow, false);
+  const pannedMid = (card._dom.t0 + card._dom.t1) / 2;
+  fire(q("#purch-zout"), "click");
+  near("purifier zoom out: widens 6 h window back to 12 h", card._view.end - card._view.start, 12 * HOUR, 5);
+  near("purifier zoom out: preserves panned center", (card._view.start + card._view.end) / 2, pannedMid, 100);
+
+  // Touch tap without drag inspects datapoint on mobile
+  fire(q("#purch-plot"), "pointerdown", { pointerId: 2, button: 0, clientX: 450, pointerType: "touch" });
+  fire(q("#purch-plot"), "pointerup", { pointerId: 2, clientX: 450, pointerType: "touch" });
+  check("purifier touch tap: shows hover tooltip", q("#purch-tip").classList.contains("on"));
+  fire(q("#purch-plot"), "mouseleave", {});
+  eq("purifier mouseleave: clears hover markers", q("#purch-hl").classList.contains("on"), false);
+
+  // Reset button and double-click both return to live preset view
+  fire(q("#purch-zreset"), "click");
+  eq("purifier zoom reset button: clears custom view", card._view, null);
+  eq("purifier zoom reset button: disables Reset again", q("#purch-zreset").getAttribute("data-live"), "1");
+
+  // Live tail _ingest appends new PM2.5 and PM1 samples on tab: purifier
+  const nextTs = now + 10000;
+  card.hass = mkHass(Object.assign({}, purStates, {
+    "sensor.air_purifier_pm25": S("19", { unit_of_measurement: "μg/m³" }, { last_updated: new Date(nextTs).toISOString() }),
+    "sensor.air_purifier_pm1": S("14", { unit_of_measurement: "μg/m³" }, { last_updated: new Date(nextTs).toISOString() }),
+  }));
+  eq("purifier ingest: appends live PM2.5 sample", card._hist.get("pm25|24h").pts.slice(-1)[0][1], 19);
+  eq("purifier ingest: appends live PM1 sample", card._hist.get("pm1|24h").pts.slice(-1)[0][1], 14);
 }
 
 /* --- report -------------------------------------------------------------- */

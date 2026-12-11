@@ -35,3 +35,7 @@ services:
       WATERWEB_PASSWORD: "${WATERWEB_PASSWORD:-}"
       WATERWEB_METER: "${WATERWEB_METER:-}"
       WATERWEB_URL: "${WATERWEB_URL:-https://dneprvoda.com.ua}"
+      # service/dtekwatch.py: event-driven listener for DTEK outage pushes.
+      DTEKBOT_TOKEN: "${DTEKBOT_TOKEN:-}"
+      DTEKBOT_BOT: "${DTEKBOT_BOT:-DTEKDniprovskiElektromerezhiBot}"
+      DTEKBOT_WEBHOOK_URL: "${DTEKBOT_WEBHOOK_URL:-}"

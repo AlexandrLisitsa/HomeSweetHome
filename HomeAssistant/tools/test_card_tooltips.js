@@ -68,12 +68,14 @@ const READ_ONLY = {
   "load-shedding-card.js": ["h1", ".tile", ".mark", ".st", "tbody tr"],
   "climate-console-card.js": [".badge", ".tile", ".well", ".row", ".fval", ".zone", ".vbox",
     ".st-v", ".ch-name", ".win", ".dial", ".dial-v", ".rmark", ".fine", "#bed-fan-fine",
-    ".cost-c", ".feat-l"],
+    "#pur-fan-fine", ".fcard", ".cost-c", ".feat-l"],
   "dtek-shutdowns-card.js": [".eyebrow", ".ident", ".banner", "h1", ".reason", ".tile", ".c", ".bulb", ".dtot", ".dlit", ".lc-win", ".lc-stat",
     ".legend span", ".stamp", ".kv div", ".arc", ".ctr", ".tlname", ".blk"],
   "floorplan-card.js": [".badge", ".row .value", ".pct"],
   "p2s-printer-console-card.js": [".pill", ".doorchip", ".kv", ".slot", ".tag", ".vpbox", ".cambox", ".pct", ".pbar"],
   "router-console-card.js": [".pill", ".tile", ".plot"],
+  "voltage-guard-console-card.js": [".tile-volt", ".tile-power", ".tile-state", ".gauge"],
+  "air-purifier-console-card.js": [".pill", ".dial-card", ".tile", ".gauge-card", ".fcard", ".mwell"],
 };
 
 /** Selectors that are in scope by the rules above but exempt by the standard. */
@@ -86,6 +88,8 @@ const EXEMPT = {
   "floorplan-card.js": [],
   "p2s-printer-console-card.js": [],
   "router-console-card.js": [],
+  "voltage-guard-console-card.js": [],
+  "air-purifier-console-card.js": [],
 };
 
 /**
@@ -146,6 +150,9 @@ const FIXTURES = {
         { id: "led_ambient", name: "LED ambient", entity: "light.led_ambient", enabled: true,
           steps: [{ soc: 80, action: "light.turn_on", data: { brightness_pct: 30 } },
             { soc: 50, action: "light.turn_off", data: {} }] },
+        { id: "fridge_plug", name: "Fridge", entity: "switch.fridge_plug", enabled: true,
+          wait_idle: { sensor: "sensor.fridge_plug_power", below: 5 },
+          steps: [{ soc: 45, action: "switch.turn_off", data: {} }] },
       ] }),
       "sensor.load_shedding": S("2", { loads: {
         hall_ac: { entity: "climate.daewoo_a_c", name: "Hall A/C", since: since, soc: 79, step_soc: 80,
@@ -157,6 +164,8 @@ const FIXTURES = {
       "binary_sensor.house_on_battery": S("on"),
       "sensor.jkbms_gateway_bms_state_of_charge": S("61"),
       "sensor.battery_runtime_remaining": S("4.3"),
+      "switch.fridge_plug": S("on", { friendly_name: "Fridge plug" }),
+      "sensor.fridge_plug_power": S("40", { unit_of_measurement: "W" }),
     };
   },
   // A summer night on the night tariff: the hall A/C cooling with the room
@@ -181,6 +190,30 @@ const FIXTURES = {
       "input_number.electricity_tariff_day": S("4.32", { min: 0, max: 100, step: 0.01 }),
       "input_number.electricity_tariff_night": S("2.16", { min: 0, max: 100, step: 0.01 }),
       "sensor.a_c_cost_today": S("11.23", { day_kwh: 1.2, night_kwh: 2.8, battery_kwh: 0.0 }),
+      "fan.air_purifier": S("on", {
+        preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto",
+        percentage: 100, speed_list: ["Level1", "Level2", "Level3"], supported_features: 57,
+      }),
+      "sensor.air_purifier_pm25": S("5.0", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_pm1": S("5", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_pm10": S("1", { unit_of_measurement: "μg/m³" }),
+      "sensor.air_purifier_air_quality": S("excellent"),
+      "sensor.air_purifier_temperature": S("22.7", { unit_of_measurement: "°C" }),
+      "sensor.air_purifier_humidity": S("37.0", { unit_of_measurement: "%" }),
+      "sensor.air_purifier_filter_life": S("100", { unit_of_measurement: "%" }),
+      "sensor.air_purifier_filter_left_time": S("1", { unit_of_measurement: "hours" }),
+      "sensor.air_purifier_filter_used_time": S("1", { unit_of_measurement: "hours" }),
+      "sensor.air_purifier_motor_rpm": S("380.0", { unit_of_measurement: "rpm" }),
+      "sensor.air_purifier_fault": S("no faults"),
+      "select.air_purifier_favorite_level": S("11", {
+        options: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+      }),
+      "select.air_purifier_screen_brightness": S("Normal", { options: ["Dim", "Normal"] }),
+      "switch.air_purifier_uv": S("on"),
+      "switch.air_purifier_anion": S("on"),
+      "switch.air_purifier_screen": S("on"),
+      "switch.air_purifier_buzzer": S("on"),
+      "switch.air_purifier_child_lock": S("off"),
     };
   },
   // DTEK's 29.09.2026 emergency notice while mains is present, with a live
@@ -234,6 +267,13 @@ const FIXTURES = {
         : S("on", { supported_color_modes: ["brightness"], brightness: 64 });
     });
     (cfg.devices || []).forEach((d) => {
+      if (d.entity.startsWith("fan.")) {
+        out[d.entity] = S("on", { preset_mode: "Auto", percentage: 100 });
+        if (d.value) out[d.value] = S("5", { unit_of_measurement: "μg/m³" });
+        if (d.quality) out[d.quality] = S("excellent");
+        if (d.rpm) out[d.rpm] = S("380", { unit_of_measurement: "rpm" });
+        return;
+      }
       if (d.value) out[d.value] = S("40", { unit_of_measurement: "W" });
       if (!d.entity.startsWith("sensor.")) return;
       out[d.entity] = /state_of_charge/.test(d.entity) ? S("80", { unit_of_measurement: "%" })
@@ -276,6 +316,20 @@ const FIXTURES = {
         } }),
       });
     }
+    Object.assign(out, {
+      "input_boolean.freezer_voltage_protection": S("on"),
+      "input_boolean.fridge_voltage_protection": S("on"),
+      "input_number.freezer_stabilize_minutes": S("10"),
+      "sensor.freezer_plug_voltage": S("215", { unit_of_measurement: "V" }),
+      "sensor.fridge_plug_voltage": S("222", { unit_of_measurement: "V" }),
+      "timer.freezer_voltage_stabilize": S("active", { finishes_at: new Date(Date.now() + 420000).toISOString() }),
+      "sensor.voltage_protection": S("stabilizing", {
+        devices: {
+          freezer: { mode: "stabilizing", stabilize_ends_at: new Date(Date.now() + 420000).toISOString() },
+          fridge: { mode: "idle" },
+        },
+      }),
+    });
     return out;
   },
 };
@@ -599,6 +653,201 @@ hoverSurvivesUpdate("load-shedding-card.js", cfgOf("load-shedding-card.js"),
     const p = tipProblems(tipOf(el));
     if (p.length) fail("dtek-shutdowns-card.js#map-inspect", describe(el), p);
   });
+}
+
+// Validate modal-only air-purifier-console-card.js (cardTip import/version, HELP map, scenarios, hover patch).
+{
+  const af = "air-purifier-console-card.js";
+  const src = fs.readFileSync(path.join(WWW, af), "utf8");
+  checked++;
+  const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
+  if (!m) fail(af, "cardTip", ["does not import cardTip from ./card-tip.js"]);
+  else if (m[1] !== TIP_VERSION) fail(af, "cardTip", ["imports card-tip.js?v=" + m[1] + ", but its VERSION is " + TIP_VERSION]);
+  if (/function cardTip\(/.test(src)) fail(af, "cardTip", ["carries its own copy; import the shared one"]);
+  if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(af, "cardTip", ["never started in the constructor"]);
+
+  const { fire } = require("./fake_dom");
+  const purStates = (over) => Object.assign({
+    "fan.air_purifier": S("on", { preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto", percentage: 100 }),
+    "sensor.air_purifier_pm25": S("5.0", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_pm1": S("5", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_pm10": S("1", { unit_of_measurement: "μg/m³" }),
+    "sensor.air_purifier_air_quality": S("excellent"),
+    "sensor.air_purifier_temperature": S("22.7", { unit_of_measurement: "°C" }),
+    "sensor.air_purifier_humidity": S("37", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_motor_rpm": S("380", { unit_of_measurement: "rpm" }),
+    "sensor.air_purifier_filter_life": S("100", { unit_of_measurement: "%" }),
+    "sensor.air_purifier_filter_left_time": S("1", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_filter_used_time": S("1", { unit_of_measurement: "hours" }),
+    "sensor.air_purifier_fault": S("no faults"),
+    "select.air_purifier_favorite_level": S("11", { options: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] }),
+    "select.air_purifier_screen_brightness": S("Normal", { options: ["Dim", "Normal"] }),
+    "switch.air_purifier_uv": S("on"),
+    "switch.air_purifier_anion": S("on"),
+    "switch.air_purifier_screen": S("on"),
+    "switch.air_purifier_buzzer": S("on"),
+    "switch.air_purifier_child_lock": S("off"),
+    "button.air_purifier_reset_filter": S("unknown"),
+    "button.air_purifier_info": S("unknown"),
+  }, over || {});
+
+  const L = loadCard(af);
+  checkHelp(af, L);
+  const scenarios = [
+    ["clean-auto", purStates(), (r) => { fire(r.querySelector("#drawerToggle"), "click"); }],
+    ["low-filter-fault", purStates({
+      "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
+      "sensor.air_purifier_pm25": S("96"),
+      "sensor.air_purifier_air_quality": S("poor"),
+      "sensor.air_purifier_filter_life": S("11"),
+      "sensor.air_purifier_fault": S("Filter cover open"),
+    }), null],
+    ["off", purStates({ "fan.air_purifier": S("off"), "sensor.air_purifier_motor_rpm": S("0") }), null],
+  ];
+  scenarios.forEach(([label, stMap, act]) => {
+    const SL = loadCard(af);
+    const card = new SL.Card();
+    card.setConfig({ dashboard: "/dashboard-climate/purifier" });
+    const states = house(stMap);
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    const root = card.shadowRoot;
+    if (act) act(root);
+    root.querySelectorAll("[title], title").forEach((el) => {
+      fail(af + "#" + label, describe(el), ["a native title: it closes on every update, use data-tip"]);
+    });
+    const els = inScope(root, af);
+    const first = new Map();
+    els.forEach((el) => {
+      checked++;
+      const t = tipOf(el);
+      first.set(el, t);
+      const p = tipProblems(t);
+      if (p.length) fail(af + "#" + label, describe(el), p);
+    });
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    inScope(root, af).forEach((el) => {
+      if (!first.has(el)) return;
+      const t = tipOf(el);
+      if (t !== first.get(el)) fail(af + "#" + label, describe(el), ["tooltip changed on re-patch: " + JSON.stringify(t)]);
+    });
+    card.disconnectedCallback();
+  });
+
+  // Also check armed 2-step reset button tooltip without flushing its 4s auto-cancel timer
+  {
+    const SL = loadCard(af);
+    const card = new SL.Card();
+    card.setConfig({ dashboard: "/dashboard-climate/purifier" });
+    const states = house(purStates());
+    card.hass = mkHass(states);
+    const root = card.shadowRoot;
+    fire(root.querySelector("#drawerToggle"), "click");
+    fire(root.querySelector("#btnReset"), "click");
+    checked++;
+    const p = tipProblems(tipOf(root.querySelector("#btnReset")));
+    if (p.length) fail(af + "#reset-armed", "#btnReset", p);
+    card.disconnectedCallback();
+  }
+
+  hoverSurvivesUpdate(af, { dashboard: "/dashboard-climate/purifier" }, purStates(), ".dial-card",
+    { "sensor.air_purifier_pm25": S("18"), "sensor.air_purifier_air_quality": S("good") });
+}
+
+// Validate modal-only voltage-guard-console-card.js (module version, HELP map, all states, hover patch).
+{
+  const vf = "voltage-guard-console-card.js";
+  const src = fs.readFileSync(path.join(WWW, vf), "utf8");
+  checked++;
+  const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
+  if (!m) fail(vf, "cardTip", ["does not import cardTip from ./card-tip.js"]);
+  else if (m[1] !== TIP_VERSION) fail(vf, "cardTip", ["imports card-tip.js?v=" + m[1] + ", but its VERSION is " + TIP_VERSION]);
+  if (/function cardTip\(/.test(src)) fail(vf, "cardTip", ["carries its own copy; import the shared one"]);
+  if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(vf, "cardTip", ["never started in the constructor"]);
+
+  const vgStates = (mode, plugState) => {
+    const endIso = mode === "stabilizing" ? new Date(Date.now() + 300000).toISOString() : null;
+    return {
+      "input_boolean.freezer_voltage_protection": S("on"),
+      "input_boolean.fridge_voltage_protection": S("on"),
+      "switch.freezer_plug": S(plugState),
+      "switch.fridge_plug": S(plugState),
+      "sensor.freezer_plug_voltage": S(mode === "cut" ? "194" : "225", { unit_of_measurement: "V" }),
+      "sensor.fridge_plug_voltage": S(mode === "cut" ? "180" : "225", { unit_of_measurement: "V" }),
+      "sensor.freezer_plug_power": S(plugState === "off" ? "0" : "88", { unit_of_measurement: "W" }),
+      "sensor.fridge_plug_power": S(plugState === "off" ? "0" : "60", { unit_of_measurement: "W" }),
+      "input_number.freezer_cut_voltage": S("200"),
+      "input_number.freezer_emergency_low_voltage": S("182"),
+      "input_number.freezer_recover_voltage": S("207"),
+      "input_number.freezer_recover_high_voltage": S("245"),
+      "input_number.freezer_high_voltage": S("253"),
+      "input_number.freezer_idle_power": S("5"),
+      "input_number.freezer_stabilize_minutes": S("10"),
+      "input_number.freezer_stall_power": S("250"),
+      "input_number.freezer_long_off_hours": S("8"),
+      "input_number.fridge_cut_voltage": S("185"),
+      "input_number.fridge_emergency_low_voltage": S("172"),
+      "input_number.fridge_recover_voltage": S("194"),
+      "input_number.fridge_recover_high_voltage": S("245"),
+      "input_number.fridge_high_voltage": S("253"),
+      "input_number.fridge_idle_power": S("5"),
+      "input_number.fridge_stabilize_minutes": S("10"),
+      "input_number.fridge_long_off_hours": S("4"),
+      "timer.freezer_voltage_stabilize": S(mode === "stabilizing" ? "active" : "idle", endIso ? { finishes_at: endIso } : {}),
+      "timer.fridge_voltage_stabilize": S(mode === "stabilizing" ? "active" : "idle", endIso ? { finishes_at: endIso } : {}),
+      "sensor.voltage_protection": S(mode === "idle" ? "ok" : mode, {
+        devices: {
+          freezer: { mode, reason: mode === "cut" ? "soft_low" : "", stabilize_ends_at: endIso },
+          fridge: { mode, reason: mode === "cut" ? "soft_low" : "", stabilize_ends_at: endIso },
+        },
+      }),
+    };
+  };
+
+  const L = loadCard(vf);
+  checkHelp(vf, L);
+  const scenarios = [
+    ["freezer-idle", { device: "freezer" }, vgStates("idle", "on"), (r) => { r.querySelector(".drawer-toggle").click(); r.querySelector(".btn-power").click(); }],
+    ["freezer-cut", { device: "freezer" }, vgStates("cut", "off"), null],
+    ["freezer-stab", { device: "freezer" }, vgStates("stabilizing", "off"), null],
+    ["freezer-over", { device: "freezer" }, vgStates("override", "on"), null],
+    ["fridge-idle", { device: "fridge" }, vgStates("idle", "on"), (r) => { r.querySelector(".drawer-toggle").click(); }],
+    ["fridge-cut", { device: "fridge" }, vgStates("cut", "off"), null],
+  ];
+  scenarios.forEach(([label, cfg, stMap, act]) => {
+    const SL = loadCard(vf);
+    const card = new SL.Card();
+    card.setConfig(cfg);
+    const states = house(stMap);
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    const root = card.shadowRoot;
+    if (act) act(root);
+    root.querySelectorAll("[title], title").forEach((el) => {
+      fail(vf + "#" + label, describe(el), ["a native title: it closes on every update, use data-tip"]);
+    });
+    const els = inScope(root, vf);
+    const first = new Map();
+    els.forEach((el) => {
+      checked++;
+      const t = tipOf(el);
+      first.set(el, t);
+      const p = tipProblems(t);
+      if (p.length) fail(vf + "#" + label, describe(el), p);
+    });
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    inScope(root, vf).forEach((el) => {
+      if (!first.has(el)) return;
+      const t = tipOf(el);
+      if (t !== first.get(el)) fail(vf + "#" + label, describe(el), ["tooltip changed on re-patch: " + JSON.stringify(t)]);
+    });
+    card.disconnectedCallback();
+  });
+
+  hoverSurvivesUpdate(vf, { device: "freezer" }, vgStates("idle", "on"), ".tile-volt",
+    { "sensor.freezer_plug_voltage": S("215", { unit_of_measurement: "V" }) });
 }
 
 if (failures.length) {
