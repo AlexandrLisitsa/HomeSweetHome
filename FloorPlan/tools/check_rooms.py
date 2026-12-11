@@ -45,7 +45,11 @@ def check(label, ok, detail=""):
 
 
 def is_load(item):
-    return item["kind"] == "light" or item.get("entity", "").split(".")[0] in ("switch", "media_player")
+    return item["kind"] in ("light", "printer") or item.get("entity", "").split(".")[0] in ("switch", "media_player", "fan")
+
+
+def load_value(item):
+    return item.get("value") if item.get("entity", "").split(".")[0] == "switch" else None
 
 
 print("rooms.py")
@@ -118,7 +122,7 @@ want = {k: v for k, v in POWER.items() if k not in ("hub", "grid_in", "battery")
 check("power entities", {k: power.get(k) for k in want} == want,
       str({k: power.get(k) for k in want if power.get(k) != want[k]}))
 check("power loads", [(l["entity"], l.get("value"), l["room"]) for l in power.get("loads", [])]
-      == [(i["entity"], i.get("value"), i["room"]) for i in ITEMS if is_load(i)])
+      == [(i["entity"], load_value(i), i["room"]) for i in ITEMS if is_load(i)])
 check("power paths", all(str(p).startswith("M") for p in
                          [power.get("grid_path"), power.get("battery_path")] + [l["path"] for l in power.get("loads", [])]))
 

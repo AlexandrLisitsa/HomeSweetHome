@@ -67,7 +67,8 @@
  * Everything in the flat runs through the inverter, so with a `power` block the
  * plan shows how: a stream from the grid's entry and one between the pack and
  * the inverter (backwards while it charges), and one from the inverter along
- * the tops of the walls, like real wiring, to every lamp, plug and screen that is on.
+ * the tops of the walls, like real wiring, to every lamp, plug, screen, fan and
+ * printer that is on.
  * The paths come from make_dashboard.py, in pixels like an A/C's air; width and
  * pace follow the watts. The inverter's label says what it gives the house and
  * from where ("274 W to the house · on battery"), the pack's which way its own
@@ -178,7 +179,7 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.27.1";
+const VERSION = "1.28.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1662,9 +1663,11 @@ class FloorplanCard extends HTMLElement {
     this._paintStream(this._streams.battery, Math.abs(S.battW) > MOVING_W, S.battW, MAX_BATT_W,
       S.down ? BAD_C : BATT_C, charging);
     for (const L of this._streams.loads) {
+      const printer = this._printers.find((R) => R.cfg.entity === L.cfg.entity);
       const st = this._stateObj(L.cfg.entity);
       const watts = L.cfg.value ? this._num(L.cfg.value) : null;
-      const on = this._isOn(st) && (watts == null || watts > PLUG_W);
+      const active = printer ? !!(printer.look && printer.look.state !== "off") : this._isOn(st);
+      const on = active && (watts == null || watts > PLUG_W);
       this._paintStream(L, on, watts, MAX_LOAD_W, LOAD_C, false);
     }
 

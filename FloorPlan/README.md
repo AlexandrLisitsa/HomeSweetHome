@@ -69,13 +69,12 @@ like a lamp's. An open door puts a door pip on the icon (amber while it prints o
 heats), and while the printer is warm its heat drifts out of the front, the A/C's
 airflow drawn in amber (`flow` names the piece). Beside it on the left of the cabinet sits the Xiaomi Smart Air Purifier 6 (`fan.air_purifier`): when running, rising airflow streamlines and a subtle halo glow in its air-quality colour (mint through coral) paced by motor RPM. Tap opens the printer console (`panel`, the
 card of `/dashboard-printer`), an A/C tab of `/dashboard-climate`, or the dedicated compact purifier modal (`air-purifier-console-card`, with all 21 entities, an AQI band gauge, 2-step filter reset and a jump to `/dashboard-climate/purifier`) over the plan; hold always opens the HA dialog;
-on a phone the printer row has a switch for the chamber light. Neither the printer nor the purifier has a smart plug, so no
-power wire runs to them.
+on a phone the printer row has a switch for the chamber light. Neither the printer nor the purifier has a smart plug, so like the lamps and TV each gets a thin, steady power stream while on.
 
 Everything in the flat runs through the inverter, and the plan shows how: a
 stream from the grid's entry to it and one between it and the pack (backwards
 while the pack charges), then one along the tops of the walls to
-every lamp, plug and TV that is on, its width and pace set by its watts. The
+every lamp, plug, TV, fan and printer that is on, its width and pace set by its watts (or a steady trickle when unmetered). The
 inverter's label says what feeds it, the pack's which way its power goes. When
 the inverter loses the grid, the flat dims, a red chip says so with the hours the
 pack has left, and whatever load shedding stepped down or cut gets an amber or

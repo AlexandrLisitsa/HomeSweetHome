@@ -297,14 +297,15 @@ for item in ITEMS:
         card["badges"].append({"entities": item["entities"], "name": item.get("name", "Climate"), **common,
                                **panel_keys(item)})
 
-# What the inverter feeds: every lamp, plug and screen, each by its own path. A sensor
-# is not a load, and an A/C draws through its plug, so the plug carries its stream.
+# What the inverter feeds: every lamp, plug, screen, fan and printer, each by its own
+# path. A sensor is not a load, and an A/C draws through its plug, so the plug carries
+# its stream. Only a switch plug carries a wattmeter in `value` (a fan's is PM2.5).
 loads = []
 for item in ITEMS:
     domain = item.get("entity", "").split(".")[0]
-    if item["kind"] == "light" or domain in ("switch", "media_player"):
+    if item["kind"] in ("light", "printer") or domain in ("switch", "media_player", "fan"):
         load = {"entity": item["entity"], "room": item["room"], "path": route(HUB, item["spot"])}
-        if item.get("value"):
+        if domain == "switch" and item.get("value"):
             load["value"] = item["value"]
         loads.append(load)
 card["power"] = {
