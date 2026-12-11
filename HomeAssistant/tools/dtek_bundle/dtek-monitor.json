@@ -1,0 +1,35 @@
+{
+  "title": "Shutdowns",
+  "views": [
+    {
+      "type": "sections",
+      "max_columns": 4,
+      "title": "Shutdowns",
+      "path": "shutdowns",
+      "icon": "mdi:transmission-tower-off",
+      "badges": [],
+      "cards": [],
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 4,
+          "cards": [
+            {
+              "type": "custom:dtek-shutdowns-card",
+              "grid_options": {
+                "columns": "full"
+              },
+              "blocks": [
+                "hero",
+                "week"
+              ],
+              "grid_entity": null,
+              "unscheduled_entity": null,
+              "light_entity": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

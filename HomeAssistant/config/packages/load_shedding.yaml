@@ -21,6 +21,7 @@
 #         entity: climate.daewoo_a_c
 #         enabled: true
 #         guard: {plug: switch..., running: binary_sensor..., online: binary_sensor...}
+#         wait_idle: {sensor: sensor..., below: 5}
 #         steps:
 #           - {soc: 80, action: climate.set_temperature, data: {temperature: 27}}
 #           - {soc: 60, action: climate.set_hvac_mode,   data: {hvac_mode: "off"}}
@@ -76,6 +77,17 @@
 # and write-only. After a step that switches the device off, if `running` is
 # still on two minutes later — or `online` (the IR bridge) is off — the `plug`
 # is cut. The plug comes back on first when the grid returns.
+#
+# ---------------------------------------------------------------------------
+# Wait until idle
+#
+# Optional, per device, for appliances (fridge, freezer) that should finish an
+# active cycle before an off step cuts power: `wait_idle: {sensor, below}`.
+# When `sensor` is a `binary_sensor.*`, off steps wait until its state is
+# `'off'`. Otherwise `sensor` is treated as a numeric power sensor (W) and off
+# steps wait until its reading is `<= below` (default 5 W). Unknown or
+# unavailable readings count as busy so load shedding never cuts blind. Checked
+# both in the decision and right before acting in `load_shed_apply`.
 #
 # ---------------------------------------------------------------------------
 # Overrides
@@ -226,6 +238,21 @@ script:
                 {% else %}
                   {% if d['id'] in e.ids %}{% set e.list = e.list + [label ~ ': duplicate id ' ~ d['id']] %}{% endif %}
                   {% set e.ids = e.ids + [d['id']] %}
+                  {% if d['wait_idle'] is defined and d['wait_idle'] is not none %}
+                    {% set wi = d['wait_idle'] %}
+                    {% if wi is not mapping %}
+                      {% set e.list = e.list + [label ~ ': wait_idle must be an object'] %}
+                    {% else %}
+                      {% set ws = (wi['sensor'] if wi['sensor'] is defined and wi['sensor'] is not none else '') | string %}
+                      {% if ws and (ws.split('.') | count != 2 or not ws.split('.')[0] or not ws.split('.')[1]) %}
+                        {% set e.list = e.list + [label ~ ': wait_idle sensor must be an entity id'] %}
+                      {% endif %}
+                      {% set wb = wi['below'] if wi['below'] is defined else none %}
+                      {% if wb is not none and (not (wb | is_number) or wb | float < 0) %}
+                        {% set e.list = e.list + [label ~ ': wait_idle below must be 0 or higher'] %}
+                      {% endif %}
+                    {% endif %}
+                  {% endif %}
                   {% set domain = d['entity'].split('.')[0] %}
                   {% set seen = namespace(socs=[]) %}
                   {% for s in (d['steps'] if d['steps'] is defined and d['steps'] is not string else []) %}
@@ -417,6 +444,22 @@ script:
         # A device that reports off takes only a step that switches it off,
         # whatever its meter says: anything else would switch it on.
         value_template: "{{ turns_off or states(e) != 'off' }}"
+      - condition: template
+        # Wait until idle: an off step waits while the power sensor reads above
+        # its ceiling (or is unavailable), or while a binary sensor is not off.
+        # Checked here too in case the cycle started after evaluate ran.
+        value_template: >-
+          {% set wi = dev.wait_idle if dev.wait_idle is mapping else {} %}
+          {% set ws = (wi.sensor if wi.sensor is defined and wi.sensor is not none else '') | string %}
+          {% set wlim = wi.below | float(5) if wi.below is defined and wi.below | is_number else 5 %}
+          {% if not turns_off or not ws %}
+            {{ true }}
+          {% elif ws.startswith('binary_sensor.') %}
+            {{ is_state(ws, 'off') }}
+          {% else %}
+            {% set wv = states(ws) %}
+            {{ wv | is_number and wv | float <= wlim }}
+          {% endif %}
       - event: load_shedding_set
         event_data:
           id: "{{ id }}"
@@ -523,6 +566,20 @@ script:
           {% set ap = rec.applied if rec.applied is mapping else {} %}
           {{ on or rec.plug_cut | default(false)
              or ap.state | default('') == 'off' or ap.hvac_mode | default('') == 'off' }}
+      - variables:
+          vp_id: >-
+            {% if rec.entity == 'switch.freezer_plug' %}freezer
+            {% elif rec.entity == 'switch.fridge_plug' %}fridge
+            {% else %}{{ '' }}{% endif %}
+      - if:
+          - condition: template
+            value_template: "{{ vp_id != '' and is_state('binary_sensor.' ~ vp_id ~ '_voltage_safe', 'off') }}"
+        then:
+          - service: script.voltage_protection_handoff
+            data:
+              id: "{{ vp_id }}"
+              entity: "{{ rec.entity }}"
+          - stop: "Held off by voltage protection: plug voltage outside safe restore band."
       - service: scene.apply
         continue_on_error: true
         data:
@@ -661,8 +718,21 @@ automation:
                    OFF. Any other step on a device that reports off would
                    switch it on: a standby pulse is not a running unit. #}
                 {% set believed_off = states(e) == 'off' %}
+                {% set wi = d.wait_idle if d.wait_idle is mapping else {} %}
+                {% set ws = (wi.sensor if wi.sensor is defined and wi.sensor is not none else '') | string %}
+                {% set wlim = wi.below | float(5) if wi.below is defined and wi.below | is_number else 5 %}
+                {% if not ws %}
+                  {% set busy = false %}
+                {% elif ws.startswith('binary_sensor.') %}
+                  {% set busy = not is_state(ws, 'off') %}
+                {% else %}
+                  {% set wv = states(ws) %}
+                  {% set busy = not (wv | is_number and wv | float <= wlim) %}
+                {% endif %}
+                {% set deferred = busy and r.target in r.offs %}
                 {% set go = on and r.target is not none
-                            and (not believed_off or r.target in r.offs) %}
+                            and (not believed_off or r.target in r.offs)
+                            and not deferred %}
                 {% set rec = shed.get(d.id) %}
                 {# Where it fires next: a hold waits for override_step lower,
                    otherwise the highest step below the battery that is deeper
@@ -804,13 +874,27 @@ automation:
               {% endif %}
             {% endfor %}
             {{ ns.ids }}
+          vp_held: >-
+            {% set ns = namespace(ids=[]) %}
+            {% for k in back if k not in stay_off %}
+              {% set e = shed[k].entity | default('') %}
+              {% set vp = 'freezer' if e == 'switch.freezer_plug' else ('fridge' if e == 'switch.fridge_plug' else '') %}
+              {% if vp and is_state('binary_sensor.' ~ vp ~ '_voltage_safe', 'off') %}
+                {% set ns.ids = ns.ids + [k] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ids }}
           names: >-
             {% set ns = namespace(n=[]) %}
-            {% for k in back if k not in stay_off %}{% set ns.n = ns.n + [shed[k].name | default(k)] %}{% endfor %}
+            {% for k in back if k not in stay_off and k not in (vp_held | default([])) %}{% set ns.n = ns.n + [shed[k].name | default(k)] %}{% endfor %}
             {{ ns.n | join(', ') }}
           off_names: >-
             {% set ns = namespace(n=[]) %}
             {% for k in stay_off %}{% set ns.n = ns.n + [shed[k].name | default(k)] %}{% endfor %}
+            {{ ns.n | join(', ') }}
+          vp_held_names: >-
+            {% set ns = namespace(n=[]) %}
+            {% for k in (vp_held | default([])) %}{% set ns.n = ns.n + [shed[k].name | default(k)] %}{% endfor %}
             {{ ns.n | join(', ') }}
       - repeat:
           for_each: "{{ back }}"
@@ -831,8 +915,9 @@ automation:
           - variables:
               message: >-
                 Grid is back:
-                {%- if names %} {{ names }} put back the way they were{{ ';' if off_names else '.' }}{% endif %}
-                {%- if off_names %} {{ off_names }} left off: switched off during the outage.{% endif %}
+                {%- if names %} {{ names }} put back the way they were{{ ';' if (off_names or (vp_held_names | default(''))) else '.' }}{% endif %}
+                {%- if off_names %} {{ off_names }} left off: switched off during the outage{{ ';' if (vp_held_names | default('')) else '.' }}{% endif %}
+                {%- if vp_held_names | default('') %} {{ vp_held_names }} held off by voltage protection.{% endif %}
           - service: notify.household
             data:
               title: "🔌 Load shedding"

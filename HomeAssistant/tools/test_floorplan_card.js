@@ -57,9 +57,11 @@ function house(over) {
   }
   for (const d of CFG.devices) {
     const dom = d.entity.split(".")[0];
-    st[d.entity] = dom === "climate" ? S("off", { temperature: 22 }) : dom === "switch" ? S("off", {})
-      : S("80", { unit_of_measurement: d.entity.includes("charge") ? "%" : "W" });
-    if (d.value) st[d.value] = S("0", W);
+    st[d.entity] = dom === "climate" ? S("off", { temperature: 22 })
+      : dom === "fan" ? S("off", { preset_modes: ["Auto", "Sleep", "Favorite", "None"], preset_mode: "Auto", percentage: 33 })
+        : dom === "switch" ? S("off", {})
+          : S("80", { unit_of_measurement: d.entity.includes("charge") ? "%" : "W" });
+    if (d.value) st[d.value] = S(dom === "fan" ? "4" : "0", dom === "fan" ? { unit_of_measurement: "μg/m³" } : W);
   }
   for (const b of CFG.badges) {
     st[b.entities[0]] = S("23", { unit_of_measurement: "°C" });
@@ -228,9 +230,17 @@ group = "loads: ";
   const plug = P.loads.find((l) => l.value);
   const relay = P.loads.find((l) => /relay/.test(l.entity));
   const tv = P.loads.find((l) => l.entity.startsWith("media_player."));
-  check("every lamp, plug and TV is a load, nothing else",
-    P.loads.every((l) => /^(light|switch|media_player)\./.test(l.entity))
-    && CFG.lights.every((l) => P.loads.some((x) => x.entity === l.entity)));
+  const fan = P.loads.find((l) => l.entity.startsWith("fan."));
+  const prCfg = (CFG.printers || [])[0];
+  const prLoad = prCfg && P.loads.find((l) => l.entity === prCfg.entity);
+  check("every lamp, plug, TV, fan and printer is a load, nothing else",
+    P.loads.every((l) => /^(light|switch|media_player|fan)\./.test(l.entity)
+      || (CFG.printers || []).some((p) => p.entity === l.entity))
+    && CFG.lights.every((l) => P.loads.some((x) => x.entity === l.entity))
+    && CFG.devices.filter((d) => /^(switch|fan)\./.test(d.entity)).every((d) => P.loads.some((x) => x.entity === d.entity))
+    && (CFG.printers || []).every((p) => P.loads.some((x) => x.entity === p.entity)));
+  check("purifier and printer loads carry no wattmeter value",
+    !!fan && !fan.value && !!prLoad && !prLoad.value);
 
   let r = render();
   eq("all off: no load stream", streams(r).slice(2).filter(on).length, 0);
@@ -249,6 +259,27 @@ group = "loads: ";
   check("a metered stream is wider than an unmetered one",
     Number(loadStream(r, plug.entity).style.getPropertyValue("--width"))
     > Number(loadStream(render({ [relay.entity]: S("on", {}) }), relay.entity).style.getPropertyValue("--width")));
+
+  // Purifier: its `value` on the device is PM2.5, not watts — even at PM2.5 <= 5 its stream runs while on.
+  r = render({ [fan.entity]: S("off", {}) });
+  check("purifier off: no stream", !on(loadStream(r, fan.entity)));
+  r = render({
+    [fan.entity]: S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("2", { unit_of_measurement: "μg/m³" }),
+  });
+  check("purifier on at PM2.5 2 μg/m³: stream runs", on(loadStream(r, fan.entity)));
+  r = render({ [fan.entity]: S("unavailable", {}) });
+  check("purifier unavailable: no stream", !on(loadStream(r, fan.entity)));
+
+  // 3D printer: unmetered stream runs whenever online and status is known/not offline.
+  r = render(printer(prCfg, { online: "off", status: "offline" }));
+  check("printer off: no stream", !on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "idle" }));
+  check("printer online & ready: stream runs", on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "running", progress: "27" }));
+  check("printer printing: stream runs", on(loadStream(r, prCfg.entity)));
+  r = render(printer(prCfg, { online: "on", status: "offline" }));
+  check("printer online with offline status: no stream", !on(loadStream(r, prCfg.entity)));
 }
 
 /* --- DTEK's window --------------------------------------------------------- */
@@ -271,6 +302,80 @@ group = "dtek: ";
   }
   r = render({ [P.dtek_start]: S("unknown"), [P.dtek_end]: S("unknown") });
   check("no window (schedules suspended): no chip", r.$(".status").hidden);
+
+  // Time-independent pinned clock tests for inverted/active/lagged edge sensors.
+  const pinAt = (hh, mm) => {
+    const fixed = new Date(2026, 11, 5, hh, mm, 0, 0).getTime();
+    return class extends Date {
+      constructor(...args) { if (args.length) super(...args); else super(fixed); }
+      static now() { return fixed; }
+    };
+  };
+  const isoOn = (hh, mm) => new Date(2026, 11, 5, hh, mm, 0, 0).toISOString();
+  const renderPin = (hh, mm, over) => {
+    const L = loadCard("floorplan-card.js", { Date: pinAt(hh, mm) });
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(over));
+    L.flushTimers();
+    const root = card.shadowRoot;
+    return { L, card, root, $: (s) => root.querySelector(s) };
+  };
+
+  // Live bug case: inside 07:00-13:30 at 13:15, so dtek_end=13:30 < dtek_start=16:00.
+  r = renderPin(13, 15, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(13, 30)) });
+  check("inverted sensors inside active window still show amber chip",
+    !r.$(".status").hidden && r.$(".status").classList.contains("dtek"));
+  eq("inverted sensors inside active window show Outage until 13:30",
+    r.$(".status").textContent, "Outage until 13:30");
+  eq("tooltip describes active window and next window",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled until 13:30 · next at 16:00");
+
+  // Final window of the day: dtek_start is unknown (or tomorrow), dtek_end is 22:30.
+  r = renderPin(19, 0, { [P.dtek_start]: S("unknown"), [P.dtek_end]: S(isoOn(22, 30)) });
+  eq("active final window with unknown start shows Outage until 22:30",
+    r.$(".status").textContent, "Outage until 22:30");
+  eq("tooltip for final window without next start",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled until 22:30");
+
+  // Poll lag just after window start: start <= now < end with start < end.
+  r = renderPin(16, 1, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(22, 30)) });
+  eq("just past start before poll flip shows Outage until 22:30",
+    r.$(".status").textContent, "Outage until 22:30");
+  eq("tooltip names both endpoints when start is known",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — scheduled 16:00–22:30");
+
+  // Poll lag just after window end: end <= now < start.
+  r = renderPin(13, 31, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(13, 30)) });
+  eq("stale past end <= start does not invert and falls back to Outage from 16:00",
+    r.$(".status").textContent, "Outage from 16:00");
+  eq("tooltip for stale past end shows today from 16:00",
+    r.$(".status").dataset.tip.split("\n")[0], "DTEK outage — today from 16:00");
+
+  // Upcoming window with unknown end.
+  r = renderPin(14, 0, { [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S("unknown") });
+  eq("upcoming window with unknown end shows Outage from 16:00",
+    r.$(".status").textContent, "Outage from 16:00");
+
+  // Crossing dtek_start across hass updates triggers signature change and re-renders.
+  let clockMs = new Date(2026, 11, 5, 15, 59, 0, 0).getTime();
+  class SteppingDate extends Date {
+    constructor(...args) { if (args.length) super(...args); else super(clockMs); }
+    static now() { return clockMs; }
+  }
+  const Lsig = loadCard("floorplan-card.js", { Date: SteppingDate });
+  const csig = new Lsig.Card();
+  csig.setConfig(JSON.parse(JSON.stringify(CFG)));
+  const stSig = house({ [P.dtek_start]: S(isoOn(16, 0)), [P.dtek_end]: S(isoOn(18, 0)) });
+  csig.hass = mkHass(stSig);
+  Lsig.flushTimers();
+  eq("before start boundary: Outage 16:00–18:00",
+    csig.shadowRoot.querySelector(".status").textContent, "Outage 16:00–18:00");
+  clockMs = new Date(2026, 11, 5, 16, 1, 0, 0).getTime();
+  csig.hass = mkHass(stSig);
+  Lsig.flushTimers();
+  eq("after start boundary with same sensor states: Outage until 18:00",
+    csig.shadowRoot.querySelector(".status").textContent, "Outage until 18:00");
 }
 
 /* --- an outage ------------------------------------------------------------- */
@@ -770,15 +875,18 @@ group = "printer: ";
 group = "consoles: ";
 {
   const WITH = CFG.devices.filter((d) => d.panel);
-  eq("the A/Cs, the router, the inverter and the pack have a console",
+  eq("the A/Cs, the purifier, the router, the inverter, the pack and the plugs have a console",
     WITH.map((d) => [d.entity, d.panel, d.dashboard]),
-    [["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
+    [["switch.fridge_plug", "voltage-guard-console-card", undefined],
+      ["switch.freezer_plug", "voltage-guard-console-card", undefined],
+      ["climate.153931629566331_climate", "climate-console-card", "/dashboard-climate/bedroom"],
       ["sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed", "router-console-card",
         "/dashboard-network/router"],
+      ["fan.air_purifier", "air-purifier-console-card", "/dashboard-climate/purifier"],
       ["climate.daewoo_a_c", "climate-console-card", "/dashboard-climate/living-room"],
       [P.hub_entity, "powmr-inverter-console-card", "/dashboard-inverter/0"],
       [P.battery_entity, "jkbms-battery-console-card", "/dashboard-inverter/battery"]]);
-  eq("each A/C opens its own tab", WITH.filter((d) => d.panel === "climate-console-card")
+  eq("each climate console opens its own tab", WITH.filter((d) => d.panel === "climate-console-card")
     .map((d) => d.panel_config.tab), ["bedroom", "hall"]);
   const TAGS = new Set(WITH.map((d) => d.panel));
 
@@ -840,16 +948,40 @@ group = "consoles: ";
     eq((dev.panel_config.tab || dev.panel) + ": its row's name opens the console, no dialog",
       [!!m.dialog() && !!m.dialog().querySelector(dev.panel), m.seen], [true, []]);
   }
-  {
+  for (const eid of ["switch.fridge_plug", "switch.freezer_plug"]) {
     const m = mount();
-    const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+    const D = m.card._devices.find((x) => x.cfg.entity === eid);
+    eq(eid + " has no bare row switch", !!D.sw, false);
+  }
+
+  // A plain plug without a console still toggles on tap and opens its dialog from the row name.
+  const mountPlainPlug = () => {
+    const L = loadCard("floorplan-card.js");
+    const cfg = JSON.parse(JSON.stringify(CFG));
+    cfg.devices.push({
+      entity: "switch.test_plain_plug",
+      name: "Test plug",
+      icon: "mdi:power-socket-eu",
+      x: 50,
+      y: 50,
+      room: "kitchen",
+    });
+    const card = new L.Card();
+    card.setConfig(cfg);
+    card.hass = mkHass(Object.assign(house(), { "switch.test_plain_plug": S("on") }));
+    L.flushTimers();
+    const seen = [];
+    card.addEventListener("hass-more-info", (e) => seen.push(e.detail.entityId));
+    return { L, card, seen, dialog: () => card.shadowRoot.querySelector("dialog.panel") };
+  };
+  {
+    const m = mountPlainPlug();
+    const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
     fire(plug.name, "click");
     eq("a plug's row name still opens its dialog", [m.seen, !!m.dialog()], [[plug.cfg.entity], false]);
   }
-
-  // A plug has no console: its tap still toggles it, and its tooltip keeps its own tap line.
-  const m = mount();
-  const plug = m.card._devices.find((x) => x.cfg.entity.startsWith("switch."));
+  const m = mountPlainPlug();
+  const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
   fire(plug.btn, "pointerdown", { button: 0 });
   fire(plug.btn, "pointerup");
   eq("a plug's tap still toggles it", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
@@ -962,12 +1094,199 @@ group = "outage chip: ";
   eq("…and its tooltip says so, last", d.tip.split("\n").pop(), "Tap: opens the Shutdowns console over the plan.");
   const back = chip({ [P.down]: S("on", {}), [P.returning]: S("on", {}), [P.runtime]: S("3.4", {}) }, true);
   check("Grid returning: the same", !!back.el && back.seen.length === 0);
-  const dtekNow = new Date();
-  const at = (h) => { const t = new Date(dtekNow); t.setHours(h, 0, 0, 0); return t.toISOString(); };
-  const dt = chip({ [P.dtek_start]: S(at(23)), [P.dtek_end]: S(at(23)) }, true);
-  if (dt.tip) check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
+  const dt = chip({ [P.dtek_start]: S("unknown"), [P.dtek_end]: S(new Date(Date.now() + 1800e3).toISOString()) }, true);
+  check("a DTEK window: the same", !!dt.el && dt.seen.length === 0);
   const missing = chip(down, false);
   eq("without the console card the chip opens the runtime, as before", missing.seen, [P.runtime]);
+}
+
+/* --- the bedroom air purifier: airflow colour, speed and console modal ---- */
+
+group = "purifier: ";
+{
+  const pur = CFG.devices.find((d) => d.entity === "fan.air_purifier");
+  check("purifier is configured with airflow paths", !!pur && Array.isArray(pur.flow) && pur.flow.length >= 4);
+  const devOf = (r) => r.card._devices.find((D) => D.cfg.entity === "fan.air_purifier");
+
+  let r = render();
+  let D = devOf(r);
+  check("off: airflow not running", !on(D.flow));
+  eq("off: empty plan label", D.label.textContent, "");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("4", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  check("auto at 4 μg/m³: airflow runs", on(D.flow));
+  eq("auto at 4 μg/m³: mint colour", D.flow.style.getPropertyValue("--glow"), "rgb(74, 214, 192)");
+  eq("auto at 4 μg/m³: standard pace", D.flow.style.getPropertyValue("--blow-s"), "2.6s");
+  eq("auto at 4 μg/m³: label", D.label.textContent, "Auto · 4 μg/m³");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "Sleep", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("4", { unit_of_measurement: "μg/m³" }),
+  });
+  eq("sleep: slower airflow", devOf(r).flow.style.getPropertyValue("--blow-s"), "3.8s");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "Auto", percentage: 33 }),
+    "sensor.air_purifier_pm25": S("12", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  eq("12 μg/m³ threshold blends mint and green smoothly", D.flow.style.getPropertyValue("--glow"), "rgb(83, 213, 165)");
+
+  r = render({
+    "fan.air_purifier": S("on", { preset_mode: "None", percentage: 100 }),
+    "sensor.air_purifier_pm25": S("110", { unit_of_measurement: "μg/m³" }),
+  });
+  D = devOf(r);
+  eq("poor AQI: coral colour", D.flow.style.getPropertyValue("--glow"), "rgb(242, 102, 74)");
+  eq("level 3: fast airflow", D.flow.style.getPropertyValue("--blow-s"), "1.4s");
+  eq("level 3: label", D.label.textContent, "Level 3 · 110 μg/m³");
+  const grad = r.card.shadowRoot.querySelector("#fp-pur-grad");
+  check("purifier airflow defines #fp-pur-grad linearGradient", !!grad && grad.querySelectorAll("stop").length === 3);
+  eq("purifier airflow gradient origin stop tracks poor colour", grad.querySelectorAll("stop")[0].getAttribute("stop-color"), "#F2664A");
+
+  eq("purifier panel uses compact modal card", [pur.panel, pur.panel_compact, pur.panel_config],
+    ["air-purifier-console-card", true, { dashboard: "/dashboard-climate/purifier" }]);
+
+  // Tapping purifier opens compact dialog.panel containing air-purifier-console-card, and close-panel closes it
+  const SL = loadCard("floorplan-card.js");
+  SL.sandbox.window.customElements = { get: (t) => (t === pur.panel ? class {} : undefined) };
+  SL.sandbox.document.createElement = ((make) => (t) => {
+    const e = make(t);
+    if (t === pur.panel) { e.configs = []; e.setConfig = function (cfg) { this.configs.push(cfg); }; }
+    return e;
+  })(SL.sandbox.document.createElement);
+  const card = new SL.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  SL.flushTimers();
+  const sDev = card._devices.find((x) => x.cfg.entity === "fan.air_purifier");
+  fire(sDev.btn, "pointerdown", { button: 0 });
+  fire(sDev.btn, "pointerup", {});
+  const dlg = card.shadowRoot.querySelector("dialog.panel");
+  const inner = dlg && dlg.querySelector(pur.panel);
+  check("tap opens compact dialog", !!dlg && dlg.classList.contains("compact"));
+  eq("modal card receives panel_config", inner && inner.configs, [pur.panel_config]);
+  if (inner) fire(inner, "close-panel", {});
+  check("close-panel event closes the dialog", !card.shadowRoot.querySelector("dialog.panel"));
+}
+
+/* --- voltage guard visuals & console card ----------------------------------- */
+
+group = "voltage guard: ";
+{
+  const vpStates = (mode, over) => {
+    const endsAt = mode === "stabilizing" ? new Date(Date.now() + 330000).toISOString() : null;
+    const devs = {
+      freezer: {
+        mode,
+        reason: mode === "cut" ? "soft_low" : "",
+        since: new Date(Date.now() - 60000).toISOString(),
+        cut_at: mode === "cut" ? new Date(Date.now() - 3600000).toISOString() : null,
+        stabilize_ends_at: endsAt,
+      },
+      fridge: { mode: "idle", reason: "" },
+    };
+    return Object.assign({
+      "input_boolean.freezer_voltage_protection": S("on"),
+      "input_boolean.fridge_voltage_protection": S("on"),
+      "input_number.freezer_stabilize_minutes": S("10"),
+      "sensor.freezer_plug_power": S(mode === "cut" ? "0" : "92", { unit_of_measurement: "W" }),
+      "sensor.freezer_plug_voltage": S(mode === "cut" ? "195" : "225", { unit_of_measurement: "V" }),
+      "switch.freezer_plug": S(mode === "cut" ? "off" : "on"),
+      "sensor.voltage_protection": S(mode === "idle" ? "ok" : mode, { devices: devs }),
+    }, over || {});
+  };
+
+  const renderPlan = (states) => {
+    const L = loadCard("floorplan-card.js");
+    const card = new L.Card();
+    card.setConfig(JSON.parse(JSON.stringify(CFG)));
+    card.hass = mkHass(house(states));
+    L.flushTimers();
+    const dev = card._devices.find((x) => x.cfg.entity === "switch.freezer_plug");
+    return { L, card, dev };
+  };
+
+  {
+    const { card, dev } = renderPlan(vpStates("idle"));
+    eq("normal state keeps configured blue glow", dev.spot.style.getPropertyValue("--glow"), "rgb(90, 156, 255)");
+    eq("normal state has no vg-ring stabilizing class", dev.spot.classList.contains("vg-stab"), false);
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("waiting_idle"));
+    check("waiting_idle applies amber vg-wait class", dev.spot.classList.contains("vg-wait")
+      && dev.spot.style.getPropertyValue("--glow") === "rgb(255, 166, 0)");
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("cut"));
+    check("cut applies red vg-cut class & Cut label", dev.spot.classList.contains("vg-cut")
+      && dev.label.textContent === "Cut" && !dev.btn.classList.contains("on"));
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("stabilizing"));
+    check("stabilizing enables vg-stab bezel, draining level & MM:SS label",
+      dev.spot.classList.contains("vg-stab")
+      && /^\d\d:\d\d$/.test(dev.label.textContent)
+      && Number(dev.spot.style.getPropertyValue("--level")) < 1
+      && Number(dev.vgRing.style.getPropertyValue("--vg-frac")) < 1
+      && card._vgInterval != null);
+    card.hass = mkHass(house(vpStates("idle")));
+    eq("stabilizing interval stops when returning to idle", card._vgInterval, null);
+    card.disconnectedCallback();
+  }
+  {
+    const { card, dev } = renderPlan(vpStates("override"));
+    check("override applies violet vg-over class", dev.spot.classList.contains("vg-over")
+      && dev.spot.style.getPropertyValue("--glow") === "rgb(192, 132, 252)");
+    card.disconnectedCallback();
+  }
+
+  // Voltage guard console card: 2-step OFF safety, Force ON, Re-arm, drawer & ticker cleanup
+  const LC = loadCard("voltage-guard-console-card.js");
+  const cc = new LC.Card();
+  cc.setConfig({ device: "freezer" });
+  cc.hass = mkHass(vpStates("idle", {
+    "input_number.freezer_cut_voltage": S("200"),
+    "input_number.freezer_emergency_low_voltage": S("182"),
+    "input_number.freezer_recover_voltage": S("207"),
+    "input_number.freezer_recover_high_voltage": S("245"),
+    "input_number.freezer_high_voltage": S("253"),
+    "input_number.freezer_idle_power": S("5"),
+    "input_number.freezer_stall_power": S("250"),
+    "input_number.freezer_long_off_hours": S("8"),
+  }));
+  const root = cc.shadowRoot;
+  eq("console renders voltage tile", root.querySelector(".val-volt").textContent, "225 V");
+  eq("console renders power tile", root.querySelector(".val-power").textContent, "92 W");
+  fire(root.querySelector(".btn-power"), "click");
+  eq("first tap arms 2-step OFF without calling switch.turn_off",
+    [root.querySelector(".btn-power").textContent, cc._hass.calls.length],
+    ["Tap again to turn OFF?", 0]);
+  fire(root.querySelector(".btn-power"), "click");
+  eq("second tap calls switch.turn_off",
+    cc._hass.calls.map((c) => [c[0], c[1], c[2].entity_id]),
+    [["switch", "turn_off", "switch.freezer_plug"]]);
+  fire(root.querySelector(".drawer-toggle"), "click");
+  eq("thresholds drawer opens on click", root.querySelector(".drawer-body").classList.contains("hidden"), false);
+  cc.hass = mkHass(vpStates("cut"));
+  fire(root.querySelector(".btn-force"), "click");
+  eq("Force ON calls voltage_protection_force_on",
+    cc._hass.calls.slice(-1)[0], ["script", "voltage_protection_force_on", { id: "freezer" }]);
+  cc.hass = mkHass(vpStates("override"));
+  fire(root.querySelector(".btn-rearm"), "click");
+  eq("Re-arm calls voltage_protection_reset_override",
+    cc._hass.calls.slice(-1)[0], ["script", "voltage_protection_reset_override", { id: "freezer" }]);
+  cc.hass = mkHass(vpStates("stabilizing"));
+  check("console starts 1s ticker during stabilizing", cc._tick != null);
+  cc.disconnectedCallback();
+  eq("console cleans up ticker on disconnect", cc._tick, null);
 }
 
 /* --- report ---------------------------------------------------------------- */

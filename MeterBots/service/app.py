@@ -7,12 +7,13 @@ a stray script on the LAN may do.
 
     GET  /health              alive, which bots are configured, the session
     GET  /session             is the Telegram session still logged in
-    GET  /gas/bot/status     dry run of @mygrmu_bot, sends nothing
+    GET  /gas/bot/status      dry run of @mygrmu_bot, sends nothing
     POST /gas/bot/submit      {"value": 2262}
     GET  /yasno/bot/status    dry run of @Yasnoonlinebot, sends nothing
     POST /yasno/bot/submit    {"day": 38500, "night": 6450}
     GET  /water/web/status    dry run of the dneprvoda.com.ua cabinet, sends nothing
     POST /water/web/submit    {"value": 2875}
+    GET  /dtek/bot/state      cached push state from @DTEKDniprovskiElektromerezhiBot
 
 Routes and tokens: docs/api.md.
 """
@@ -20,15 +21,16 @@ import os
 
 from flask import Flask, jsonify, request
 
-from . import gasbot, tgclient, waterweb, yasnobot
+from . import dtekwatch, gasbot, tgclient, waterweb, yasnobot
 
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 
 APP = Flask(__name__)
 
 GASBOT_TOKEN = os.environ.get("GASBOT_TOKEN") or None
 YASNOBOT_TOKEN = os.environ.get("YASNOBOT_TOKEN") or None
 WATERWEB_TOKEN = os.environ.get("WATERWEB_TOKEN") or None
+DTEKBOT_TOKEN = os.environ.get("DTEKBOT_TOKEN") or None
 
 
 def deny():
@@ -48,17 +50,18 @@ def health():
     return jsonify({"status": "ok", "version": VERSION,
                     "bots": {"gas": GASBOT_TOKEN is not None,
                              "yasno": YASNOBOT_TOKEN is not None,
-                             "water": WATERWEB_TOKEN is not None},
+                             "water": WATERWEB_TOKEN is not None,
+                             "dtek": DTEKBOT_TOKEN is not None},
                     "session": tgclient.session_present()})
 
 
 @APP.route("/session")
 def session():
     """Whether the Telegram session is still logged in: one round trip to
-    Telegram, nothing sent to any bot. Either bot's token opens it. Home
+    Telegram, nothing sent to any bot. Any Telegram bot's token opens it. Home
     Assistant asks weekly, so a logged-out session is found weeks before the
     monthly ask instead of at it."""
-    if not (gasbot_authorised() or yasnobot_authorised()):
+    if not (gasbot_authorised() or yasnobot_authorised() or dtekbot_authorised()):
         return deny()
     return jsonify(tgclient.session_check())
 
@@ -161,5 +164,20 @@ def water_web_submit():
     return jsonify(result)
 
 
+def dtekbot_authorised():
+    supplied = request.headers.get("X-Dtekbot-Token")
+    return DTEKBOT_TOKEN is not None and supplied == DTEKBOT_TOKEN
+
+
+@APP.route("/dtek/bot/state")
+def dtek_bot_state():
+    """Current cached push state from @DTEKDniprovskiElektromerezhiBot.
+    Reads local state only; never queries Telegram."""
+    if not dtekbot_authorised():
+        return deny()
+    return jsonify(dtekwatch.get_state())
+
+
 def create_app():
+    dtekwatch.start_if_configured()
     return APP

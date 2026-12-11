@@ -13,6 +13,7 @@ MeterBots listens on `:8770` in LXC 105. Home Assistant calls it with
 | `POST /yasno/bot/submit` | Home Assistant, on a button press | `{"day": 38500, "night": 6450}`, whole kWh each, > 0 and < 1000000, sends the monthly electricity reading; `{ok, day, night, reply, transcript}` or `{ok: false, error, transcript}` |
 | `GET /water/web/status` | Home Assistant (water submit, planned) | Dry run of the dneprvoda.com.ua cabinet: logs in, reads the form, answers `{ok, meter, previous, previous_date, filed, trace}`. Posts nothing ([`water-web.md`](water-web.md)) |
 | `POST /water/web/submit` | Home Assistant, on a button press | `{"value": 2875}`, whole m³, > 0 and < 100000, files the monthly cold-water reading; `{ok, value, previous, filed, trace}` (`already: true` when that value is on file for today) or `{ok: false, error, trace}`. Ok only once the cabinet lists it |
+| `GET /dtek/bot/state` | Home Assistant (`dtek_poll.py`) | Current cached push state from `@DTEKDniprovskiElektromerezhiBot`: `{ok, bot, listener_connected, authorized, last_msg_id, last_event_at, outage_active, event_kind, outage_type, outage_reason, outage_start, outage_end, outage_start_raw, outage_end_raw, raw_text}`. Reads local memory/disk only; never queries Telegram |
 
 ## Tokens
 
@@ -23,9 +24,10 @@ Each bot has its own token, sent as its own header:
 | `/gas/bot/*` | `X-Gasbot-Token` | `GASBOT_TOKEN` | `gasbot_token` |
 | `/yasno/bot/*` | `X-Yasnobot-Token` | `YASNOBOT_TOKEN` | `yasnobot_token` |
 | `/water/web/*` | `X-Waterweb-Token` | `WATERWEB_TOKEN` | `waterweb_token` |
+| `/dtek/bot/*` | `X-Dtekbot-Token` | `DTEKBOT_TOKEN` | `dtekbot_token` |
 
 A wrong or missing token gets `401`, and one bot's token never opens another's
-routes. `/session` is the exception: it walks no bot, so either Telegram bot's token opens it (the water token does not: water is not Telegram). **With the token unset, the route refuses
+routes. `/session` is the exception: it walks no bot, so any Telegram bot's token opens it (the water token does not: water is not Telegram). **With the token unset, the route refuses
 everyone**, an empty header included: filing a reading as the household is not
 something a stray script on the LAN may do. `/health` needs no token and
 carries none.
