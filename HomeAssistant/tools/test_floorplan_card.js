@@ -53,7 +53,13 @@ function house(over) {
   const st = {};
   for (const l of CFG.lights) {
     st[l.entity] = l.entity.startsWith("media_player.") ? S("off", {})
+      : l.overlay_cool ? S("off", {
+        supported_color_modes: ["color_temp", "xy"],
+        min_color_temp_kelvin: 2000,
+        max_color_temp_kelvin: 6535,
+      })
       : S("off", { supported_color_modes: /relay/.test(l.entity) ? ["onoff"] : ["brightness"] });
+    if (l.boost_entity) st[l.boost_entity] = S("off", {});
   }
   for (const d of CFG.devices) {
     const dom = d.entity.split(".")[0];
@@ -1287,6 +1293,125 @@ group = "voltage guard: ";
   check("console starts 1s ticker during stabilizing", cc._tick != null);
   cc.disconnectedCallback();
   eq("console cleans up ticker on disconnect", cc._tick, null);
+}
+
+/* --- living room CCT ceiling lamp ------------------------------------------ */
+
+group = "living cct lamp: ";
+{
+  const ceilCfg = CFG.lights.find((l) => l.entity === "light.living_room_ceiling_light");
+  check("dashboard living ceiling light config exists with dual overlay, cap & panel",
+    !!ceilCfg && !!ceilCfg.overlay_cool && ceilCfg.cap_pct === 60
+    && ceilCfg.boost_entity === "input_boolean.living_room_light_boost"
+    && ceilCfg.panel === "living-light-console-card" && ceilCfg.panel_compact === true);
+
+  const ceilOf = (r) => r.card._lights.find((x) => x.cfg.entity === ceilCfg.entity);
+  const cctStates = (pct, kelvin, boost = "off") => ({
+    [ceilCfg.entity]: pct > 0
+      ? S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: Math.round((pct / 100) * 255),
+        color_temp_kelvin: kelvin,
+      })
+      : S("off", { supported_color_modes: ["color_temp", "xy"] }),
+    [ceilCfg.boost_entity]: S(boost),
+  });
+
+  // Off state zeros both warm and cool overlays
+  {
+    const r = render(cctStates(0, 3200));
+    const L = ceilOf(r);
+    eq("off zeroes warm & cool overlays", [L.overlay.style.opacity, L.overlayCool.style.opacity], ["0", "0"]);
+  }
+
+  // Warm (2700 K), neutral-balanced (4000 K), and cool (6500 K) mixing + live glow RGB
+  {
+    const rw = render(cctStates(60, 2700));
+    const Lw = ceilOf(rw);
+    const rn = render(cctStates(60, 4000));
+    const Ln = ceilOf(rn);
+    const rc = render(cctStates(60, 6500));
+    const Lc = ceilOf(rc);
+    check("2700 K is warm-overlay dominant",
+      Number(Lw.overlay.style.opacity) > Number(Lw.overlayCool.style.opacity)
+      && Number(Lw.overlayCool.style.opacity) > 0);
+    check("4000 K shifts more light to cool overlay than warm",
+      Number(Ln.overlayCool.style.opacity) > Number(Ln.overlay.style.opacity));
+    check("6500 K zeroes warm overlay and drives cool overlay full",
+      Lw.overlay.style.opacity !== "0" && Lc.overlay.style.opacity === "0"
+      && Number(Lc.overlayCool.style.opacity) > 0.5);
+    const parseRgb = (s) => (s.match(/\d+/g) || []).map(Number);
+    const glowWarm = parseRgb(Lw.spot.style.getPropertyValue("--glow"));
+    const glowCool = parseRgb(Lc.spot.style.getPropertyValue("--glow"));
+    check("spot glow shifts from amber at 2700 K to blue-white at 6500 K",
+      glowWarm[0] > glowWarm[2] && glowCool[2] > glowCool[0]);
+    eq("row readout includes brightness and Kelvin", Lw.value.textContent, "60% · 2700 K");
+  }
+
+  // Dynamic 60% / 100% slider cap via boost_entity
+  {
+    const r = render(cctStates(50, 3200, "off"));
+    const L = ceilOf(r);
+    eq("capped slider max is 60 when boost is off", [L.slider.max, L.rowSlider.max], ["60", "60"]);
+    L.slider.value = "88";
+    fire(L.slider, "change");
+    eq("capped slider clamps sent brightness to 60",
+      r.hass.calls.slice(-1)[0], ["light", "turn_on", { entity_id: ceilCfg.entity, brightness_pct: 60 }]);
+
+    const h2 = mkHass(house(cctStates(50, 3200, "on")));
+    r.card.hass = h2;
+    r.L.flushTimers();
+    eq("unlocked slider max is 100 when boost is on", [L.slider.max, L.rowSlider.max], ["100", "100"]);
+    L.slider.value = "88";
+    fire(L.slider, "change");
+    eq("unlocked slider sends 88% when boost is on",
+      h2.calls.slice(-1)[0], ["light", "turn_on", { entity_id: ceilCfg.entity, brightness_pct: 88 }]);
+  }
+
+  // Tap toggles light; 500 ms hold opens living-light-console-card; mobile row head tap opens it too
+  {
+    const mountPanel = () => {
+      const L = loadCard("floorplan-card.js");
+      L.sandbox.window.customElements = { get: (t) => (t === ceilCfg.panel ? class {} : undefined) };
+      L.sandbox.document.createElement = ((make) => (t) => {
+        const e = make(t);
+        if (t === ceilCfg.panel) { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+        return e;
+      })(L.sandbox.document.createElement);
+      const card = new L.Card();
+      card.setConfig(JSON.parse(JSON.stringify(CFG)));
+      const hass = mkHass(house(cctStates(60, 3200, "off")));
+      card.hass = hass;
+      L.flushTimers();
+      return { L, card, hass, item: card._lights.find((x) => x.cfg.entity === ceilCfg.entity) };
+    };
+
+    const mTap = mountPanel();
+    fire(mTap.item.btn, "pointerdown", { button: 0 });
+    fire(mTap.item.btn, "pointerup");
+    eq("tap toggles ceiling light without opening modal",
+      [mTap.hass.calls, mTap.card.shadowRoot.querySelector("dialog.panel")],
+      [[["homeassistant", "toggle", { entity_id: ceilCfg.entity }]], null]);
+
+    const mHold = mountPanel();
+    fire(mHold.item.btn, "pointerdown", { button: 0 });
+    mHold.L.flushTimers();
+    fire(mHold.item.btn, "pointerup");
+    const dlg = mHold.card.shadowRoot.querySelector("dialog.panel");
+    const panelEl = dlg && dlg.querySelector(ceilCfg.panel);
+    eq("hold opens compact living-light-console-card modal",
+      [!!dlg && dlg.classList.contains("compact"), !!panelEl, panelEl && panelEl.configs, mHold.hass.calls.length],
+      [true, true, [ceilCfg.panel_config], 0]);
+    mHold.card.disconnectedCallback();
+
+    const mRow = mountPanel();
+    fire(mRow.item.name, "click");
+    const dlgRow = mRow.card.shadowRoot.querySelector("dialog.panel");
+    check("mobile row name click opens living-light-console-card modal",
+      !!dlgRow && !!dlgRow.querySelector(ceilCfg.panel));
+    mRow.card.disconnectedCallback();
+  }
 }
 
 /* --- report ---------------------------------------------------------------- */

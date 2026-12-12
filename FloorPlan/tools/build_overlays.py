@@ -191,9 +191,20 @@ for name, spec in LIGHTS.items():
     m = np.asarray(spec["mask"], dtype=np.float32)[..., None] / 255
     lit = np.asarray(denoise(Image.open(os.path.join(SRC, name + ".png")).convert("RGB")), dtype=np.float32)
     delta = np.clip((lit - b) * spec["gain"], 0, 255) * m
-    delta[delta < 2] = 0   # render noise: keeps the black truly black, and the file small
-    composite += delta
-    Image.fromarray(delta.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
+    if spec.get("cct"):
+        # Derive warm (WW) and cool (CW) additive layers from one neutral render so
+        # sliding Kelvin cross-fades cleanly without SunFlow grain mismatch.
+        warm = np.clip(delta * np.array([1.00, 0.68, 0.32], dtype=np.float32), 0, 255)
+        cool = np.clip(delta * np.array([0.68, 0.82, 1.00], dtype=np.float32), 0, 255)
+        warm[warm < 2] = 0
+        cool[cool < 2] = 0
+        composite += 0.65 * warm + 0.35 * cool
+        Image.fromarray(warm.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
+        Image.fromarray(cool.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + "_cool.png"), optimize=True)
+    else:
+        delta[delta < 2] = 0   # render noise: keeps the black truly black, and the file small
+        composite += delta
+        Image.fromarray(delta.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
 Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8)).crop(crop).save(os.path.join(BUILD, "preview_all_on.png"))
 
 print("crop", crop, "->", crop[2] - crop[0], "x", crop[3] - crop[1])

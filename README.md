@@ -46,6 +46,13 @@ flowchart LR
 | [`Proxmox/`](Proxmox/README.md) | The host and its guests, one doc each; read-only Proxmox API scripts that measure the Home Assistant guest's resource history; and the backup setup that keeps every guest and HA's backups on the host and, encrypted, on Google Drive ([`Proxmox/docs/backups.md`](Proxmox/docs/backups.md)). |
 | [`Prints/`](Prints/README.md) | Things we design and 3D-print for the house that belong to no other project, each a parametric OpenSCAD model with a doc on how to print it: so far a five-roll satin ribbon case. |
 
+**This is the `ledlamp` branch**: `master` plus the LedLamp project, which isn't
+merged until it is finished:
+
+| Module | What it is |
+| --- | --- |
+| [`LedLamp/`](LedLamp/README.md) | A ceiling lamp rebuilt as a Zigbee tunable-white COB light: parts, wiring, sizing, a wall switch, and a printable guide built from the Markdown. |
+
 Unfinished projects live on branches of their own until they are:
 
 - [`ledlamp`](../../tree/ledlamp): **LedLamp**, a ceiling lamp rebuilt as a Zigbee

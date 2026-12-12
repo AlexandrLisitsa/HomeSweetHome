@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from rooms import DAY, ITEMS, POWER, ROOMS, SPOTS
+from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS
 from sh3d_camera import load, projector
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -271,8 +271,14 @@ for item in ITEMS:
     if item["kind"] == "light":
         entry = {"entity": item["entity"], "overlay": url(item["overlay"]),
                  "name": item["name"], "icon": item["icon"], **common}
+        if LIGHTS[item["overlay"]].get("cct"):
+            entry["overlay_cool"] = url(item["overlay"] + "_cool")
         if item.get("color"):
             entry["color"] = item["color"]
+        for k in ("boost_entity", "cap_pct"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
+        entry.update(panel_keys(item))
         card["lights"].append(entry)
     elif item["kind"] == "device":
         entry = {"entity": item["entity"], "name": item["name"], "icon": item["icon"], **common}

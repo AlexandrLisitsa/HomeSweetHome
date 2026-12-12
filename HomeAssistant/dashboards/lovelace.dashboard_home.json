@@ -122,6 +122,27 @@
                   "room": "bathroom"
                 },
                 {
+                  "entity": "light.living_room_ceiling_light",
+                  "overlay": "/local/floorplan/living_ceiling.png?v=aed1e22d",
+                  "name": "Ceiling",
+                  "icon": "mdi:ceiling-light",
+                  "x": 18.2,
+                  "y": 37.5,
+                  "room": "living",
+                  "overlay_cool": "/local/floorplan/living_ceiling_cool.png?v=c1402911",
+                  "boost_entity": "input_boolean.living_room_light_boost",
+                  "cap_pct": 60,
+                  "panel": "living-light-console-card",
+                  "panel_config": {
+                    "entity": "light.living_room_ceiling_light",
+                    "boost_entity": "input_boolean.living_room_light_boost",
+                    "preset_entity": "input_select.living_room_light_preset",
+                    "preset_script": "living_room_light_apply_preset",
+                    "cap_pct": 60
+                  },
+                  "panel_compact": true
+                },
+                {
                   "entity": "media_player.samsung_7_series_43_ue43nu7090",
                   "overlay": "/local/floorplan/living_tv.png?v=ad9de48f",
                   "name": "TV",
@@ -484,6 +505,11 @@
                     "entity": "sensor.p2s_print_status",
                     "room": "bedroom",
                     "path": "M443.3 132.9 L444.3 154.1 L439.6 159.7 L371.7 168.4 L369.2 173.4 L403.4 232.6 L410.9 236.2 L671.4 200.2 L679.5 203.4 L697.9 226.2 L704.1 233.8 L704.1 233.8 L710.3 241.4 L731.1 267.3 L730.4 274.4 L692.1 306.3"
+                  },
+                  {
+                    "entity": "light.living_room_ceiling_light",
+                    "room": "living",
+                    "path": "M443.3 132.9 L444.3 154.1 L439.6 159.7 L371.7 168.4 L364.6 164.5 L334.6 98.5 L327.5 94.6 L29.5 129.7 L25.4 135.3 L59.7 337.8 L65.5 342.0 L223.4 316.5"
                   },
                   {
                     "entity": "switch.0x70b3d52b600fddcb",
