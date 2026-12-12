@@ -179,10 +179,18 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.28.0";
+const VERSION = "1.29.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
+const KELVIN_STOPS = [
+  [2000, [255, 162, 74]],
+  [2700, [255, 184, 108]],
+  [3500, [255, 210, 158]],
+  [4500, [245, 232, 218]],
+  [5500, [218, 232, 255]],
+  [6500, [186, 216, 255]],
+];
 // Lowest overlay opacity for a lamp that is on. Linear would make 1% invisible,
 // and "on but you cannot see it" reads as broken.
 const FLOOR = 0.12;
@@ -294,15 +302,22 @@ const DEFAULT_ICON = {
 // the name and its state, is built as the card renders. Keep in step with the
 // header above and FloorPlan/README.md.
 const PRESS = "Tap the icon: on or off. Hold it for 500 ms: opens its dialog.";
+const PRESS_PANEL = "Tap the icon: on or off. Hold it for 500 ms: opens presets & palette.";
 const HELP = {
   lamp: "A lamp; its room on the plan lights up with it, dimmer at a lower brightness.\n"
     + "E.g. the LED strip at 25 %: the kitchen glows faintly and its ring is a quarter full.\n"
     + PRESS,
+  cct_lamp: "Ceiling lamp; room brightness and Kelvin colour warmth follow live on the plan.\n"
+    + "E.g. 60 % · 3200 K: balanced warm light capped safely below 100 % thermal boost.\n"
+    + PRESS_PANEL,
   screen: "The TV; while it is on, its screen lights the living room on the plan.\n"
     + "E.g. On while it plays or sits idle; Off or standby leaves the room dark.\n"
     + PRESS,
   slider: "Sets the lamp's brightness; the room on the plan glows to match as you drag.\n"
     + "E.g. drag the LED strip to 25 % for a soft kitchen light; at 0 % it turns off.\n"
+    + "The level is sent once, when you let go.",
+  slider_capped: "Sets brightness within the active cap; room glow updates live as you drag.\n"
+    + "E.g. capped at 60 % by default; unlock 100 % boost in the lamp console.\n"
     + "The level is sent once, when you let go.",
   switch: "Switches it on or off, the same as a tap on its icon.\n"
     + "E.g. off on a lamp darkens its room on the plan; off on an A/C plug cuts that A/C.",
@@ -524,9 +539,44 @@ class FloorplanCard extends HTMLElement {
     return st.state === "on";
   }
 
+  _kelvin(st) {
+    if (!st || !st.attributes) return null;
+    const k = st.attributes.color_temp_kelvin;
+    if (typeof k === "number" && isFinite(k) && k > 0) return k;
+    const m = st.attributes.color_temp;
+    return typeof m === "number" && isFinite(m) && m > 0 ? Math.round(1e6 / m) : null;
+  }
+
+  _kelvinRgb(kelvin) {
+    const k = Math.max(KELVIN_STOPS[0][0], Math.min(KELVIN_STOPS[KELVIN_STOPS.length - 1][0], kelvin));
+    for (let i = 0; i < KELVIN_STOPS.length - 1; i++) {
+      const [k0, c0] = KELVIN_STOPS[i];
+      const [k1, c1] = KELVIN_STOPS[i + 1];
+      if (k <= k1) {
+        const t = (k - k0) / (k1 - k0);
+        return [0, 1, 2].map((j) => Math.round(c0[j] + (c1[j] - c0[j]) * t));
+      }
+    }
+    return KELVIN_STOPS[KELVIN_STOPS.length - 1][1];
+  }
+
+  _coolMix(st) {
+    const raw = this._kelvin(st);
+    const k = Math.max(2500, Math.min(6500, raw != null ? raw : 3200));
+    return Math.max(0, Math.min(1, (1 / 2500 - 1 / k) / (1 / 2500 - 1 / 6500)));
+  }
+
+  _lightMaxPct(cfgItem) {
+    if (!cfgItem || !(cfgItem.cap_pct > 0)) return 100;
+    const boost = cfgItem.boost_entity && this._stateObj(cfgItem.boost_entity);
+    return boost && boost.state === "on" ? 100 : cfgItem.cap_pct;
+  }
+
   _rgb(st) {
     const c = st && st.attributes.rgb_color;
-    return Array.isArray(c) && c.length === 3 ? c : WARM;
+    if (Array.isArray(c) && c.length === 3 && st.attributes.color_mode !== "color_temp") return c;
+    const k = this._kelvin(st);
+    return k != null ? this._kelvinRgb(k) : WARM;
   }
 
   _domain(id) {
@@ -853,7 +903,11 @@ class FloorplanCard extends HTMLElement {
     return JSON.stringify([
       cfg.lights.map((l) => {
         const st = this._stateObj(l.entity);
-        return st ? [st.state, st.attributes.brightness, st.attributes.rgb_color] : null;
+        return [
+          st ? [st.state, st.attributes.brightness, st.attributes.rgb_color,
+            st.attributes.color_temp_kelvin, st.attributes.color_mode] : null,
+          l.boost_entity ? s(l.boost_entity) : null,
+        ];
       }),
       cfg.devices.map((d) => {
         const st = this._stateObj(d.entity);
@@ -970,9 +1024,10 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
-  /** Tap acts, hold opens the dialog. One pointer path for mouse and touch. */
-  _bindPress(el, entityId, onTap) {
+  /** Tap acts, hold opens the dialog (or custom panel). One pointer path for mouse and touch. */
+  _bindPress(el, entityId, onTap, onHold) {
     const tap = onTap || (() => this._tap(entityId));
+    const hold = onHold || (() => this._moreInfo(entityId));
     let timer = null;
     let held = false;
     const cancel = () => { if (timer) window.clearTimeout(timer); timer = null; };
@@ -980,7 +1035,7 @@ class FloorplanCard extends HTMLElement {
       if (ev.button !== undefined && ev.button !== 0) return;
       held = false;
       cancel();
-      timer = window.setTimeout(() => { held = true; timer = null; this._moreInfo(entityId); }, HOLD_MS);
+      timer = window.setTimeout(() => { held = true; timer = null; hold(); }, HOLD_MS);
     });
     el.addEventListener("pointerup", () => {
       const wasTap = timer !== null && !held;
@@ -1001,11 +1056,14 @@ class FloorplanCard extends HTMLElement {
   _bindSlider(input, index, entityId) {
     input.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     input.addEventListener("input", () => {
+      const maxPct = this._lightMaxPct(this._lights[index].cfg);
+      const pct = Math.min(Number(input.value), maxPct);
       this._dragging = index;
-      this._paintLight(index, Number(input.value) / 100, true);
+      this._paintLight(index, pct / 100, true);
     });
     input.addEventListener("change", () => {
-      const pct = Number(input.value);
+      const maxPct = this._lightMaxPct(this._lights[index].cfg);
+      const pct = Math.min(Number(input.value), maxPct);
       this._dragging = null;
       if (pct <= 0) this._call("light", "turn_off", { entity_id: entityId });
       else this._call("light", "turn_on", { entity_id: entityId, brightness_pct: pct });
@@ -1041,25 +1099,25 @@ class FloorplanCard extends HTMLElement {
   }
 
   /** An icon button, on the plan (`small` false) or in a row; `onTap` replaces the toggle. */
-  _button(entityId, small, onTap) {
+  _button(entityId, small, onTap, onHold) {
     const btn = this._el("div", small ? "lamp small" : "lamp");
     btn.tabIndex = 0;
     btn.setAttribute("role", "button");
     const icon = this._el("ha-icon", null, btn);
-    this._bindPress(btn, entityId, onTap);
+    this._bindPress(btn, entityId, onTap, onHold);
     return { btn, icon };
   }
 
   /** A phone row: icon, name, value, and a switch when the thing can be toggled. */
-  _row(item, withSwitch, onTap) {
+  _row(item, withSwitch, onTap, onHold) {
     const row = this._el("div", "row");
     row.dataset.room = item.room || "";
     const head = this._el("div", "head", row);
-    const b = this._button(item.entity, true, onTap);
+    const b = this._button(item.entity, true, onTap, onHold);
     head.appendChild(b.btn);
     const name = this._el("div", "name", head);
-    // With a tap action (a console), the name does the same: a phone row is all name.
-    name.addEventListener("click", () => (onTap ? onTap() : this._moreInfo(item.entity)));
+    // With a tap action (a console) or a lamp console on hold, the name opens it.
+    name.addEventListener("click", () => (onTap ? onTap() : onHold ? onHold() : this._moreInfo(item.entity)));
     const value = this._el("div", "value", head);
     let sw = null;
     if (withSwitch) {
@@ -1135,6 +1193,12 @@ class FloorplanCard extends HTMLElement {
       const overlay = this._el("img", "overlay", plane);
       overlay.src = l.overlay;
       overlay.alt = "";
+      let overlayCool = null;
+      if (l.overlay_cool) {
+        overlayCool = this._el("img", "overlay", plane);
+        overlayCool.src = l.overlay_cool;
+        overlayCool.alt = "";
+      }
       const spot = this._el("div", "spot", plane);
       spot.style.left = l.x + "%";
       spot.style.top = l.y + "%";
@@ -1142,16 +1206,17 @@ class FloorplanCard extends HTMLElement {
       // The flash of a lamp switching on, behind its icon.
       const bloom = this._el("span", "bloom", spot);
       bloom.addEventListener("animationend", () => spot.classList.remove("blooming"));
-      const b = this._button(l.entity, false);
+      const open = l.panel ? () => this._openPanel(l) : undefined;
+      const b = this._button(l.entity, false, undefined, open);
       spot.appendChild(b.btn);
       const pct = this._el("div", "pct", spot);
       const slider = this._slider(i, l.entity, "slider");
       spot.appendChild(slider);
-      const r = this._row(l, true);
+      const r = this._row(l, true, undefined, open);
       const rowSlider = this._slider(i, l.entity, "row-slider");
       r.row.appendChild(rowSlider);
       group(l.room).appendChild(r.row);
-      return Object.assign({ cfg: l, overlay, spot, btn: b.btn, icon: b.icon, pct, slider, rowSlider, wasOn: null }, r);
+      return Object.assign({ cfg: l, overlay, overlayCool, spot, btn: b.btn, icon: b.icon, pct, slider, rowSlider, wasOn: null }, r);
     });
 
     // Air sits over the picture and under every icon, which are added after it.
@@ -1416,11 +1481,19 @@ class FloorplanCard extends HTMLElement {
     const st = this._stateObj(L.cfg.entity);
     const on = preview ? level > 0 : this._isOn(st);
     const dimmable = this._dimmable(st);
+    const maxPct = this._lightMaxPct(L.cfg);
     // A configured colour wins: the TV's glow is blue whatever the TV reports.
     const [r, g, b] = Array.isArray(L.cfg.color) ? L.cfg.color : this._rgb(st);
     // By day the same lamp adds less to what the eye sees: half its light at full day.
     const daylight = 1 - (1 - DAY_LAMP) * this._day;
-    L.overlay.style.opacity = on ? String(+((FLOOR + (1 - FLOOR) * level) * daylight).toFixed(3)) : "0";
+    const alpha = on ? (FLOOR + (1 - FLOOR) * level) * daylight : 0;
+    if (L.overlayCool) {
+      const cool = on ? this._coolMix(st) : 0;
+      L.overlay.style.opacity = on ? String(+(alpha * (1 - cool)).toFixed(3)) : "0";
+      L.overlayCool.style.opacity = on ? String(+(alpha * cool).toFixed(3)) : "0";
+    } else {
+      L.overlay.style.opacity = on ? String(+alpha.toFixed(3)) : "0";
+    }
     // Switching on flashes once: not on the first paint, not while a slider is dragged.
     if (!preview) {
       if (on && L.wasOn === false && !reducedMotion()) {
@@ -1440,14 +1513,16 @@ class FloorplanCard extends HTMLElement {
     L.btn.classList.toggle("on", on);
     L.rowLamp.classList.toggle("on", on);
     const pct = Math.round(level * 100);
+    const kelvin = L.overlayCool ? this._kelvin(st) : null;
     L.pct.textContent = on && dimmable ? pct + "%" : "";
     L.value.textContent = !st || st.state === "unavailable" ? "Unavailable"
-      : on ? (dimmable ? pct + "%" : "On") : "Off";
+      : on ? (dimmable ? pct + "%" + (kelvin != null ? " · " + Math.round(kelvin) + " K" : "") : "On") : "Off";
     L.sw.classList.toggle("on", on);
     L.sw.setAttribute("aria-checked", on ? "true" : "false");
     if (!preview) {
-      L.slider.value = String(pct);
-      L.rowSlider.value = String(pct);
+      const sVal = String(Math.min(pct, maxPct));
+      L.slider.value = sVal;
+      L.rowSlider.value = sVal;
     }
   }
 
@@ -1474,18 +1549,25 @@ class FloorplanCard extends HTMLElement {
       // One tooltip for the plan icon, its number and the row head (icon, name, value);
       // the switch and the sliders mean something else and carry their own.
       const on = this._isOn(st);
+      const dimmable = this._dimmable(st);
       const pct = Math.round(this._level(st) * 100);
-      const state = unavailable ? "Unavailable" : !on ? "Off" : this._dimmable(st) ? "On " + pct + " %" : "On";
-      const kind = this._domain(L.cfg.entity) === "media_player" ? "screen" : "lamp";
+      const kelvin = this._kelvin(st);
+      const maxPct = this._lightMaxPct(L.cfg);
+      const state = unavailable ? "Unavailable" : !on ? "Off"
+        : dimmable ? "On " + pct + " %" + (L.overlayCool && kelvin != null ? " · " + Math.round(kelvin) + " K" : "") : "On";
+      const kind = this._domain(L.cfg.entity) === "media_player" ? "screen"
+        : (L.cfg.panel && L.cfg.overlay_cool) ? "cct_lamp" : "lamp";
       L.btn.dataset.tip = L.pct.dataset.tip = L.head.dataset.tip = name + " — " + state + "\n" + HELP[kind];
       L.sw.dataset.tip = name + " — " + (on ? "On" : "Off") + "\n" + HELP.switch;
-      L.slider.dataset.tip = L.rowSlider.dataset.tip = name + " brightness — " + (on ? pct + " %" : "Off")
-        + "\n" + HELP.slider;
+      const capTag = L.cfg.cap_pct > 0 ? (maxPct > L.cfg.cap_pct ? " (boost 100 %)" : " (cap " + L.cfg.cap_pct + " %)") : "";
+      L.slider.dataset.tip = L.rowSlider.dataset.tip = name + " brightness" + capTag + " — " + (on ? pct + " %" : "Off")
+        + "\n" + HELP[L.cfg.cap_pct > 0 ? "slider_capped" : "slider"];
+      L.slider.max = L.rowSlider.max = String(maxPct);
       L.btn.classList.toggle("unavailable", unavailable);
       L.row.classList.toggle("unavailable", unavailable);
-      const dimmable = this._dimmable(st) && this._domain(L.cfg.entity) === "light";
-      L.spot.classList.toggle("dimmable", dimmable && !!st && st.state === "on");
-      L.row.classList.toggle("dimmable", dimmable);
+      const lightDim = dimmable && this._domain(L.cfg.entity) === "light";
+      L.spot.classList.toggle("dimmable", lightDim && !!st && st.state === "on");
+      L.row.classList.toggle("dimmable", lightDim);
       if (this._dragging !== i) this._paintLight(i, this._level(st), false);
     });
 

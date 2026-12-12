@@ -76,6 +76,7 @@ const READ_ONLY = {
   "router-console-card.js": [".pill", ".tile", ".plot"],
   "voltage-guard-console-card.js": [".tile-volt", ".tile-power", ".tile-state", ".gauge"],
   "air-purifier-console-card.js": [".pill", ".dial-card", ".tile", ".gauge-card", ".fcard", ".mwell"],
+  "living-light-console-card.js": [".pill", ".pad"],
 };
 
 /** Selectors that are in scope by the rules above but exempt by the standard. */
@@ -90,6 +91,7 @@ const EXEMPT = {
   "router-console-card.js": [],
   "voltage-guard-console-card.js": [],
   "air-purifier-console-card.js": [],
+  "living-light-console-card.js": [],
 };
 
 /**
@@ -317,6 +319,13 @@ const FIXTURES = {
       });
     }
     Object.assign(out, {
+      "light.living_room_ceiling_light": S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: 153,
+        color_temp_kelvin: 3200,
+      }),
+      "input_boolean.living_room_light_boost": S("off"),
       "input_boolean.freezer_voltage_protection": S("on"),
       "input_boolean.fridge_voltage_protection": S("on"),
       "input_number.freezer_stabilize_minutes": S("10"),
@@ -848,6 +857,80 @@ hoverSurvivesUpdate("load-shedding-card.js", cfgOf("load-shedding-card.js"),
 
   hoverSurvivesUpdate(vf, { device: "freezer" }, vgStates("idle", "on"), ".tile-volt",
     { "sensor.freezer_plug_voltage": S("215", { unit_of_measurement: "V" }) });
+}
+
+// Validate modal-only living-light-console-card.js (module version, HELP map, all states, hover patch).
+{
+  const lf = "living-light-console-card.js";
+  const src = fs.readFileSync(path.join(WWW, lf), "utf8");
+  checked++;
+  const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
+  if (!m) fail(lf, "cardTip", ["does not import cardTip from ./card-tip.js"]);
+  else if (m[1] !== TIP_VERSION) fail(lf, "cardTip", ["imports card-tip.js?v=" + m[1] + ", but its VERSION is " + TIP_VERSION]);
+  if (/function cardTip\(/.test(src)) fail(lf, "cardTip", ["carries its own copy; import the shared one"]);
+  if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(lf, "cardTip", ["never started in the constructor"]);
+
+  const llStates = (onState, pct, kelvin, boost, preset) => ({
+    "light.living_room_ceiling_light": onState
+      ? S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: Math.round((pct / 100) * 255),
+        color_temp_kelvin: kelvin,
+      })
+      : S("off", { supported_color_modes: ["color_temp", "xy"] }),
+    "input_boolean.living_room_light_boost": S(boost),
+    "input_select.living_room_light_preset": S(preset, {
+      options: ["Night", "Relax", "Normal", "Work", "Max", "Custom"],
+    }),
+  });
+  const llCfg = {
+    entity: "light.living_room_ceiling_light",
+    boost_entity: "input_boolean.living_room_light_boost",
+    preset_entity: "input_select.living_room_light_preset",
+    preset_script: "living_room_light_apply_preset",
+    cap_pct: 60,
+  };
+
+  const L = loadCard(lf);
+  checkHelp(lf, L);
+  const scenarios = [
+    ["off", llCfg, llStates(false, 0, 3200, "off", "Normal")],
+    ["on-capped-normal", llCfg, llStates(true, 60, 3200, "off", "Normal")],
+    ["on-boost-max", llCfg, llStates(true, 100, 4000, "on", "Max")],
+  ];
+  scenarios.forEach(([label, cfg, stMap]) => {
+    const SL = loadCard(lf);
+    const card = new SL.Card();
+    card.setConfig(cfg);
+    const states = house(stMap);
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    const root = card.shadowRoot;
+    root.querySelectorAll("[title], title").forEach((el) => {
+      fail(lf + "#" + label, describe(el), ["a native title: it closes on every update, use data-tip"]);
+    });
+    const els = inScope(root, lf);
+    const first = new Map();
+    els.forEach((el) => {
+      checked++;
+      const t = tipOf(el);
+      first.set(el, t);
+      const p = tipProblems(t);
+      if (p.length) fail(lf + "#" + label, describe(el), p);
+    });
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    inScope(root, lf).forEach((el) => {
+      if (!first.has(el)) return;
+      const t = tipOf(el);
+      if (t !== first.get(el)) fail(lf + "#" + label, describe(el), ["tooltip changed on re-patch: " + JSON.stringify(t)]);
+    });
+    card.disconnectedCallback();
+  });
+
+  hoverSurvivesUpdate(lf, llCfg, llStates(true, 60, 3200, "off", "Normal"), ".pill",
+    { "light.living_room_ceiling_light": S("on", { color_mode: "color_temp", brightness: 77, color_temp_kelvin: 2700 }) });
 }
 
 if (failures.length) {
