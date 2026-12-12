@@ -2,7 +2,7 @@
 # Off-site backup alerts from the Proxmox host, to the household's phones
 #
 # The vzdump hook (Proxmox/tools/vzdump-offsite.sh) posts one line here when
-# an upload fails, a job is aborted, or Google Drive is past 90 % full. Before
+# an upload fails, a job is aborted, or Google Drive is past 75 % full or hits the 80 % cap. Before
 # this, a failed off-site copy was a red row in Datacenter -> Backup that
 # nobody looks at, and a full Drive would stop the copies for weeks.
 #

@@ -56,18 +56,37 @@ more with every degree: a warm wash from 26 °C, at its fullest by 34 °C, a coo
 one from 20 °C, at its fullest by 14 °C. Even at its fullest it stays a soft
 wash, never a red alarm; a comfortable room stays untinted.
 
+The 3D printer (the P2S on the right side of the 80 × 55 × 90 cm grey bedroom cabinet) is one icon that reads
+all its entities. Switched off (`binary_sensor.p2s_online` off) it is a grey, faded
+icon saying *Off* and nothing else moves. On, its colour says what it does: green
+*Ready*; amber and breathing while it heats, the ring filling towards the target; blue
+and pulsing while it prints, the ring filling with the job and the label saying
+`42% · 1 h 10 m`; amber *Paused*; ice-blue *Cooling* while the plate is still 40 °C or
+more after a job, then green *Take it off* with a check for two hours (the same 40 °C
+as the `p2s_plate_cool` alert); red *Error* on a failed job or an HMS error, with a red
+chip on the plan unless an outage outranks it. Its chamber light has a rendered overlay
+like a lamp's. An open door puts a door pip on the icon (amber while it prints or
+heats), and while the printer is warm its heat drifts out of the front, the A/C's
+airflow drawn in amber (`flow` names the piece). Beside it on the left of the cabinet sits the Xiaomi Smart Air Purifier 6 (`fan.air_purifier`): when running, rising airflow streamlines and a subtle halo glow in its air-quality colour (mint through coral) paced by motor RPM. Tap opens the printer console (`panel`, the
+card of `/dashboard-printer`), an A/C tab of `/dashboard-climate`, or the dedicated compact purifier modal (`air-purifier-console-card`, with all 21 entities, an AQI band gauge, 2-step filter reset and a jump to `/dashboard-climate/purifier`) over the plan; hold always opens the HA dialog;
+on a phone the printer row has a switch for the chamber light. Neither the printer nor the purifier has a smart plug, so like the lamps and TV each gets a thin, steady power stream while on.
+
 Everything in the flat runs through the inverter, and the plan shows how: a
 stream from the grid's entry to it and one between it and the pack (backwards
 while the pack charges), then one along the tops of the walls to
-every lamp, plug and TV that is on, its width and pace set by its watts. The
+every lamp, plug, TV, fan and printer that is on, its width and pace set by its watts (or a steady trickle when unmetered). The
 inverter's label says what feeds it, the pack's which way its power goes. When
 the inverter loses the grid, the flat dims, a red chip says so with the hours the
 pack has left, and whatever load shedding stepped down or cut gets an amber or
 red ring. With the grid up, a DTEK outage scheduled for today shows as an amber
-chip. The routes come from `make_dashboard.py`: the walls of the model are a graph,
+chip; a tap on that chip, or on the red "Grid down" one, opens the Shutdowns console.
+A tap on the inverter or the pack opens its console from the Power station
+dashboard in a modal over the plan, and one on the router its console from the
+Network dashboard. The routes come from `make_dashboard.py`: the walls of the model are a graph,
 each wire takes the shortest way along their tops and drops to its icon from the
 wall point nearest it in the picture; `POWER` in `rooms.py` names the entities. Tap toggles what can be toggled and opens the dialog for
-the rest; holding always opens the dialog. Every icon, number, badge, chip, switch
+the rest; holding always opens the dialog. A climate badge's tap opens the Climate
+console's Rooms tab; on a phone's whole-flat view it shrinks to the rounded temperature. Every icon, number, badge, chip, switch
 and slider explains itself on hover, in the house tooltip format
 ([`dashboard-tooltips.md`](../HomeAssistant/docs/dashboard-tooltips.md)).
 
@@ -168,7 +187,8 @@ picture and the sun entity.
 Adding a lamp is: the lamp in the model, a shot in `render.sh`, a `LIGHTS` entry,
 a spot and an item in `rooms.py`, then the loop from step 2. A device without a
 light is only the spot and the item; so is a presence sensor (`"kind": "presence"`,
-a `binary_sensor`), which ripples on the plan while it sees someone.
+a `binary_sensor`), which ripples on the plan while it sees someone. A printer (`"kind": "printer"`)
+is a spot, the item with its entities, and a shot for its chamber light.
 
 ## Docs
 

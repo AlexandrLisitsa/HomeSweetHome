@@ -144,8 +144,17 @@ EXTERNAL = {
     "sensor.0xa4c13858c97f07f8_humidity",
     "sensor.0x70b3d52b600fddcb_power",         # A/C energy meter, zigbee2mqtt
     "sensor.0x70b3d52b600fddcb_energy",
+    "switch.fridge_plug",
+    "sensor.fridge_plug_power",                # Fridge smart plug, zigbee2mqtt
+    "sensor.fridge_plug_energy",
+    "sensor.fridge_plug_voltage",
+    "switch.freezer_plug",
+    "sensor.freezer_plug_power",               # Freezer smart plug, zigbee2mqtt
+    "sensor.freezer_plug_energy",
+    "sensor.freezer_plug_voltage",
     "sensor.electricity_meter_energy",         # ElectricityMeter board, MQTT discovery
     "sensor.electricity_meter_power",
+    "binary_sensor.electricity_meter_grid",    # on while the meter is lit (fw 2.3.0)
 
     # Created in the UI, so they exist in .storage/core.entity_registry and
     # nowhere in this repo. Listed one by one on purpose: they are few, and a
@@ -179,6 +188,17 @@ EXTERNAL_PREFIXES = (
     "sensor.153931629566331_",
     "switch.153931629566331_",
     "number.153931629566331_",
+    # The Bambu Lab P2S, via ha-bambulab -- a config entry; the entities were
+    # renamed from p2s_<serial>_* to p2s_* (docs/bambu-printer.md).
+    "sensor.p2s_",
+    "binary_sensor.p2s_",
+    "image.p2s_",
+    # Bedroom Mijia Smart Air Purifier 6, via al-one/hass-xiaomi-miot -- a
+    # config entry; entities renamed from xiaomi_mb5_<mac>_* (docs/air-purifier.md).
+    "sensor.air_purifier_",
+    "switch.air_purifier_",
+    "select.air_purifier_",
+    "button.air_purifier_",
     "binary_sensor.0x",               # zigbee2mqtt names entities by IEEE address
     "switch.0x",
     "sensor.0x",

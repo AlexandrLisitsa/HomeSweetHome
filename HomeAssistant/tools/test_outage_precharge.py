@@ -54,15 +54,21 @@ def is_number(value):
 
 def make_env(states, now):
     env = ImmutableSandboxedEnvironment()
+    env.globals.update(template_globals(states, now))
+    env.filters["is_number"] = is_number
+    env.tests["is_number"] = is_number
+    return env
 
+
+def template_globals(states, now):
     def _states(eid):
         return str(states.get(eid, "unknown"))
 
-    def _as_datetime(value):
+    def _as_datetime(value, default=None):
         try:
             return datetime.fromisoformat(str(value))
         except (TypeError, ValueError):
-            return None
+            return default
 
     def _as_timestamp(value, default=None):
         # HA reads a naive time as local, and returns real (UTC) seconds.
@@ -71,12 +77,10 @@ def make_env(states, now):
             return default
         return (d if d.tzinfo else d.replace(tzinfo=KYIV)).timestamp()
 
-    env.globals.update(states=_states, is_state=lambda e, v: _states(e) == v,
-                       now=lambda: now, as_datetime=_as_datetime,
-                       as_timestamp=_as_timestamp, timedelta=timedelta)
-    env.filters["is_number"] = is_number
-    env.tests["is_number"] = is_number
-    return env
+    return dict(states=_states, is_state=lambda e, v: _states(e) == v,
+                state_attr=lambda e, a: None,
+                now=lambda: now, as_datetime=_as_datetime,
+                as_timestamp=_as_timestamp, timedelta=timedelta)
 
 
 def plan_template():
@@ -86,6 +90,7 @@ def plan_template():
 
 
 TEMPLATE = plan_template()
+COMPILED = make_env({}, None).from_string(TEMPLATE)
 
 
 def plan(now, start, cap, enabled=True, prev="idle"):
@@ -93,7 +98,9 @@ def plan(now, start, cap, enabled=True, prev="idle"):
     states = {SWITCH: "on" if enabled else "off", CAP: cap,
               START: start.isoformat() if start else "unknown",
               "sensor.outage_pre_charge_plan": prev}
-    out = make_env(states, now).from_string(TEMPLATE).render().strip()
+    # Compiled once: the fill simulation below renders it thousands of times.
+    # The fake states and clock go in as render variables, which shadow globals.
+    out = COMPILED.render(**template_globals(states, now)).strip()
     # HA parses a rendered variable back into a native dict the same way.
     return ast.literal_eval(out)
 
@@ -128,9 +135,14 @@ check("battery at 279 of 280 Ah -> full",
       plan(at(2, "12:00"), at(2, "14:00"), 279)["state"], "full")
 
 print("latched once charging (17.10: 20 flips charging <-> full)")
-check("charging, 279 Ah -> holding, no current",
+check("charging, 279 Ah -> holding at the gentle 10 A, never the select's value",
       state_current(plan(at(2, "12:00"), at(2, "14:00"), 279, prev="charging")),
-      ("holding", None))
+      ("holding", 10))
+# 10.11 00:00: the 04:30 window appeared, the plan went charging -> holding in
+# one second, and holding wrote no current -- the pack took a hand-set 60 A at 99 %.
+check("10.11 00:00 replay: holding at night for 04:30 -> gentle 10 A",
+      state_current(plan(at(10, "00:00"), at(10, "04:30"), 277.2, prev="charging")),
+      ("holding", 10))
 check("... until is still the outage start",
       plan(at(2, "12:00"), at(2, "14:00"), 279, prev="charging")["until"],
       at(2, "14:00").isoformat())
@@ -168,6 +180,43 @@ check("outage in 10 min -> 60 A until it starts",
 check("deadline is the outage start, not start - buffer",
       plan(at(2, "12:00"), at(2, "14:00"), 112)["until"], at(2, "14:00").isoformat())
 
+print("gentle charge still fills the pack before the next window")
+
+
+def fill(now, start, cap, eff=1.0, step_min=5):
+    """Step the plan every 5 min as HA does; the pack takes current x eff while
+    on grid. Returns (capacity when the window starts, the highest current)."""
+    prev, peak = "idle", 0
+    while now < start:
+        p = plan(now, start, cap, prev=prev)
+        prev = p["state"]
+        amps = p["current"] if prev in ("charging", "holding") else 0
+        peak = max(peak, amps or 0)
+        cap = min(280.0, cap + (amps or 0) * eff * step_min / 60)
+        now += timedelta(minutes=step_min)
+    return cap, peak
+
+
+FULL = 280 * 0.99
+cases = [(at(2, h), at(2, w)) for h, w in (("08:00", "12:00"), ("12:00", "14:00"),
+                                           ("12:00", "20:00"), ("14:00", "23:00"),
+                                           ("21:00", "23:30"))]
+cases += [(at(2, h), at(3, w)) for h, w in (("23:00", "04:30"), ("23:00", "07:00"),
+                                            ("14:00", "10:00"), ("20:00", "01:00"))]
+bad = []
+for now0, start in cases:
+    for cap0 in (30, 100, 180, 250, 270):
+        # eff 0.87 = exactly the 15 % margin the plan budgets for taper and losses.
+        cap, peak = fill(now0, start, cap0, eff=0.87)
+        need_h = (280 - cap0) / 60 / 0.87          # time at 60 A
+        if cap < FULL and need_h < (start - now0).total_seconds() / 3600 - 0.5:
+            bad.append((now0.strftime("%d %H:%M"), start.strftime("%d %H:%M"), cap0, round(cap, 1)))
+check("every reachable case is >= 99 % when the window starts", bad, [])
+check("gentle is gentle: 250 Ah, 8 h ahead -> never above 10 A",
+      fill(at(2, "12:00"), at(2, "20:00"), 250, eff=0.87)[1], 10)
+check("lagging charger (70 % of the current lands) -> re-sizing still fills it",
+      fill(at(2, "12:00"), at(2, "20:00"), 100, eff=0.7)[0] >= FULL, True)
+
 print("night tariff first")
 check("10:00 outage seen at 14:00 the day before -> waiting_night",
       state_current(plan(at(2, "14:00"), at(3, "10:00"), 140)), ("waiting_night", None))
@@ -199,8 +248,11 @@ check("window in 1 min (deadline already past) -> charging, 60 A",
 check("window in exactly 30 min -> hours_left 0, 60 A",
       (plan(at(2, "12:00"), at(2, "12:30"), 252)["hours_left"],
        plan(at(2, "12:00"), at(2, "12:30"), 252)["current"]), (0.0, 60))
-check("0.25 h to the deadline is not > 0.25 -> 60 A even when nearly full",
-      state_current(plan(at(2, "12:00"), at(2, "12:45"), 275)), ("charging", 60))
+check("0.25 h to the deadline -> sized to the window: 5.75 Ah / 0.75 h -> 10 A",
+      state_current(plan(at(2, "12:00"), at(2, "12:45"), 275)), ("charging", 10))
+check("holding 99 %, 10 min before the window -> still gentle, 10 A",
+      state_current(plan(at(10, "04:20"), at(10, "04:30"), 278, prev="holding")),
+      ("holding", 10))
 check("0.27 h -> sized: 5.75 Ah / 0.27 h = 21.6 A -> 30",
       state_current(plan(at(2, "12:00"), at(2, "12:46"), 275)), ("charging", 30))
 check("capacity 280 -> full", plan(at(2, "12:00"), at(2, "14:00"), 280)["state"], "full")
@@ -318,8 +370,8 @@ check("... until DTEK's end", p["until"], EM_END)
 check("... at night too, same full current",
       state_current(em_plan(now=at(2, "02:00"))), ("charging", 60))
 p = em_plan(cap=279)
-check("full (279 Ah) -> holding on grid, still the emergency's",
-      (p["state"], p["current"], p["emergency"]), ("holding", None, True))
+check("full (279 Ah) -> holding on grid, still the emergency's 60 A",
+      (p["state"], p["current"], p["emergency"]), ("holding", 60, True))
 check("capacity unknown -> still charging (nothing to plan, just fill)",
       state_current(em_plan(cap="unavailable")), ("charging", 60))
 check("end in the past, record still up -> rolls an hour ahead",
@@ -338,12 +390,97 @@ check("stale poll, outage over -> idle",
       em_plan(dtek="stale", outage_active=False)["state"], "idle")
 check("no outage on record -> idle", em_plan(dtek="ok", outage_active=False,
                                              outage_type=None)["state"], "idle")
+STAB = "Стабілізаційне відключення (Згідно графіку погодинних відключень)"
+p = em_plan(outage_reason=STAB)
+check("03 Nov: type 2 but stabilisation (the schedule) -> not an emergency, idle",
+      (p["state"], p["emergency"]), ("idle", False))
+p = em_plan(outage_reason=STAB, start_state=at(2, "20:00").isoformat())
+check("... window 8 h out -> the gentle sized plan (193 Ah / 7.5 h -> 30 A), not 60 A",
+      (p["state"], p["current"], p["emergency"]), ("charging", 30, False))
+check("stale poll re-serving a stabilisation record -> idle",
+      em_plan(dtek="stale", outage_type="2", outage_reason=STAB)["state"], "idle")
+p = em_plan(outage_reason="Аварійні ремонтні роботи")
+check("31 Oct: repair works -> emergency, 60 A",
+      (p["state"], p["current"], p["emergency"]), ("charging", 60, True))
+p = em_plan(outage_reason="Екстренні відключення (Аварійне без застосування "
+                          "графіку погодинних відключень)")
+check("emergency 'without the schedule' -> emergency, 60 A",
+      (p["state"], p["current"], p["emergency"]), ("charging", 60, True))
 check("Pre-charge switched off -> off, the emergency does not override it",
       em_plan(switch="off")["state"], "off")
 p = em_plan(dtek="ok", outage_active=False, outage_type=None,
             start_state=at(2, "14:00").isoformat())
 check("schedules keep their own plan, not flagged emergency",
       (p["state"], p["emergency"]), ("charging", False))
+
+print("Ukrenergo emergency (YASNO / banner): outranks the schedule")
+EMS = "binary_sensor.dtek_emergency_shutdowns"
+PLAN_ID = "sensor.outage_pre_charge_plan"
+NIGHT = at(9, "00:35")          # 09.11: mains back at 23:51, window for 07:30
+W0730 = at(9, "07:30").isoformat()
+
+
+def uk_plan(now=NIGHT, ems="on", source="yasno", cap=218, start_state=W0730,
+            switch="on", prev="idle", seen=None, prev_source=None):
+    h = House(now)
+    h.set(SWITCH, switch)
+    h.set(START, start_state)
+    h.set(CAP, cap)
+    h.set(DTEK, "ok", outage_active=False, outage_type=None)
+    h.set(EMS, ems, source=source)
+    h.set(PLAN_ID, prev, emergency_seen=seen, emergency_source=prev_source)
+    return render(TEMPLATE, h)
+
+
+p = uk_plan()
+check("09.11: YASNO emergency + a 07:30 window -> 60 A, not the night's 20 A",
+      (p["state"], p["current"], p["emergency"], p["emergency_source"]),
+      ("charging", 60, True, "yasno"))
+check("... until rolls an hour ahead (Ukrenergo gives no end)",
+      p["until"], (NIGHT + timedelta(hours=1)).isoformat())
+check("... and the hold is stamped now", p["emergency_seen"], NIGHT.isoformat())
+check("same, without the emergency -> the gentle 20 A it chose that night",
+      state_current(uk_plan(ems="off")), ("charging", 20))
+check("YASNO emergency, no window at all -> 60 A",
+      state_current(uk_plan(start_state="unknown")), ("charging", 60))
+check("by day, window tonight -> 60 A now, not waiting for the night",
+      state_current(uk_plan(now=at(9, "12:00"), start_state=at(10, "07:30").isoformat())),
+      ("charging", 60))
+check("banner only -> 60 A, source banner",
+      (uk_plan(source="banner")["current"], uk_plan(source="banner")["emergency_source"]),
+      (60, "banner"))
+p = uk_plan(cap=279)
+check("full -> holding on grid at 60 A", (p["state"], p["current"], p["emergency"]),
+      ("holding", 60, True))
+check("Pre-charge switched off -> off", uk_plan(switch="off")["state"], "off")
+check("sensor unavailable (stale), nothing seen -> the schedule plan",
+      (uk_plan(ems="unavailable")["emergency"]), False)
+p = uk_plan(now=at(9, "00:15"), ems="off", prev="charging",
+            seen=at(9, "00:00").isoformat(), prev_source="yasno")
+check("midnight gap: off 15 min after the last emergency -> still 60 A",
+      (p["state"], p["current"], p["emergency"], p["emergency_source"]),
+      ("charging", 60, True, "yasno"))
+check("... a held render does not restart the hold",
+      p["emergency_seen"], at(9, "00:00").isoformat())
+p = uk_plan(now=at(9, "00:31"), ems="off", prev="charging",
+            seen=at(9, "00:00").isoformat(), prev_source="yasno")
+check("off 31 min -> back to the schedule plan (latched charging, gentle)",
+      (p["state"], p["current"], p["emergency"], p["emergency_seen"]),
+      ("charging", 20, False, None))
+p = uk_plan(now=at(9, "00:20"), ems="unavailable", prev="charging",
+            seen=at(9, "00:00").isoformat(), prev_source="both")
+check("sensor unavailable inside the hold -> still 60 A",
+      (p["current"], p["emergency_source"]), (60, "both"))
+h = House(NIGHT)
+h.set(SWITCH, "on")
+h.set(START, W0730)
+h.set(CAP, 218)
+h.set(DTEK, "outage_emergency", outage_active=True, outage_type=2,
+      outage_end=at(9, "06:00").isoformat())
+h.set(EMS, "on", source="yasno")
+p = render(TEMPLATE, h)
+check("both an address record and YASNO -> the record's end, source dtek_record",
+      (p["until"], p["emergency_source"]), (at(9, "06:00").isoformat(), "dtek_record"))
 
 print("drive")
 KNOWN = []
@@ -449,12 +586,13 @@ check("charging, current as a string '60' -> treated as 60",
 check("charging, no current -> no select write", writes(drive(amps=None)[0], OPT), [])
 check("select 'unavailable' -> still tried (HA logs the failed call)",
       writes(drive(select="unavailable")[0], OPT), [{"option": 60}])
-runs, h = drive(state="holding", amps=None, select="10")
-check("holding -> deadline armed, select left alone",
-      calls(runs), [(SET, {"datetime": "2026-11-02T12:00:00+00:00"})])
-check("charging -> holding with the deadline set -> nothing",
-      calls(drive(state="holding", amps=None, have="2026-11-02T12:00:00+00:00")[0]), [])
-for st in ("full", "waiting_night", "idle", "off", "holding"):
+runs, h = drive(state="holding", amps=10, select="60")
+check("holding 10 A over a hand-set 60 -> deadline armed, select set to '10'",
+      calls(runs), [(SET, {"datetime": "2026-11-02T12:00:00+00:00"}), (OPT, {"option": 10})])
+check("charging -> holding, deadline and current already set -> nothing",
+      calls(drive(state="holding", amps=10, select="10",
+                  have="2026-11-02T12:00:00+00:00")[0]), [])
+for st in ("full", "waiting_night", "idle", "off"):
     check("%s -> never touches the select" % st,
           writes(drive(state=st, amps=None, until=None)[0], OPT), [])
 for bad in ("unavailable", "unknown"):
@@ -473,11 +611,16 @@ check("charging -> idle with both attributes cleared -> 3 runs (max 3)", len(run
 check("... released once", writes(runs, SET), [{"datetime": "2000-01-01 00:00:00"}])
 
 print("started")
+GRID = "binary_sensor.grid_down"  # on = no mains
 
 
-def started_house(state="idle", soc="40.4"):
-    h = House(NOON)
-    h.set(PLAN, state, current=None, until=None, reason="")
+def started_house(state="charging", soc="40.4", **attrs):
+    """Mains has been gone since 11:00; the plan is `state`. Clock at noon."""
+    h = House(at(2, "11:00"))
+    h.set(GRID, "on")
+    h.now = NOON
+    h.set(PLAN, state, **(attrs or (CHARGING if state == "charging" else
+                                    dict(current=None, until=None, reason=""))))
     h.set(SOC, soc)
     return h
 
@@ -490,56 +633,61 @@ def start_msgs(h, event):
             for n in r.notifications]
 
 
+def mains_back(h, after=timedelta(0)):
+    h.now = h.now + after
+    return start_msgs(h, h.change(GRID, "off"))
+
+
 h = started_house()
-runs = Simulator(h, [STARTED]).fire(h.change(PLAN, "charging", **CHARGING))
-check("idle -> charging: one line, with time, amps, battery and reason",
+runs = Simulator(h, [STARTED]).fire(h.change(GRID, "off"))
+check("mains back after an hour, charging: one line, with time, amps, battery and reason",
       [n.data["message"] for r in runs for n in r.notifications],
-      ["Charging for the 14:00 DTEK outage at 60 A "
+      ["Mains is back: charging for the 14:00 DTEK outage at 60 A "
        "(battery 40%, night tariff too short or past, charging now)."])
 check("... title and channel",
       [(n.data["title"], n.data["data"]) for r in runs for n in r.notifications],
-      [("\U0001f50b Outage pre-charge started", {"channel": "Outage pre-charge"})])
-h = started_house(state="waiting_night")
-check("waiting_night -> charging -> notifies",
-      len(start_msgs(h, h.change(PLAN, "charging", **CHARGING))), 1)
-h = started_house(state="charging")
-h.change(PLAN, **CHARGING)
-check("charging -> charging (re-target) -> nothing",
-      start_msgs(h, h.change(PLAN, current=40, until=at(2, "13:00").isoformat())), [])
+      [("🔋 Outage pre-charge started", {"channel": "Outage pre-charge"})])
+# 05.11 00:43: the pack drained under 99 % in the dark and the plan went
+# full -> charging, which pinged at night with no mains to charge from.
+for frm in ("full", "idle", "waiting_night", "unknown"):
+    h = started_house(state=frm)
+    check("%s -> charging in the dark -> nothing" % frm,
+          start_msgs(h, h.change(PLAN, "charging", **CHARGING)), [])
+    h = started_house(state=frm)
+    h.change(GRID, "off")
+    check("%s -> charging with mains on -> nothing (only mains back pings)" % frm,
+          start_msgs(h, h.change(PLAN, "charging", **CHARGING)), [])
+for st in ("holding", "full", "idle", "waiting_night", "off"):
+    check("mains back, plan %s -> nothing" % st, mains_back(started_house(state=st)), [])
 h = House(NOON)
-check("entity appears already charging (no from_state) -> nothing",
-      start_msgs(h, h.change(PLAN, "charging", **CHARGING)), [])
-h = started_house(state="unknown")
-check("unknown -> charging (e.g. after a reload) -> notifies",
-      len(start_msgs(h, h.change(PLAN, "charging", **CHARGING))), 1)
+h.set(GRID, "on")
+h.set(PLAN, "charging", **CHARGING)
+check("a 10 s blip -> nothing", mains_back(h, timedelta(seconds=10)), [])
+h = House(NOON)
+h.set(GRID, "on")
+h.set(PLAN, "charging", **CHARGING)
+check("exactly 20 s -> one line", len(mains_back(h, timedelta(seconds=20))), 1)
 h = started_house()
+h.change(GRID, "unavailable")
+check("unavailable -> off (an ESP reconnect) -> nothing", mains_back(h), [])
+h = started_house()
+check("plan re-targets in the dark -> nothing",
+      start_msgs(h, h.change(PLAN, current=40, until=at(2, "13:00").isoformat())), [])
 check("until in UTC -> the local 14:00",
-      start_msgs(h, h.change(PLAN, "charging",
-                             **dict(CHARGING, until="2026-11-02T12:00:00+00:00")))[0][:22],
-      "Charging for the 14:00")
-h = started_house(soc="unavailable")
+      mains_back(started_house(**dict(CHARGING, until="2026-11-02T12:00:00+00:00")))[0][:42],
+      "Mains is back: charging for the 14:00 DTEK")
 check("SOC unavailable -> the line says 'battery 0%' (float(0) default)",
-      "(battery 0%," in start_msgs(h, h.change(PLAN, "charging", **CHARGING))[0], True)
-h = started_house()
-check("idle -> full -> nothing", start_msgs(h, h.change(PLAN, "full")), [])
-h = started_house(state="holding")
-check("holding -> charging (dipped below 95%) -> nothing",
-      start_msgs(h, h.change(PLAN, "charging", **CHARGING)), [])
-h = started_house(state="charging")
-check("charging -> holding -> nothing", start_msgs(h, h.change(PLAN, "holding")), [])
-
-h = started_house()
+      "(battery 0%," in mains_back(started_house(soc="unavailable"))[0], True)
 check("emergency: says so, with DTEK's end and the amps",
-      start_msgs(h, h.change(PLAN, "charging", **dict(CHARGING, emergency=True,
-                                                     until=at(2, "21:00").isoformat()))),
-      ["DTEK emergency outage on record until 21:00: on grid, charging at 60 A (battery 40%)."])
-h = started_house()
-h.set("binary_sensor.grid_down", "on")
-check("emergency posted with the lights out: does not claim the grid",
-      start_msgs(h, h.change(PLAN, "charging", **dict(CHARGING, emergency=True,
-                                                     until=at(2, "21:00").isoformat()))),
-      ["DTEK emergency outage on record until 21:00: no mains now, the inverter charges "
-       "at 60 A the moment it is back (battery 40%)."])
+      mains_back(started_house(**dict(CHARGING, emergency=True,
+                                      until=at(2, "21:00").isoformat()))),
+      ["Mains is back with a DTEK emergency outage on record until 21:00: "
+       "charging at 60 A (battery 40%)."])
+check("Ukrenergo emergency: says so, no made-up end time",
+      mains_back(started_house(**dict(CHARGING, emergency=True,
+                                      emergency_source="yasno"))),
+      ["Mains is back during Ukrenergo emergency outages: "
+       "charging at 60 A (battery 40%)."])
 
 print("DST nights (were known bugs, fixed 2026-10-02)")
 # The plan adds and subtracts datetimes that share now()'s ZoneInfo, which

@@ -1,0 +1,48 @@
+# Prints
+
+Things we design and 3D-print for the house that belong to no other project. A printed part that serves a project lives in that project instead, such as an enclosure.
+
+Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, where each size is a named parameter. The printer is a Bambu Lab P2S (256 × 256 × 256 mm bed).
+
+## Prints
+
+| Print | What it is | Model | Doc |
+|---|---|---|---|
+| Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
+| Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
+
+## Layout
+
+```text
+Prints/
+├── README.md            this file
+├── tools/               scripts for every print
+├── docs/<print>.md      one doc per print: what it is, sizes, how to print and assemble
+└── <Print>/             one folder per print
+    ├── <print>.scad     the model
+    ├── bambu.json       per-print Bambu Studio P2S settings packaged into every .3mf
+    ├── <Name>.3mf       optional: the saved Bambu Studio project, ready to reprint
+    └── out/             render output (STLs, pre-configured .3mf files, PNG views), git-ignored
+```
+
+## Toolchain
+
+- **OpenSCAD:** a 2025+ nightly with the Manifold backend. It is about 20× faster than 2021.01.
+- **BOSL2:** cloned into your OpenSCAD `libraries` folder.
+  - If Documents is redirected (OneDrive), point `OPENSCADPATH` at that folder.
+- **Bambu Studio 3MF packaging:** every deliverable `.3mf` embeds optimal Bambu Lab P2S (0.4 mm nozzle) slicer settings — printer, bed type, filament profiles/temperatures/volumetric flow, layer height, wall generator/loops/widths, infill, shell layers, and multi-plate grid layout — via `tools/bambu_3mf.py` (using `tools/p2s_project_base.json` and `<Print>/bambu.json`), never bare geometry-only `.3mf` files from OpenSCAD.
+  - **One unified multi-plate `.3mf` per project:** prefer one project `.3mf` containing all plates (test coupons grouped together on Plate 1 alongside production and spare plates) over multiple separate `.3mf` files. When `<Print>/bambu.json` defines `project_plates`, `tools/scad_render.ps1` keeps STLs as intermediate geometry and automatically rebuilds the single multi-plate `<Print>/out/<project_out>` once all plate STLs exist (pass `-Standalone3mf` only if you specifically want a single-part `.3mf`).
+  - You can also rebuild a project directly with `python tools/bambu_3mf.py --project <Print>/bambu.json --out <Print>/out/<Name>.3mf`.
+  - When importing raw STLs manually or verifying full system defaults, slice in the Bambu Studio GUI (the CLI does not apply system printer profiles unless they are embedded in the `.3mf`).
+
+## Tools
+
+| Script | What it does | Changes anything live? |
+|---|---|---|
+| [`tools/scad_render.ps1`](tools/scad_render.ps1) | Renders one part of a `.scad` to STL, automatically updates the multi-plate project `.3mf` (or writes a standalone `.3mf` for single-plate prints / `-Standalone3mf`), and writes four PNG views (`iso`, `top`, `front`, `side`) in `out/`. Fails on any OpenSCAD warning. Example: `tools/scad_render.ps1 RibbonBox/ribbon_box.scad -Part plate_pla` | No |
+| [`tools/bambu_3mf.py`](tools/bambu_3mf.py) | Packages single STLs or multi-plate/multi-object `<Print>/bambu.json` projects into Bambu Studio `.3mf` files with embedded P2S slicer settings (`tools/p2s_project_base.json` + overrides). | No |
+
+## Docs
+
+- [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
+- [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning

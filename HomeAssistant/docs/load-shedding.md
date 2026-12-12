@@ -26,8 +26,13 @@ it reads the same under the light theme; `tools/test_power_cards.js` holds every
 text colour to 4.5:1.
 
 The hero's pill and glow say the state: grey **Off**, green **Standing by**
-(grid up, so nothing will fire), red **Armed** (grid down, on battery). Under it,
-the battery bar shows the battery against the steps:
+(grid up, so nothing will fire), red **Armed** (the house on battery). Arming
+follows `binary_sensor.house_on_battery`; the **Grid** tile says what the mains
+itself is doing, from `binary_sensor.grid_down` and the inverter's
+`grid_voltage_in_range`: red **down** (no mains), amber **unsafe** (mains outside
+185–250 V under protection), amber **returning** (back in range, the inverter's
+5 steady minutes still running), green **up**. Under it, the battery bar shows
+the battery against the steps:
 
 - the **fill** is green above every step, amber between the highest and the
   lowest, red at or below the lowest; a white marker gives the level;
@@ -95,6 +100,14 @@ protection off does not count: the house still runs on it. The master switch is
   engine checks this when it decides, and again right before it acts. The
   editor says so under every device ("Applies only while it is on…"), and a
   step that would switch an off device on carries an "only while on" note.
+- **A meter can only add an "off".** The other half of the rule: when the
+  device itself reports `off` but its meter reads running (an IR "off" that did
+  not take), only a step that switches it off (`turn_off`, or HVAC mode off)
+  runs. Fan only, a setpoint or a dim on a device that reports off would switch
+  it on, so they never run — in the decision, and again right before acting.
+  On 7 Nov the bedroom A/C was off, its plug's 6–7 W standby pulse (above the
+  5 W standby threshold) read as "running" at the minute the outage was
+  evaluated, and a 100 % fan-only test step woke it up.
 
 Rules live in `sensor.load_shedding_config`, a trigger-based template sensor
 that HA restores across restarts. The panel writes them only through
@@ -116,6 +129,26 @@ cut in either of two cases:
 - `online` (the IR bridge) is down.
 
 When the grid returns, the plug comes back on first, then the device.
+
+## Waiting for a cycle to finish: `wait_idle`
+
+Optional, per device, for appliances like a fridge or chest freezer that should
+finish a compressor or defrost cycle before an off step cuts power:
+
+```json
+"wait_idle": { "sensor": "sensor.fridge_plug_power", "below": 5 }
+```
+
+- When `sensor` is a `binary_sensor.*`, off steps wait until its state is
+  `off`.
+- Otherwise `sensor` is read as watts and off steps wait until it is at or below
+  `below` (default `5` W). An `unknown` or `unavailable` reading counts as busy
+  so a dropped sensor never cuts a running compressor.
+- Checked both in the 1-minute evaluation and again right before `load_shed_apply`
+  acts. Non-off steps (such as dimming or raising a setpoint) are not delayed.
+- One-step-ahead warnings (`warn_margin`) still fire on schedule while the
+  appliance is busy, and holds / **Keep on** behave as usual: once a hold
+  expires, the step still waits until the sensor reads idle.
 
 ## Warned one step ahead, and holding a device
 

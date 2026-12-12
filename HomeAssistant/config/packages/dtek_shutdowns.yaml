@@ -118,6 +118,7 @@ command_line:
         - street_outages
         - street_houses
         - schedule_in_effect
+        - schedule_source
         - schedule_update
         - now_state
         - today
@@ -160,7 +161,7 @@ command_line:
         # that was withdrawn.
         - windows
         # The home page's announcement popup: DTEK's title and text verbatim,
-        # which part of the country it names (city, region, other), and
+        # which place it names (city, region, country, other), and
         # whether it says Ukrenergo's emergency outages are on here now. See
         # binary_sensor.dtek_emergency_shutdowns for what that flag is worth.
         - banner_title
@@ -171,6 +172,35 @@ command_line:
         # failed read keeps the last banner, so these two say how old it is.
         - banner_checked_at
         - banner_error
+        # YASNO's public status for our queue (ScheduleApplies,
+        # WaitingForSchedule, NoOutages, EmergencyShutdowns), today and
+        # tomorrow, whether it means emergency outages here now, which queues
+        # it puts under them, and when YASNO / this poll last updated it. Read
+        # even when the DTEK poll fails. See yasno_verdict() in dtek_poll.py.
+        - yasno_status_today
+        - yasno_status_tomorrow
+        - yasno_emergency
+        - yasno_emergency_queues
+        - yasno_updated_on
+        - yasno_checked_at
+        - yasno_error
+        # YASNO's notice for the area (settings.startupModalMessage): the
+        # popup its Dnipro outage page opens with, verbatim, judged by the
+        # banner's rules. It carries city-only emergencies the per-queue
+        # status above does not (11.11.2026). Own checked_at and error.
+        - yasno_notice_text
+        - yasno_notice_scope
+        - yasno_notice_emergency
+        - yasno_notice_checked_at
+        - yasno_notice_error
+        # Compact per-queue today/tomorrow/YASNO map across every active DTEK
+        # queue (e.g. 1.1..18.1), so the dashboard map inspects any queue with
+        # zero extra polls.
+        - all_queues
+        - outage_source
+        - bot_checked_at
+        - bot_connected
+        - bot_error
         - fetched_at
         - stale
         - error
@@ -190,6 +220,7 @@ template:
         attributes:
           reason: "{{ state_attr('sensor.dtek_shutdowns', 'outage_reason') }}"
           started: "{{ state_attr('sensor.dtek_shutdowns', 'outage_start') }}"
+          source: "{{ state_attr('sensor.dtek_shutdowns', 'outage_source') }}"
 
       # Whether stabilisation schedules are being applied at all. False since
       # 24.07.2026 and false at the time of writing — a normal state of the
@@ -228,37 +259,76 @@ template:
           error: "{{ state_attr('sensor.dtek_shutdowns', 'error') }}"
           last_poll: "{{ state_attr('sensor.dtek_shutdowns', 'fetched_at') }}"
 
-      # Ukrenergo's emergency outages, announced for this city or region.
+      # Ukrenergo's emergency outages, in force for this address now.
       #
-      # DTEK announces these ONLY in the home page's popup, which no AJAX
-      # answer carries, and they leave this address's own record blank: on
-      # 01.11.2026 the city was under them while dtek_outage_now said off. So
-      # this is the one place that says "the schedule does not apply now".
+      # They leave this address's own DTEK record blank (on 01.11.2026 the
+      # city was under them while dtek_outage_now said off), so three other
+      # sources decide, any one enough:
+      #   * YASNO's public per-queue status (yasno_emergency): our queue's
+      #     today.status is exactly EmergencyShutdowns. The main source since
+      #     DTEK's CDN started answering the home page with a bot check
+      #     (03.11.2026).
+      #   * YASNO's notice (yasno_notice_emergency), the popup its Dnipro
+      #     outage page opens with, judged by the banner's rules below. On
+      #     11.11.2026 it said "У м. Дніпро застосовуються екстрені
+      #     відключення" while every queue read ScheduleApplies: the status
+      #     covers the whole region, which still ran schedules. Reported as
+      #     source `yasno` too.
+      #   * DTEK's home-page popup (banner_emergency), when it can be read:
+      #     banner_emergency() counts a sentence only when it is about a place
+      #     that includes us, says the outages are on now, and has none of the
+      #     advice/history/all-clear words.
       #
       # Built to miss rather than to cry wolf, because an alert hangs off it:
-      #   * dtek_poll.py's banner_emergency() counts a sentence only when it
-      #     names this city or region, says the outages are on now, and has
-      #     none of the advice/history/all-clear words. A country-wide notice
-      #     shows on the dashboard and never turns this on.
+      #   * each source counts only while it was read in the last 20 minutes;
+      #     with neither fresh this is unavailable, not on. A stale "on" from a
+      #     fetch that keeps failing is exactly the false alarm to avoid.
+      #     yasno_error / yasno_notice_error / banner_error say why.
       #   * delay_on: two polls in a row must agree. One odd read is not news.
-      #   * unavailable, not on, once the banner has not been read for 20
-      #     minutes: a stale "on" from a fetch that keeps failing is exactly
-      #     the false alarm this is guarding against. dtek_data_stale and
-      #     banner_error say why.
       - name: "DTEK emergency shutdowns"
         unique_id: dtek_emergency_shutdowns
         device_class: problem
         icon: mdi:flash-alert-outline
         availability: >-
-          {% set t = state_attr('sensor.dtek_shutdowns', 'banner_checked_at') %}
-          {{ states('sensor.dtek_shutdowns') not in ['unknown', 'unavailable']
-             and t is not none and as_datetime(t) is not none
-             and now() - as_datetime(t) < timedelta(minutes=20) }}
+          {% set ns = namespace(fresh=false) %}
+          {% for k in ['yasno_checked_at', 'yasno_notice_checked_at', 'banner_checked_at'] %}
+            {% set t = state_attr('sensor.dtek_shutdowns', k) %}
+            {% if t is not none and as_datetime(t) is not none
+                  and now() - as_datetime(t) < timedelta(minutes=20) %}
+              {% set ns.fresh = true %}
+            {% endif %}
+          {% endfor %}
+          {{ states('sensor.dtek_shutdowns') not in ['unknown', 'unavailable'] and ns.fresh }}
         state: >-
-          {{ state_attr('sensor.dtek_shutdowns', 'banner_emergency') | bool(false) }}
+          {% set ns = namespace(on=false) %}
+          {% for k in ['yasno', 'yasno_notice', 'banner'] %}
+            {% set t = state_attr('sensor.dtek_shutdowns', k ~ '_checked_at') %}
+            {% if t is not none and as_datetime(t) is not none
+                  and now() - as_datetime(t) < timedelta(minutes=20)
+                  and state_attr('sensor.dtek_shutdowns', k ~ '_emergency') | bool(false) %}
+              {% set ns.on = true %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.on }}
         delay_on:
           minutes: 10
         attributes:
+          # Which fresh source says so: yasno (its queue status or its
+          # notice), banner, both, or none.
+          source: >-
+            {% set ns = namespace(out=[]) %}
+            {% for src, k in [('yasno', 'yasno'), ('yasno', 'yasno_notice'), ('banner', 'banner')] %}
+              {% set t = state_attr('sensor.dtek_shutdowns', k ~ '_checked_at') %}
+              {% if src not in ns.out and t is not none and as_datetime(t) is not none
+                    and now() - as_datetime(t) < timedelta(minutes=20)
+                    and state_attr('sensor.dtek_shutdowns', k ~ '_emergency') | bool(false) %}
+                {% set ns.out = ns.out + [src] %}
+              {% endif %}
+            {% endfor %}
+            {{ 'both' if ns.out | length == 2 else (ns.out | first if ns.out else 'none') }}
+          queue: "{{ state_attr('sensor.dtek_shutdowns', 'queue') }}"
+          yasno_status: "{{ state_attr('sensor.dtek_shutdowns', 'yasno_status_today') }}"
+          yasno_checked_at: "{{ state_attr('sensor.dtek_shutdowns', 'yasno_checked_at') }}"
           scope: "{{ state_attr('sensor.dtek_shutdowns', 'banner_scope') }}"
           title: "{{ state_attr('sensor.dtek_shutdowns', 'banner_title') }}"
           text: "{{ state_attr('sensor.dtek_shutdowns', 'banner_text') }}"
@@ -432,7 +502,7 @@ automation:
   # now() re-renders this every minute, and the false->true edge means it fires
   # once per window rather than once a minute for fifteen minutes.
   - id: dtek_outage_starting_soon
-    alias: '❌ Alert: Scheduled outage in 15 min'
+    alias: '⚠️ Alert: Scheduled outage in 15 min'
     mode: single
     trigger:
       - platform: template
@@ -456,7 +526,7 @@ automation:
             DTEK queue {{ states('sensor.dtek_queue') }} is scheduled off {{ window_line }}. {{ battery_line }}
       - service: notify.household
         data:
-          title: '❌ Alert: Scheduled outage in 15 min'
+          title: '⚠️ Alert: Scheduled outage in 15 min'
           message: "{{ message }}"
           data:
             ttl: 0
@@ -464,7 +534,7 @@ automation:
             channel: DTEK emergency starts
       - service: notify.persistent_notification
         data:
-          title: '❌ Alert: Scheduled outage in 15 min'
+          title: '⚠️ Alert: Scheduled outage in 15 min'
           message: "{{ message }}"
 
   # Fifteen minutes of warning before the power comes back.
@@ -541,6 +611,17 @@ automation:
   # would announce the same outage twice, and one just before it would hide
   # it. unknown/unavailable (a restart) have no attributes and never fire.
   #
+  # A STABILISATION record is the schedule, not news. DTEK files the hourly
+  # schedule's own windows as type 2 (the emergency code) with the reason
+  # "Стабілізаційне відключення (Згідно графіку погодинних відключень)"
+  # (17.10, 03.11, 05.11 01:08, which pinged "DTEK emergency outage" an hour
+  # into a window the 15-min warning had already announced). Such a record is
+  # its own kind, `schedule`, and is silent: appearing, its estimate moving,
+  # passing (dtek_outage_overdue) or clearing (dtek_outage_cleared). Only a
+  # change of KIND is a message -- a stabilisation record turning into a real
+  # emergency, or an emergency DTEK reclassifies as the schedule. The status
+  # trigger has no from/to, so it also fires on a reason-only change.
+  #
   # The second trigger is DTEK moving its restore estimate while the status
   # holds, which it does routinely. Same `tag` throughout, so a revised
   # estimate replaces the earlier notification rather than stacking under it.
@@ -559,24 +640,31 @@ automation:
       - condition: template
         value_template: >-
           {% set outages = ['outage', 'outage_planned', 'outage_emergency'] %}
+          {% set stab = 'стабілізаційн' %}
           {% set f = trigger.from_state %}
           {% set t = trigger.to_state.state if trigger.to_state else none %}
+          {% set t_kind = 'schedule' if t in outages
+                and stab in (trigger.to_state.attributes.get('outage_reason') or '') | lower else t %}
+          {% set fa = f.attributes.get('outage_active') if f else none %}
+          {% set was = f.state if f and f.state in ['ok'] + outages
+                else none if fa is none
+                else 'ok' if not fa
+                else {'1': 'outage_planned', '2': 'outage_emergency'}.get(f.attributes.get('outage_type') | string, 'outage') %}
+          {% set f_kind = 'schedule' if was in outages
+                and stab in (f.attributes.get('outage_reason') or '') | lower else was %}
           {% if trigger.id == 'revised' %}
-            {{ t in outages and f is not none and f.state == t
+            {{ t in outages and t_kind != 'schedule' and f is not none and f.state == t
+               and f_kind == t_kind
                and f.attributes.get('outage_end') is not none
                and trigger.to_state.attributes.get('outage_end') is not none }}
           {% else %}
-            {% set fa = f.attributes.get('outage_active') if f else none %}
-            {% set was = f.state if f and f.state in ['ok'] + outages
-                  else none if fa is none
-                  else 'ok' if not fa
-                  else {'1': 'outage_planned', '2': 'outage_emergency'}.get(f.attributes.get('outage_type') | string, 'outage') %}
-            {{ t in outages and was is not none and was != t }}
+            {{ t in outages and f_kind is not none and f_kind != t_kind
+               and not (t_kind == 'schedule' and f_kind == 'ok') }}
           {% endif %}
     action:
       - variables:
           title: >-
-            {% if trigger.id == 'revised' %}⚠️ DTEK: restore time revised{% else %}⚠️ Alert: {{ {'outage_emergency': 'DTEK emergency outage', 'outage_planned': 'DTEK planned outage'}.get(trigger.to_state.state, 'DTEK reports an outage') }}{% endif %}
+            {% if trigger.id == 'revised' %}⚠️ DTEK: restore time revised{% elif 'стабілізаційн' in (trigger.to_state.attributes.get('outage_reason') or '') | lower %}📅 DTEK: back to the schedule, no longer an emergency{% else %}⚠️ Alert: {{ {'outage_emergency': 'DTEK emergency outage', 'outage_planned': 'DTEK planned outage'}.get(trigger.to_state.state, 'DTEK reports an outage') }}{% endif %}
           reason_line: >-
             {{ state_attr('sensor.dtek_shutdowns', 'outage_reason') or 'Outage' }}
           window_line: >-
@@ -625,13 +713,19 @@ automation:
     trigger:
       - platform: state
         entity_id: sensor.dtek_shutdowns
-        to: 'ok'
+        to:
+          - 'ok'
+          - 'stale'
     condition:
       - condition: template
         value_template: >-
           {% set f = trigger.from_state %}
-          {{ f is not none and (f.state in ['outage', 'outage_planned', 'outage_emergency']
-             or (f.state in ['stale', 'error'] and f.attributes.get('outage_active') is true)) }}
+          {% set t = trigger.to_state %}
+          {{ f is not none and t is not none
+             and (t.state == 'ok' or t.attributes.get('outage_active') is false)
+             and (f.state in ['outage', 'outage_planned', 'outage_emergency']
+                  or (f.state in ['stale', 'error'] and f.attributes.get('outage_active') is true))
+             and 'стабілізаційн' not in (f.attributes.get('outage_reason') or '') | lower }}
     action:
       - variables:
           grid_line: >-
@@ -669,6 +763,8 @@ automation:
           {% set e = state_attr('sensor.dtek_shutdowns', 'outage_end') %}
           {% set d = as_datetime(e) if e else none %}
           {{ state_attr('sensor.dtek_shutdowns', 'outage_active') == true
+             and state_attr('sensor.dtek_shutdowns', 'outage_source') != 'dtek_bot'
+             and 'стабілізаційн' not in (state_attr('sensor.dtek_shutdowns', 'outage_reason') or '') | lower
              and d is not none and d < now() }}
     action:
       - variables:
@@ -780,8 +876,8 @@ automation:
           title: '📅 DTEK schedule changed'
           message: "{{ message }}"
 
-  # Ukrenergo's emergency outages, announced for this city or region in DTEK's
-  # home-page popup -- see binary_sensor.dtek_emergency_shutdowns. Same two
+  # Ukrenergo's emergency outages in force here, from YASNO's per-queue status or
+  # DTEK's home-page popup -- see binary_sensor.dtek_emergency_shutdowns. Same two
   # channels and the same shape as the DTEK outage pair above, one tag, so the
   # "lifted" push replaces the "announced" one on the lock screen.
   #
@@ -799,10 +895,17 @@ automation:
         to: 'on'
     action:
       - variables:
-          # DTEK's own first line, verbatim: it names the place and the cause.
+          # DTEK's own first line, verbatim, when the popup is one of the
+          # sources (it names the place and the cause). Then YASNO's notice
+          # when it is the one saying so, else YASNO's status. Cached texts
+          # can be days old, so each counts only when it is a source now.
           dtek_line: >-
+            {% set src = state_attr('binary_sensor.dtek_emergency_shutdowns', 'source') %}
             {% set t = state_attr('sensor.dtek_shutdowns', 'banner_text') or '' %}
-            {{ (t.split('\n') | first)[:200] }}
+            {% set n = state_attr('sensor.dtek_shutdowns', 'yasno_notice_text') or '' %}
+            {% if src in ['banner', 'both'] and t %}{{ (t.split('\n') | first)[:200] }}
+            {%- elif src in ['yasno', 'both'] and n and state_attr('sensor.dtek_shutdowns', 'yasno_notice_emergency') | bool(false) %}{{ (n.split('\n') | first)[:200] }}
+            {%- else %}YASNO marks queue {{ state_attr('sensor.dtek_shutdowns', 'queue') or '?' }} as under emergency outages.{% endif %}
           grid_line: >-
             {% if is_state('binary_sensor.grid_down', 'on') %}The inverter sees no mains.{% else %}The inverter still sees mains.{% endif %}
           battery_line: >-
@@ -838,7 +941,7 @@ automation:
           grid_line: >-
             {% if is_state('binary_sensor.grid_down', 'on') %}The inverter still sees no mains.{% else %}The inverter sees mains.{% endif %}
           message: >-
-            DTEK no longer announces emergency outages here; schedules apply again where published. {{ grid_line }}
+            Emergency outages are no longer in force here; schedules apply again where published. {{ grid_line }}
       - service: notify.household
         data:
           title: '✅ Alert: Ukrenergo emergency outages lifted'
@@ -852,3 +955,40 @@ automation:
         data:
           title: '✅ Alert: Ukrenergo emergency outages lifted'
           message: "{{ message }}"
+
+  # Wake sensor.dtek_shutdowns immediately when MeterBots catches a push from
+  # @DTEKDniprovskiElektromerezhiBot, instead of waiting up to 5 minutes.
+  - id: dtek_bot_webhook_refresh
+    alias: 'DTEK: refresh on Telegram bot push'
+    mode: queued
+    max: 5
+    trigger:
+      - platform: webhook
+        webhook_id: !secret dtek_bot_webhook_id
+        allowed_methods:
+          - POST
+        local_only: true
+    action:
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_shutdowns
+
+  # Bot-reported outages stay active strictly until their stated outage_end,
+  # then clear on the exact boundary (plus 2s margin for clock skew).
+  - id: dtek_bot_outage_expired
+    alias: 'DTEK: clear expired Telegram bot outage'
+    mode: single
+    trigger:
+      - platform: time
+        at: sensor.dtek_outage_ends_at
+    condition:
+      - condition: template
+        value_template: >-
+          {{ state_attr('sensor.dtek_shutdowns', 'outage_source') == 'dtek_bot'
+             and state_attr('sensor.dtek_shutdowns', 'outage_active') == true }}
+    action:
+      - delay:
+          seconds: 2
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_shutdowns

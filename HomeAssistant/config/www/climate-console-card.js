@@ -94,9 +94,9 @@ const CARD = "climate-console-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.5.2";
+const VERSION = "1.7.0";
 
-const TABS = ["rooms", "hall", "bedroom"];
+const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
 /* --- palette ---------------------------------------------------------------
  *
@@ -173,6 +173,22 @@ const MODE_ACC = {
 const ACC_UNKNOWN = {
   c: "#5c616b", soft: "#1c2024", glow: "#00000000",
   bg: "linear-gradient(180deg, #17191c 0%, #121517 100%)",
+};
+/*
+ * Air purifier hero accents, keyed by air quality rather than HVAC action:
+ * mint when clean, green when good, amber when moderate, coral when poor.
+ */
+const PUR_ACC = {
+  excellent: { c: "#4ad6c0", soft: "#0f3733", glow: "#4ad6c055",
+    bg: "radial-gradient(130% 150% at 12% -10%, #114a43 0%, #152422 45%, #14181b 100%)" },
+  good: { c: "#5bd48a", soft: "#14321f", glow: "#5bd48a55",
+    bg: "radial-gradient(130% 150% at 12% -10%, #154527 0%, #15211b 45%, #14181b 100%)" },
+  moderate: { c: "#e3b341", soft: "#3a2c0c", glow: "#e3b34155",
+    bg: "radial-gradient(130% 150% at 12% -10%, #523b10 0%, #262015 45%, #14181b 100%)" },
+  poor: { c: "#f2664a", soft: "#3a1a14", glow: "#f2664a55",
+    bg: "radial-gradient(130% 150% at 12% -10%, #5a2117 0%, #291817 45%, #14181b 100%)" },
+  off: ACC.off,
+  unknown: ACC_UNKNOWN,
 };
 
 /*
@@ -267,6 +283,27 @@ const DEFAULTS = {
   plug_countdown: "number.0xa4c13820fe9ec412_countdown",
   plug_outage_memory: "select.0xa4c13820fe9ec412_power_outage_memory",
   plug_indicator: "select.0xa4c13820fe9ec412_indicator_mode",
+
+  // --- bedroom air purifier: xiaomi_miot (local LAN) -----------------------
+  pur_fan: "fan.air_purifier",
+  pur_pm25: "sensor.air_purifier_pm25",
+  pur_pm1: "sensor.air_purifier_pm1",
+  pur_pm10: "sensor.air_purifier_pm10",
+  pur_aqi: "sensor.air_purifier_air_quality",
+  pur_temp: "sensor.air_purifier_temperature",
+  pur_hum: "sensor.air_purifier_humidity",
+  pur_filter: "sensor.air_purifier_filter_life",
+  pur_filter_left: "sensor.air_purifier_filter_left_time",
+  pur_filter_used: "sensor.air_purifier_filter_used_time",
+  pur_rpm: "sensor.air_purifier_motor_rpm",
+  pur_fault: "sensor.air_purifier_fault",
+  pur_fav_level: "select.air_purifier_favorite_level",
+  pur_brightness: "select.air_purifier_screen_brightness",
+  pur_uv: "switch.air_purifier_uv",
+  pur_anion: "switch.air_purifier_anion",
+  pur_screen: "switch.air_purifier_screen",
+  pur_buzzer: "switch.air_purifier_buzzer",
+  pur_child_lock: "switch.air_purifier_child_lock",
 };
 
 /*
@@ -303,6 +340,17 @@ const BED_FEATURES = [
   ["Screen display alternate", "screen_display_alternate"],
   ["Prompt tone", "prompt_tone"],
 ];
+
+const PUR_FEATURES = [
+  ["UV sterilization", "pur_uv", "pf_uv"],
+  ["Ionizer", "pur_anion", "pf_anion"],
+  ["Screen display", "pur_screen", "pf_screen"],
+  ["Prompt tone", "pur_buzzer", "pf_buzzer"],
+  ["Child lock", "pur_child_lock", "pf_child_lock"],
+];
+const PUR_MODE_LABEL = { Auto: "Auto", Sleep: "Sleep", Favorite: "Favorite", None: "Manual" };
+const PUR_SPEEDS = [["33", "Level 1"], ["67", "Level 2"], ["100", "Level 3"]];
+const PUR_BRIGHT = ["Off", "Dim", "Normal"];
 
 /*
  * Mode and fan ids differ between the two units -- the MQTT climate entity
@@ -344,6 +392,10 @@ const FALLBACK = {
     fans: ["silent", "low", "medium", "high", "full", "auto"],
     swings: ["off", "vertical", "horizontal", "both"],
     min: 16, max: 30, step: 0.5,
+  },
+  pur: {
+    modes: ["Auto", "Sleep", "Favorite", "None"],
+    bright: ["Dim", "Normal"],
   },
 };
 
@@ -465,7 +517,7 @@ const SENT_GRACE = 10000;
  */
 const HELP = {
   // --- rooms tab ---
-  range: "Shows that window, ending now, on both room charts.\n"
+  range: "Shows that window, ending now, on the chart.\n"
     + "E.g. 3 h and 24 h draw raw readings; 7 d and 30 d use hourly statistics.\n"
     + "Tap: also brings a zoomed or panned chart back to live.",
   comfort: "The room judged on temperature and humidity separately; both can complain.\n"
@@ -679,6 +731,81 @@ const HELP = {
   f_prompt_tone: "The beep the unit gives when it takes a command.\n"
     + "E.g. off so a setpoint change at night does not wake anyone.\n"
     + "Tap: toggles. Tap the name: opens the switch.",
+
+  // --- bedroom: the air purifier -------------------------------------------
+  purUnit: "The bedroom Xiaomi Smart Air Purifier 6 over local LAN (UDP miio).\n"
+    + "E.g. Auto at 4 μg/m³: runs quietly on low RPM until dust climbs.",
+  purMode: "The operating mode the purifier reports.\n"
+    + "E.g. Auto lets the PM2.5 sensor pick RPM; Favorite holds your 0–11 level.",
+  purDial: "Live PM2.5 concentration (μg/m³); the arc and glow shift from mint to coral.\n"
+    + "E.g. 4 μg/m³ is excellent; above 35 μg/m³ turns amber and 75+ coral.",
+  purSub: "Live PM1, PM10 and motor RPM reported by the purifier.\n"
+    + "E.g. PM1 4 · PM10 1 · 380 rpm: baseline circulation in Auto mode.",
+  purPower: "Turns the air purifier on or off over the LAN.\n"
+    + "E.g. Off stops the fan while keeping sensors and Wi-Fi reachable.",
+  purFavStep: "Steps Favorite fan speed (0–11) by one; switches to Favorite if needed.\n"
+    + "E.g. tap + from level 5 to 6 for stronger air flow without max noise.",
+  purAqiBadge: "Overall air-quality verdict from the purifier's particle sensor.\n"
+    + "E.g. Excellent under 12 μg/m³; turns Good, Moderate or Poor as dust rises.",
+  purLink: "Whether the purifier answers local LAN polls over Xiaomi Miot.\n"
+    + "E.g. Local LAN while reachable on Wi-Fi; Offline if unplugged.",
+  purModeBtn: "Sets the purifier operating mode over the LAN.\n"
+    + "E.g. Sleep dims noise overnight; Favorite uses the 0–11 slider below.",
+  purSpeedBtn: "Sets manual fan speed (Level 1, 2 or 3) directly.\n"
+    + "E.g. Level 3 clears cooking smoke or 3D-printer fumes quickly.",
+  purFavFine: "Fine fan level (0–11) used when the mode is set to Favorite.\n"
+    + "E.g. drag to level 6 and release: one command sets the target speed.",
+  purScreenBtn: "Sets the front OLED ring and display brightness, or switches it off.\n"
+    + "E.g. Off keeps the bedroom completely dark while sleeping.",
+  purTrack: "PM2.5 (solid) and PM1 (dashed) over the window; hover, drag or zoom.\n"
+    + "E.g. scroll in on a 3D-printer spike to inspect exact values and times.\n"
+    + "Double-click, or pick a range, to go back to live.",
+  zoomOut: "Widens the chart time window by 2x to show more history.\n"
+    + "E.g. step out from 3 h to 6 h, 12 h or a full 30-day overview.",
+  zoomIn: "Narrows the chart time window by 2x around the live edge or center.\n"
+    + "E.g. zoom in on a PM2.5 spike to see minute-by-minute sensor readings.",
+  zoomReset: "Returns a zoomed or panned chart back to the live preset window.\n"
+    + "E.g. restores the live 24 h view after inspecting an earlier spike.",
+  purStatSeries: "Particle series plotted on the chart, in the colour of its dot.\n"
+    + "E.g. mint is PM2.5 (<= 2.5 μm), muted grey is PM1 (<= 1 μm).\n"
+    + "Tap: opens this sensor's Home Assistant history.",
+  purFilterBar: "Remaining HEPA + activated carbon filter life as a percentage.\n"
+    + "E.g. 100 % on a new filter; replace once it drops below 15 %.",
+  purFilterLeft: "Estimated remaining filter hours reported by the purifier.\n"
+    + "E.g. counts down toward zero based on fan speed and particle load.",
+  purFilterUsed: "Total hours accumulated on the current filter cartridge.\n"
+    + "E.g. resets to zero when the filter replacement button is pressed.",
+  purRpm: "Live brushless fan motor speed in revolutions per minute.\n"
+    + "E.g. about 380 rpm in quiet Auto idle; over 1000 rpm at high load.",
+  purFault: "Hardware or filter-door fault reported by the purifier; dash when clear.\n"
+    + "E.g. a red warning here points to a jammed fan or unseated filter cover.",
+  purPm25: "Fine particulate matter (<= 2.5 μm) measured by the laser sensor.\n"
+    + "E.g. under 12 μg/m³ is clean indoor air; spikes during cooking.",
+  purPm1: "Ultrafine particulate matter (<= 1 μm), including smoke and fumes.\n"
+    + "E.g. rises quickly when the 3D printer opens after a hot job.",
+  purPm10: "Coarser dust and pollen particles (<= 10 μm).\n"
+    + "E.g. climbs when a window is open or bedding is shaken out.",
+  purAqi: "Air quality category derived on-device from PM2.5.\n"
+    + "E.g. Excellent, Good, Moderate or Poor matching the OLED ring.",
+  purTemp: "Air temperature measured by the purifier's built-in sensor.\n"
+    + "E.g. tracks the bedroom air near the printer cabinet.",
+  purHum: "Relative humidity measured by the purifier's built-in sensor.\n"
+    + "E.g. 40–60 % is comfortable; drops below 40 % with winter heating.",
+  pf_uv: "Switches the internal UVC lamp that sanitises air passing the filter.\n"
+    + "E.g. on continuously for germicidal treatment; no visible glow outside.\n"
+    + "Tap: toggles. Tap the name: opens the switch.",
+  pf_anion: "Switches the negative ion generator that helps particles settle.\n"
+    + "E.g. on for fresher-feeling air alongside HEPA filtration.\n"
+    + "Tap: toggles. Tap the name: opens the switch.",
+  pf_screen: "Switches the purifier's front OLED screen and AQI ring on or off.\n"
+    + "E.g. off at night to eliminate all light from the cabinet.\n"
+    + "Tap: toggles. Tap the name: opens the switch.",
+  pf_buzzer: "Switches the chime played on button presses and mode changes.\n"
+    + "E.g. off so remote changes from Home Assistant stay silent.\n"
+    + "Tap: toggles. Tap the name: opens the switch.",
+  pf_child_lock: "Locks the physical touch buttons on the purifier's body and screen.\n"
+    + "E.g. on so pets or accidental brushes cannot change mode or power.\n"
+    + "Tap: toggles. Tap the name: opens the switch.",
 };
 
 /* --- charts --------------------------------------------------------------- */
@@ -708,6 +835,11 @@ const GRID_LINES = 5;
 const CHARTS = [
   { id: "tc", title: "Temperature", unit: "°C", field: "temp", prefix: "t-", dec: 1, pad: 0.4, minSpan: 3 },
   { id: "hc", title: "Humidity", unit: "%", field: "hum", prefix: "h-", dec: 1, pad: 2, minSpan: 8 },
+];
+
+const PUR_SERIES = [
+  { key: "pm25", name: "PM2.5", color: "#4ad6c0", field: "pur_pm25" },
+  { key: "pm1", name: "PM1", color: MUTED, field: "pur_pm1" },
 ];
 
 /*
@@ -912,6 +1044,15 @@ ha-card {
   background: transparent; color: ${MUTED}; transition: background .15s, color .15s; user-select: none; }
 .seg[data-on="1"] { background: #262d33; color: ${TXT}; }
 .seg:hover { color: ${TXT}; }
+.ch-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.segs.sm { gap: 3px; padding: 3px; border-radius: 8px; background: ${WELL}; }
+.segs.sm .seg { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
+.zbtns { display: flex; align-items: center; gap: 4px; }
+.zbtn { padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+  user-select: none; background: ${WELL}; border: 1px solid ${EDGE}; color: ${TXT2};
+  transition: background .15s, color .15s, border-color .15s, opacity .15s; }
+.zbtn:hover { background: #262d33; color: ${TXT}; border-color: #39404a; }
+.zbtn[data-live="1"] { opacity: .4; cursor: default; pointer-events: none; }
 
 /* --- panels -------------------------------------------------------------- */
 .panel { background: ${PANEL}; border: 1px solid ${EDGE}; border-radius: 14px; padding: 18px 20px; }
@@ -1200,6 +1341,13 @@ ha-card {
 .feat-l, .hero-t .h1[data-more], .badge[data-more], .dial-s[data-more] { cursor: pointer; }
 .hero-t .h1[data-more]:hover, .dial-s[data-more]:hover { text-decoration: underline;
   text-decoration-color: ${DIM}; text-underline-offset: 3px; }
+.dial-u.sm { font-size: 14px; }
+.fcard { background: ${WELL}; border: 1px solid ${EDGE}; border-radius: 10px; padding: 12px 13px;
+  margin-bottom: 12px; cursor: pointer; }
+.fcard:hover { border-color: #39404a; }
+.fcard-hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.fbar { height: 7px; border-radius: 7px; background: #22282c; overflow: hidden; }
+.fbar > div { height: 100%; width: 0; border-radius: 7px; transition: width .4s, background .3s; }
 
 @container cccard (max-width: 560px) {
   .room-f { grid-template-columns: 1fr; }
@@ -1359,9 +1507,16 @@ class ClimateConsoleCard extends HTMLElement {
     if (on && arc) arc.setAttribute("stroke", "url(#" + pfx + "-fxg)");
     const ring = q("fxring");
     if (ring) {
-      const comp = this._state(pfx === "hall" ? c.hall_compressor : c.bed_compressor) === "on";
-      ring.classList.toggle("on", on && comp);
+      const onUnit = pfx === "pur"
+        ? this._state(c.pur_fan) === "on"
+        : this._state(pfx === "hall" ? c.hall_compressor : c.bed_compressor) === "on";
+      ring.classList.toggle("on", on && onUnit);
       ring.setAttribute("stroke", acc.c);
+      if (pfx === "pur") {
+        const rpm = this._num(c.pur_rpm);
+        const sec = rpm !== null ? Math.max(6, Math.min(26, 26 - (rpm / 1500) * 20)) : 20;
+        ring.style.animationDuration = sec.toFixed(1) + "s";
+      }
     }
   }
 
@@ -1377,7 +1532,7 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   getCardSize() {
-    return { rooms: 32, hall: 30, bedroom: 34 }[this._config ? this._config.tab : "rooms"];
+    return { rooms: 32, hall: 30, bedroom: 34, purifier: 28 }[this._config ? this._config.tab : "rooms"];
   }
 
   static getStubConfig() {
@@ -1847,6 +2002,17 @@ class ClimateConsoleCard extends HTMLElement {
           this._syncSegs();
           this._refreshCharts();
           return;
+        case "zoom": {
+          const f = Number(val);
+          if (!this._dom || !Number.isFinite(f) || f <= 0) return;
+          const base = { t0: this._dom.t0, t1: this._dom.t1 };
+          const anchor = !this._view || this._view.follow ? base.t1 : (base.t0 + base.t1) / 2;
+          this._zoomFrom(base, anchor, f);
+          return;
+        }
+        case "zoom-reset":
+          this._resetView();
+          return;
         case "mode":
           this._call("climate", "set_hvac_mode", { entity_id: ent, hvac_mode: val });
           return;
@@ -1922,6 +2088,43 @@ class ClimateConsoleCard extends HTMLElement {
         case "script":
           this._call("script", "turn_on", { entity_id: ent });
           return;
+        case "pur-power":
+          if (this._state(ent) === "on") this._call("fan", "turn_off", { entity_id: ent });
+          else this._call("fan", "turn_on", { entity_id: ent });
+          return;
+        case "pur-mode":
+          if (this._state(ent) === "off") this._call("fan", "turn_on", { entity_id: ent });
+          this._call("fan", "set_preset_mode", { entity_id: ent, preset_mode: val });
+          return;
+        case "pur-speed":
+          if (this._state(ent) === "off") this._call("fan", "turn_on", { entity_id: ent });
+          this._call("fan", "set_percentage", { entity_id: ent, percentage: Number(val) });
+          return;
+        case "pur-bright": {
+          const c = this._config;
+          if (val === "Off") {
+            this._call("switch", "turn_off", { entity_id: c.pur_screen });
+          } else {
+            if (this._state(c.pur_screen) !== "on") this._call("switch", "turn_on", { entity_id: c.pur_screen });
+            this._call("select", "select_option", { entity_id: c.pur_brightness, option: val });
+          }
+          return;
+        }
+        case "pur-fav-step": {
+          const c = this._config;
+          const step = Number(val);
+          const cur = this._settle(c.pur_fav_level, this._num(c.pur_fav_level));
+          if (!Number.isFinite(cur) || !Number.isFinite(step)) return;
+          const next = Math.max(0, Math.min(11, Math.round(cur + step)));
+          if (next === cur) return;
+          this._send(c.pur_fav_level, next, cur);
+          this._call("select", "select_option", { entity_id: c.pur_fav_level, option: String(next) });
+          if (this._state(c.pur_fan) === "on" && this._attr(c.pur_fan, "preset_mode") !== "Favorite") {
+            this._call("fan", "set_preset_mode", { entity_id: c.pur_fan, preset_mode: "Favorite" });
+          }
+          this._patch();
+          return;
+        }
         default:
           return;
       }
@@ -2019,6 +2222,7 @@ class ClimateConsoleCard extends HTMLElement {
   _onDialDown(ev) {
     const node = ev.currentTarget;
     const pfx = node.getAttribute("data-dial");
+    if (pfx === "pur") return;
     const c = this._config;
     const ent = pfx === "hall" ? c.hall_climate : c.bed_climate;
     if (!this._live(ent)) return;
@@ -2140,8 +2344,9 @@ class ClimateConsoleCard extends HTMLElement {
 
   // --- dragging the fan trim -----------------------------------------------
 
-  /** The trim's own range. midea_ac_lan publishes 1-100, step 1. */
-  _fineLimits() {
+  /** The trim's own range: 1-100 on the bedroom A/C, 0-11 Favorite level on the purifier. */
+  _fineLimits(pfx) {
+    if (pfx === "pur") return { lo: 0, hi: 11, step: 1 };
     const id = this._config.bed_fan_fine;
     const lo = Number(this._attr(id, "min"));
     const hi = Number(this._attr(id, "max"));
@@ -2154,14 +2359,15 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _onFineDown(ev) {
-    const ent = this._config.bed_fan_fine;
+    const node = ev.currentTarget;
+    const pfx = node.getAttribute("data-fine") || "bed";
+    const ent = pfx === "pur" ? this._config.pur_fav_level : this._config.bed_fan_fine;
     if (!this._live(ent)) return;
     if (ev.button !== undefined && ev.button > 0) return;
     ev.preventDefault();
-    const node = ev.currentTarget;
     try { node.setPointerCapture(ev.pointerId); } catch (err) { /* not fatal */ }
     node.classList.add("dragging");
-    this._fine = { id: ev.pointerId, lim: this._fineLimits(), value: null };
+    this._fine = { pfx, ent, id: ev.pointerId, lim: this._fineLimits(pfx), value: null };
     this._fineTo(ev);
   }
 
@@ -2180,7 +2386,7 @@ class ClimateConsoleCard extends HTMLElement {
     if (value === f.value) return;
     f.value = value;
     // The bar's own repaint, for the reason the dial has one.
-    this._paintFine((value - f.lim.lo) / (f.lim.hi - f.lim.lo) * 100, value);
+    this._paintFine((value - f.lim.lo) / (f.lim.hi - f.lim.lo) * 100, value, f.pfx);
   }
 
   _onFineUp(ev) {
@@ -2189,15 +2395,19 @@ class ClimateConsoleCard extends HTMLElement {
     try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch (err) { /* gone */ }
     ev.currentTarget.classList.remove("dragging");
     const value = f.value;
-    const ent = this._config.bed_fan_fine;
+    const ent = f.ent;
     const was = this._num(ent);
     this._fine = null;
-    // One call, on release, and only when it says something new -- every
-    // percentage sent to this unit is a command over its own LAN protocol.
-    // The bar holds where it was dropped until the unit reports that number.
     if (value !== null && !(was !== null && Math.abs(was - value) < 1e-9)) {
       this._send(ent, value, was);
-      this._call("number", "set_value", { entity_id: ent, value: value });
+      if (f.pfx === "pur") {
+        this._call("select", "select_option", { entity_id: ent, option: String(value) });
+        if (this._state(this._config.pur_fan) === "on" && this._attr(this._config.pur_fan, "preset_mode") !== "Favorite") {
+          this._call("fan", "set_preset_mode", { entity_id: this._config.pur_fan, preset_mode: "Favorite" });
+        }
+      } else {
+        this._call("number", "set_value", { entity_id: ent, value: value });
+      }
     }
     this._patch();
   }
@@ -2211,7 +2421,7 @@ class ClimateConsoleCard extends HTMLElement {
       this._optPrint = print;
       this._build();
       this._refreshCharts();
-    } else if (this._config.tab === "rooms" && !this._dragging) {
+    } else if ((this._config.tab === "rooms" || this._config.tab === "purifier") && !this._dragging) {
       // The sample the recorder is about to store arrived with this hass;
       // put it on the end of every cached window rather than waiting out the
       // TTL. See _ingest.
@@ -2229,6 +2439,13 @@ class ClimateConsoleCard extends HTMLElement {
   _optKey() {
     const c = this._config;
     if (c.tab === "rooms") return "rooms";
+    if (c.tab === "purifier") {
+      return [
+        "pur",
+        this._list(c.pur_fan, "preset_modes", FALLBACK.pur.modes).join(","),
+        this._list(c.pur_brightness, "options", FALLBACK.pur.bright).join(","),
+      ].join("|");
+    }
     const hall = c.tab === "hall";
     const ent = hall ? c.hall_climate : c.bed_climate;
     const fb = FALLBACK[hall ? "hall" : "bed"];
@@ -2251,7 +2468,8 @@ class ClimateConsoleCard extends HTMLElement {
     const c = this._config;
     const body = c.tab === "rooms" ? this._roomsHTML()
       : c.tab === "hall" ? this._hallHTML()
-        : this._bedHTML();
+        : c.tab === "purifier" ? this._purHTML()
+          : this._bedHTML();
     this.shadowRoot.innerHTML = "<style>" + STYLE + (c.fx ? FX_CSS + FX_STYLE : "") + "</style>"
       + "<ha-card><div class='root'>" + body + "</div></ha-card>";
     // The painters above hold element references and the last value written
@@ -2310,12 +2528,16 @@ class ClimateConsoleCard extends HTMLElement {
       n.setAttribute("data-on",
         live && n.getAttribute("data-val") === this._range ? "1" : "0");
     });
+    this._el.qa("[data-act='zoom-reset']").forEach((n) => {
+      n.setAttribute("data-live", live ? "1" : "0");
+    });
   }
 
   _patch() {
     const tab = this._config.tab;
     if (tab === "rooms") this._patchRooms();
     else if (tab === "hall") this._patchHall();
+    else if (tab === "purifier") this._patchPur();
     else this._patchBed();
   }
 
@@ -2978,18 +3200,23 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   /** The fan trim's bar, knob and readout, guarded the same way. */
-  _paintFine(pct, value) {
-    const n = this._fineNodes || (this._fineNodes = {
-      bar: this._el.q("#bed-fine-bar"),
-      knob: this._el.q("#bed-fine-knob"),
-      text: this._el.q("#bed-fan-fine"),
+  _paintFine(pct, value, pfx) {
+    const key = pfx || "bed";
+    const store = this._fineNodes || (this._fineNodes = {});
+    const n = store[key] || (store[key] = {
+      bar: this._el.q("#" + key + "-fine-bar"),
+      knob: this._el.q("#" + key + "-fine-knob"),
+      text: this._el.q("#" + key + "-fan-fine"),
       w: {},
     });
     const w = n.w;
     const p = Math.max(0, Math.min(100, pct)).toFixed(2) + "%";
     if (w.p !== p) { n.bar.style.width = p; n.knob.style.left = p; w.p = p; }
-    const rpm = this._num(this._config.bed_fan_rpm);
-    const text = value.toFixed(0) + " % · " + (rpm === null ? "—" : rpm.toFixed(0) + " rpm");
+    const rpm = this._num(key === "pur" ? this._config.pur_rpm : this._config.bed_fan_rpm);
+    const rpmTxt = rpm === null ? "—" : rpm.toFixed(0) + " rpm";
+    const text = key === "pur"
+      ? ("Level " + value.toFixed(0) + " / 11 · " + rpmTxt)
+      : (value.toFixed(0) + " % · " + rpmTxt);
     if (w.text !== text) { n.text.textContent = text; w.text = text; }
   }
 
@@ -3653,6 +3880,365 @@ class ClimateConsoleCard extends HTMLElement {
     }
   }
 
+  // --- tab: bedroom air purifier (Xiaomi Miot, local LAN) ------------------
+
+  _purHTML() {
+    const c = this._config;
+    const ent = c.pur_fan;
+    const modes = this._list(ent, "preset_modes", FALLBACK.pur.modes);
+    const brights = ["Off"].concat(this._list(c.pur_brightness, "options", FALLBACK.pur.bright));
+    const speeds = Object.fromEntries(PUR_SPEEDS);
+
+    const dialCol = "<div class='dial-col'>"
+      + "<div class='dial' id='pur-dial' data-dial='pur' data-frozen='1'>"
+      + "<svg viewBox='0 0 220 220'>"
+      + (c.fx ? "<defs><linearGradient id='pur-fxg' gradientUnits='userSpaceOnUse'"
+        + " x1='20' y1='200' x2='200' y2='20'><stop offset='0' stop-color='#4ad6c0'></stop>"
+        + "<stop offset='.55' id='pur-fxmid' stop-color='#4ad6c0'></stop>"
+        + "<stop offset='1' stop-color='#f2664a'></stop></linearGradient></defs>"
+        + "<circle id='pur-fxring' class='fx-ring' cx='" + DIAL_CX + "' cy='" + DIAL_CX
+        + "' r='" + (DIAL_R + DIAL_W) + "' fill='none' stroke-width='1.5'"
+        + " stroke-dasharray='3 9'></circle>" : "")
+      + "<path id='pur-track' fill='none' stroke='#2b3137' stroke-width='"
+      + DIAL_W + "' stroke-linecap='round'></path>"
+      + "<path id='pur-arc' class='dial-arc' fill='none' stroke-width='"
+      + DIAL_W + "' stroke-linecap='round'></path>"
+      + "<circle id='pur-knob' class='knob' r='" + KNOB_R + "' fill='" + TXT
+      + "' stroke='" + BG + "' stroke-width='3'></circle></svg>"
+      + "<div class='dial-c'><div class='dial-k' id='pur-mode' data-more='" + this._esc(ent) + "'>—</div>"
+      + "<div class='vbox'><span class='dial-v' id='pur-target'>—</span>"
+      + "<span class='dial-u sm'>μg/m³</span></div>"
+      + "<div class='dial-s' id='pur-sub' data-more='" + this._esc(c.pur_pm25) + "'>—</div></div></div>"
+      + "<div class='steps' id='pur-steps'>"
+      + "<div class='step' data-act='pur-fav-step' data-ent='" + this._esc(c.pur_fav_level) + "' data-val='-1'>−</div>"
+      + "<div class='pwr' id='pur-pwr' data-act='pur-power' data-ent='" + this._esc(ent) + "'>"
+      + "<span class='pdot' id='pur-pdot'></span>"
+      + "<span id='pur-pwrl'>—</span></div>"
+      + "<div class='step' data-act='pur-fav-step' data-ent='" + this._esc(c.pur_fav_level) + "' data-val='1'>+</div>"
+      + "</div></div>";
+
+    const controls = "<div class='ctl'>"
+      + "<div><div class='ctl-l'>Mode</div><div class='pills' id='pur-modes'>"
+      + this._pillsHTML("pur-mode", ent, modes, PUR_MODE_LABEL) + "</div></div>"
+      + "<div><div class='ctl-hd'><div class='ctl-l'>Fan speed · Favorite level</div>"
+      + "<div class='mono' style='font-size:12px;color:" + MUTED + "' id='pur-fan-fine'>—</div></div>"
+      + "<div id='pur-speeds'>" + this._barHTML("pur-speed", ent, PUR_SPEEDS.map((s) => s[0]), speeds) + "</div>"
+      + "<div class='fine' id='pur-fine' data-fine='pur'>"
+      + "<div class='fine-t'><div id='pur-fine-bar'></div></div>"
+      + "<div class='fine-k' id='pur-fine-knob'></div></div></div>"
+      + "<div><div class='ctl-l'>Screen brightness</div><div id='pur-bright'>"
+      + this._barHTML("pur-bright", c.pur_brightness, brights, {}) + "</div></div>"
+      + "</div>";
+
+    const hero = "<div class='hero' id='pur-hero'><div class='hero-g'>" + dialCol
+      + "<div class='hero-r'><div><div class='hero-t'>"
+      + "<div class='h1' id='pur-h1' data-more='" + this._esc(ent) + "'>Bedroom air purifier</div>"
+      + "<span class='badge' id='pur-aqi-badge' data-more='" + this._esc(c.pur_aqi) + "'>—</span>"
+      + "<span class='badge' id='pur-link-badge' data-more='" + this._esc(ent) + "'>—</span></div>"
+      + "<div class='hero-d'>Xiaomi Smart Air Purifier 6 over local LAN. Every mode, toggle and "
+      + "particle reading is live from the unit — no cloud round-trip.</div></div>"
+      + controls + "</div></div>"
+      + "<div class='banner' id='pur-banner' style='display:none'>"
+      + "<span class='pdot' id='pur-bdot' style='background:" + WARN + "'></span>"
+      + "<span class='banner-x' id='pur-btext'></span><div class='grow'></div>"
+      + "<span class='banner-a' id='pur-bact' style='display:none'></span></div></div>";
+
+    const feats = PUR_FEATURES.map(([label, key], i) => {
+      const sw = this._esc(c[key]);
+      return "<div class='feat' id='pur-f" + i + "' data-act='switch' data-ent='" + sw + "'>"
+        + "<div class='track' id='pur-f" + i + "-tr'><div></div></div>"
+        + "<div class='feat-l' id='pur-f" + i + "-l' data-more='" + sw + "'>"
+        + this._esc(label) + "</div></div>";
+    }).join("");
+
+    const ax = [];
+    const lines = [];
+    for (let i = 0; i < GRID_LINES; i++) {
+      ax.push("<div class='ch-ax' id='purch-ax" + i + "' style='font-size:10.5px;width:32px'></div>");
+      lines.push("<line id='purch-gl" + i + "' x1='0' x2='" + TR_W + "' y1='0' y2='0' stroke='"
+        + HAIR + "' stroke-width='1'></line>");
+    }
+    const ticks = [];
+    for (let i = 0; i < TICKS; i++) ticks.push("<div id='purch-t" + i + "'></div>");
+    const segs = RANGE_ORDER.map((k) => "<div class='seg' data-act='range' data-val='" + k
+      + "' data-on='" + (!this._view && k === this._range ? "1" : "0") + "'>"
+      + this._esc(RANGES[k].label) + "</div>").join("");
+    const statHead = ["", "Now", "Min", "Max", "Mean"].map((h, i) =>
+      "<div class='st-h'" + (i ? "" : " style='text-align:left'") + ">"
+      + this._esc(h) + "</div>").join("");
+    const statRows = PUR_SERIES.map((s) => "<div class='st-n' data-more='" + this._esc(c[s.field]) + "'>"
+      + "<span class='dot' style='background:" + s.color + "'></span>"
+      + this._esc(s.name) + "</div>"
+      + ["now", "min", "max", "mean"].map((k) => "<div class='st-v" + (k === "now" ? " now" : "")
+        + "' id='purch-" + k + "-" + s.key + "'>—</div>").join("")).join("");
+    const chart = "<div class='panel'><div class='ch-h ch-name' id='purch-head'>"
+      + "<div class='panel-t'>PM2.5 vs PM1 (μg/m³)</div>"
+      + "<div class='grow'></div>"
+      + "<div class='win' id='purch-win'></div>"
+      + "<div class='panel-n' id='purch-note'></div>"
+      + "<div class='key'><div><span class='solid' style='background:#4ad6c0'></span>PM2.5</div>"
+      + "<div><span class='dash'></span>PM1</div></div></div>"
+      + "<div class='ch-ctl'>"
+      + "<div class='segs sm'>" + segs + "</div>"
+      + "<div class='grow'></div>"
+      + "<div class='zbtns'>"
+      + "<div class='zbtn' id='purch-zout' data-act='zoom' data-val='0.5'>−</div>"
+      + "<div class='zbtn' id='purch-zin' data-act='zoom' data-val='2'>+</div>"
+      + "<div class='zbtn' id='purch-zreset' data-act='zoom-reset' data-live='"
+      + (this._view === null ? "1" : "0") + "'>Reset</div>"
+      + "</div></div>"
+      + "<div class='ch-wrap' style='padding-left:40px;margin-top:4px'>" + ax.join("")
+      + "<div class='plot' id='purch-plot' data-chart='purch'>"
+      + "<svg class='ch-svg small' id='purch-svg' viewBox='0 0 " + TR_W + " " + TR_H
+      + "' preserveAspectRatio='none'>"
+      + "<defs><clipPath id='purch-clip'><rect x='0' y='0' width='" + TR_W
+      + "' height='" + TR_H + "'></rect></clipPath></defs>"
+      + lines.join("")
+      + "<g clip-path='url(#purch-clip)'>"
+      + "<path id='purch-pm1' fill='none' stroke='" + MUTED
+      + "' stroke-width='1.6' stroke-dasharray='5 5' vector-effect='non-scaling-stroke'></path>"
+      + "<path id='purch-pm25' fill='none' stroke='#4ad6c0"
+      + "' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round' vector-effect='non-scaling-stroke'></path>"
+      + "</g></svg>"
+      + "<div class='hv hvline' id='purch-hl'></div>"
+      + "<div class='hv hvdot' id='purch-hd-pm25' style='background:#4ad6c0'></div>"
+      + "<div class='hv hvdot' id='purch-hd-pm1' style='background:" + MUTED + "'></div>"
+      + "<div class='tip' id='purch-tip'></div>"
+      + "<div class='ch-note' id='purch-empty' style='display:none'></div></div></div>"
+      + "<div class='ch-ticks' style='padding-left:40px'>" + ticks.join("") + "</div>"
+      + "<div class='stats' id='purch-stats'>" + statHead + statRows + "</div>"
+      + "<div class='hint' style='margin-top:8px'>Hover to inspect, drag to pan, scroll/pinch or −/+ to zoom; double-click to reset.</div>"
+      + "</div>";
+
+    const well = (w) => "<div class='well' data-more='" + this._esc(w[3]) + "'>"
+      + "<div class='lbl'>" + this._esc(w[1]) + "</div><div class='well-v'>"
+      + "<span class='well-n' id='" + w[0] + "'>—</span>"
+      + "<span class='well-u'>" + this._esc(w[2]) + "</span></div></div>";
+
+    const filterMotor = "<div class='panel'>"
+      + "<div class='panel-t' style='margin-bottom:14px'>Filter & motor</div>"
+      + "<div class='fcard' id='pur-fcard' data-more='" + this._esc(c.pur_filter) + "'>"
+      + "<div class='fcard-hd'><div class='lbl'>HEPA + carbon filter life</div>"
+      + "<div class='mono' style='font-size:13px;font-weight:600' id='pur-flife'>—</div></div>"
+      + "<div class='fbar'><div id='pur-fbar'></div></div></div>"
+      + "<div class='wells mid'>" + [
+        ["pur-f-left", "Filter left", "h", c.pur_filter_left],
+        ["pur-f-used", "Filter used", "h", c.pur_filter_used],
+        ["pur-m-rpm", "Motor speed", "rpm", c.pur_rpm],
+        ["pur-m-fault", "Fault", "", c.pur_fault],
+      ].map(well).join("") + "</div></div>";
+
+    const sensors = [
+      ["pur-s-pm25", "PM2.5", "μg/m³", c.pur_pm25],
+      ["pur-s-pm1", "PM1", "μg/m³", c.pur_pm1],
+      ["pur-s-pm10", "PM10", "μg/m³", c.pur_pm10],
+      ["pur-s-aqi", "Air quality", "", c.pur_aqi],
+      ["pur-s-temp", "Temperature", "°C", c.pur_temp],
+      ["pur-s-hum", "Humidity", "%", c.pur_hum],
+    ].map(well).join("");
+
+    return hero
+      + "<div class='panel'><div class='ch-h'><div class='panel-t'>Unit features</div>"
+      + "<div class='panel-n' id='pur-feat-count'>—</div></div>"
+      + "<div class='feats'>" + feats + "</div></div>"
+      + "<div class='split'>" + chart + filterMotor + "</div>"
+      + "<div class='panel'><div class='ch-h'><div class='panel-t'>Air quality & climate</div>"
+      + "<div class='panel-n'>reported by the unit</div></div>"
+      + "<div class='wells'>" + sensors + "</div></div>";
+  }
+
+  _patchPur() {
+    const c = this._config;
+    const el = this._el;
+    const ent = c.pur_fan;
+    const dead = !this._live(ent);
+    const on = !dead && this._state(ent) === "on";
+    const preset = this._attr(ent, "preset_mode");
+
+    const pm25 = this._num(c.pur_pm25);
+    const pm1 = this._num(c.pur_pm1);
+    const pm10 = this._num(c.pur_pm10);
+    const rpm = this._num(c.pur_rpm);
+    const flife = this._num(c.pur_filter);
+
+    const aqiLive = this._live(c.pur_aqi);
+    const aqiRaw = aqiLive ? String(this._state(c.pur_aqi)).toLowerCase() : "";
+    const aqiKey = PUR_ACC[aqiRaw] ? aqiRaw
+      : pm25 === null ? "excellent"
+        : pm25 <= 12 ? "excellent"
+          : pm25 <= 35 ? "good"
+            : pm25 <= 75 ? "moderate" : "poor";
+
+    const acc = dead ? PUR_ACC.unknown : !on ? PUR_ACC.off : (PUR_ACC[aqiKey] || PUR_ACC.excellent);
+    const ctl = dead ? PUR_ACC.unknown : (PUR_ACC[aqiKey] || PUR_ACC.excellent);
+    this._setAccentVars(ctl);
+    this._heroAccs.pur = acc;
+    el.q("#pur-hero").style.background = acc.bg;
+
+    const frac = pm25 === null ? 0 : Math.min(1, Math.max(0.05, Math.log1p(Math.max(0, pm25)) / Math.log1p(150)));
+    const pm25Num = pm25 === null ? "—" : pm25.toFixed(0);
+    this._paintDial("pur", frac, pm25Num, acc, pm25 !== null && !dead);
+    el.q("#pur-dial").setAttribute("data-dead", dead ? "1" : "0");
+    el.q("#pur-dial").setAttribute("data-frozen", "1");
+
+    const modeWord = dead ? "Offline" : !on ? "Off"
+      : (PUR_MODE_LABEL[preset] || (preset ? this._title(preset) : "On"));
+    const modeEl = el.q("#pur-mode");
+    this._setText(modeEl, modeWord);
+    modeEl.style.color = dead ? MUTED : !on ? TXT2 : ctl.c;
+
+    const subTxt = "PM1 " + this._fmt(pm1, 0) + " · PM10 " + this._fmt(pm10, 0)
+      + " · " + (rpm === null ? "— rpm" : rpm.toFixed(0) + " rpm");
+    const subEl = el.q("#pur-sub");
+    this._setText(subEl, subTxt);
+
+    this._tip(el.q("#pur-h1"), "Bedroom air purifier", on ? modeWord : dead ? "offline" : "off", "purUnit");
+    this._tip(modeEl, "Mode", modeWord, "purMode");
+    this._tip(el.q("#pur-dial"), "PM2.5", pm25 === null ? "—" : pm25.toFixed(0) + " μg/m³", "purDial");
+    this._tip(subEl, "Particles & fan", subTxt, "purSub");
+
+    const pwr = el.q("#pur-pwr");
+    pwr.setAttribute("data-dead", dead ? "1" : "0");
+    pwr.style.background = on ? acc.soft : BTN_BG;
+    pwr.style.color = on ? acc.c : MUTED;
+    pwr.style.borderColor = on ? acc.c + "77" : BTN_EDGE;
+    pwr.style.boxShadow = on ? "0 0 0 1px " + acc.c + "33, 0 4px 14px " + acc.glow : "none";
+    el.q("#pur-pdot").style.background = on ? acc.c : "#555b61";
+    el.q("#pur-pwrl").textContent = dead ? "Offline" : on ? "On" : "Off";
+    this._tip(pwr, "Power", dead ? "offline" : on ? "on" : "off", "purPower");
+
+    const held = this._fine && this._fine.pfx === "pur" && this._fine.value !== null ? this._fine.value : null;
+    const favLive = this._live(c.pur_fav_level);
+    const fav = held !== null ? held : this._settle(c.pur_fav_level, this._num(c.pur_fav_level));
+    const favStr = fav === null ? "—" : "level " + fav.toFixed(0);
+    el.qa("#pur-steps [data-act='pur-fav-step']").forEach((n, i) => {
+      n.setAttribute("data-dead", dead || !favLive ? "1" : "0");
+      this._tip(n, i === 0 ? "Favorite level down" : "Favorite level up", favStr, "purFavStep");
+    });
+
+    const aqiBadge = el.q("#pur-aqi-badge");
+    const aqiLook = PUR_ACC[aqiKey] || PUR_ACC.excellent;
+    aqiBadge.textContent = aqiLive ? this._title(aqiRaw) : "—";
+    aqiBadge.style.background = dead || !aqiLive ? "#1c2024" : aqiLook.soft;
+    aqiBadge.style.color = dead || !aqiLive ? MUTED : aqiLook.c;
+    this._tip(aqiBadge, "Air quality", aqiBadge.textContent, "purAqiBadge");
+
+    const linkBadge = el.q("#pur-link-badge");
+    linkBadge.textContent = dead ? "Offline" : "Local LAN";
+    linkBadge.style.background = dead ? "#3a1414" : "#14321f";
+    linkBadge.style.color = dead ? BAD : OK;
+    this._tip(linkBadge, "Link", linkBadge.textContent, "purLink");
+
+    this._paintChoice(el.qa("#pur-modes .pill"), on ? preset : "", ctl, true, "purModeBtn", "current");
+
+    const pctAttr = Number(this._attr(ent, "percentage"));
+    const speedVal = on && preset === "None" && Number.isFinite(pctAttr)
+      ? (pctAttr <= 45 ? "33" : pctAttr <= 80 ? "67" : "100") : "";
+    this._paintChoice(el.qa("#pur-speeds .tick"), speedVal, ctl, false, "purSpeedBtn", "current");
+
+    const screenLive = this._live(c.pur_screen);
+    const screenOn = this._state(c.pur_screen) === "on";
+    const brightVal = screenLive && !screenOn ? "Off"
+      : (this._live(c.pur_brightness) ? this._state(c.pur_brightness) : "");
+    this._paintChoice(el.qa("#pur-bright .tick"), brightVal, ctl, false, "purScreenBtn", "current");
+
+    const rpmTxt = rpm === null ? "—" : rpm.toFixed(0) + " rpm";
+    const fineEl = el.q("#pur-fan-fine");
+    fineEl.textContent = (fav === null ? "—" : "Level " + fav.toFixed(0) + " / 11") + " · " + rpmTxt;
+    const favPct = fav === null ? 0 : Math.max(0, Math.min(100, (fav / 11) * 100));
+    const fineBar = el.q("#pur-fine-bar");
+    fineBar.style.width = favPct.toFixed(2) + "%";
+    fineBar.style.background = ctl.c;
+    const fineKnob = el.q("#pur-fine-knob");
+    fineKnob.style.left = favPct.toFixed(2) + "%";
+    fineKnob.style.opacity = fav === null ? "0" : "1";
+    el.q("#pur-fine").setAttribute("data-dead", dead || !favLive ? "1" : "0");
+    this._tip(el.q("#pur-fine"), "Favorite level", fineEl.textContent, "purFavFine");
+    this._tip(fineEl, "Favorite level", fineEl.textContent, "purFavFine");
+
+    let onFeats = 0;
+    PUR_FEATURES.forEach(([label, key, helpKey], i) => {
+      const node = el.q("#pur-f" + i);
+      const tr = el.q("#pur-f" + i + "-tr");
+      const lab = el.q("#pur-f" + i + "-l");
+      const sw = c[key];
+      const live = !dead && this._live(sw);
+      const isOn = live && this._state(sw) === "on";
+      if (isOn) onFeats++;
+      node.setAttribute("data-dead", live ? "0" : "1");
+      node.style.background = isOn ? ctl.soft : WELL;
+      node.style.borderColor = isOn ? ctl.c + "77" : INPUT_EDGE;
+      node.style.boxShadow = isOn ? "0 0 0 1px " + ctl.c + "2e, 0 3px 12px " + ctl.glow : "none";
+      tr.setAttribute("data-on", isOn ? "1" : "0");
+      tr.style.background = isOn ? ctl.c : "#3a4146";
+      lab.style.color = isOn ? TXT : MUTED;
+      lab.textContent = label + (this._live(sw) ? "" : " · offline");
+      this._tip(node, label, this._live(sw) ? (isOn ? "on" : "off") : "offline", helpKey);
+    });
+    el.q("#pur-feat-count").textContent = dead
+      ? "unit offline — nothing to report"
+      : onFeats + " of " + PUR_FEATURES.length + " on";
+
+    const flifeTxt = flife === null ? "—" : flife.toFixed(0) + " %";
+    const fCol = flife === null ? MUTED : flife <= 5 ? BAD : flife <= 15 ? WARN : OK;
+    const fcard = el.q("#pur-fcard");
+    el.q("#pur-flife").textContent = flifeTxt;
+    el.q("#pur-flife").style.color = fCol;
+    el.q("#pur-fbar").style.width = (flife === null ? 0 : Math.max(0, Math.min(100, flife))).toFixed(1) + "%";
+    el.q("#pur-fbar").style.background = fCol;
+    this._tip(fcard, "Filter life", flifeTxt, "purFilterBar");
+
+    const set = (id, v) => { el.q("#" + id).textContent = v; };
+    set("pur-f-left", this._sfmt(c.pur_filter_left, 0));
+    set("pur-f-used", this._sfmt(c.pur_filter_used, 0));
+    set("pur-m-rpm", this._sfmt(c.pur_rpm, 0));
+    set("pur-s-pm25", this._sfmt(c.pur_pm25, 0));
+    set("pur-s-pm1", this._sfmt(c.pur_pm1, 0));
+    set("pur-s-pm10", this._sfmt(c.pur_pm10, 0));
+    set("pur-s-aqi", aqiLive ? this._title(aqiRaw) : "—");
+    set("pur-s-temp", this._sfmt(c.pur_temp, 1));
+    set("pur-s-hum", this._sfmt(c.pur_hum, 0));
+
+    const faultLive = this._live(c.pur_fault);
+    const faultRaw = faultLive ? String(this._state(c.pur_fault)) : "";
+    const faultLow = faultRaw.toLowerCase();
+    const faultClean = !faultLive || faultLow === "no faults" || faultLow === "0"
+      || faultLow === "none" || faultLow === "";
+    const faultEl = el.q("#pur-m-fault");
+    faultEl.textContent = faultClean ? "—" : faultRaw;
+    faultEl.style.color = !faultLive ? TXT2 : faultClean ? OK : BAD;
+
+    set("purch-now-pm25", this._fmtPur(pm25, 0));
+    set("purch-now-pm1", this._fmtPur(pm1, 0));
+
+    this._boxTips({
+      "pur-f-left": "purFilterLeft", "pur-f-used": "purFilterUsed",
+      "pur-m-rpm": "purRpm", "pur-m-fault": "purFault",
+      "pur-s-pm25": "purPm25", "pur-s-pm1": "purPm1", "pur-s-pm10": "purPm10",
+      "pur-s-aqi": "purAqi", "pur-s-temp": "purTemp", "pur-s-hum": "purHum",
+    });
+    this._purChartTips();
+
+    const banner = el.q("#pur-banner");
+    const act = el.q("#pur-bact");
+    act.style.display = "none";
+    if (dead) {
+      banner.style.display = "";
+      el.q("#pur-bdot").style.background = BAD;
+      el.q("#pur-btext").textContent = "The air purifier is not answering on the local network. Everything below is the last state we saw.";
+    } else if (!faultClean) {
+      banner.style.display = "";
+      el.q("#pur-bdot").style.background = BAD;
+      el.q("#pur-btext").textContent = "Purifier reported a fault: " + faultRaw + ". Check the fan intake and filter door.";
+    } else if (flife !== null && flife <= 15) {
+      banner.style.display = "";
+      el.q("#pur-bdot").style.background = flife <= 5 ? BAD : WARN;
+      el.q("#pur-btext").textContent = "HEPA filter life is down to " + flife.toFixed(0) + " %. Order or fit a replacement cartridge soon.";
+    } else {
+      banner.style.display = "none";
+    }
+  }
+
   // --- history -------------------------------------------------------------
 
   /** Which entities the drawn tab needs, and under which cache key. */
@@ -3663,6 +4249,12 @@ class ClimateConsoleCard extends HTMLElement {
       return CHARTS.reduce((acc, ch) => acc.concat(rooms.map((r) => ({
         key: ch.prefix + r.key, ent: r[ch.field], chart: ch.id, room: r.key,
       }))), []);
+    }
+    if (c.tab === "purifier") {
+      return [
+        { key: "pm25", ent: c.pur_pm25 },
+        { key: "pm1", ent: c.pur_pm1 },
+      ];
     }
     const hall = c.tab === "hall";
     return [
@@ -3779,8 +4371,10 @@ class ClimateConsoleCard extends HTMLElement {
       xs: xs.slice(),
       dist: xs.length > 1 ? Math.abs(xs[0] - xs[1]) : 0,
       mid: xs.length > 1 ? (xs[0] + xs[1]) / 2 : xs[0],
+      target: node,
+      moved: xs.length > 1,
     };
-    this._dragging = xs.length > 0;
+    this._dragging = xs.length > 1;
     if (this._dragging) this._hideHover();
     this._el.qa(".plot").forEach((n) => n.classList.toggle("grabbing", this._dragging));
   }
@@ -3802,7 +4396,13 @@ class ClimateConsoleCard extends HTMLElement {
       return;
     }
     const dx = xs[0] - g.xs[0];
-    if (!this._dragging && Math.abs(dx) < 3) return;
+    if (!g.moved) {
+      if (Math.abs(dx) < 3) return;
+      g.moved = true;
+      this._dragging = true;
+      this._hideHover();
+      this._el.qa(".plot").forEach((n) => n.classList.add("grabbing"));
+    }
     const span = g.base.t1 - g.base.t0;
     this._applyView(g.base.t0 - (dx / Math.max(1, g.rect.width)) * span,
       g.base.t1 - (dx / Math.max(1, g.rect.width)) * span);
@@ -3813,9 +4413,13 @@ class ClimateConsoleCard extends HTMLElement {
     try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch (err) { /* gone */ }
     // A pinch that loses one finger becomes a drag, from where that finger is.
     if (this._pointers.size) { this._beginGesture(ev.currentTarget); return; }
+    const g = this._gesture;
     this._gesture = null;
     this._dragging = false;
     this._el.qa(".plot").forEach((n) => n.classList.remove("grabbing"));
+    if (ev.pointerType === "touch" && g && !g.moved && g.target) {
+      this._onHover({ currentTarget: g.target, clientX: ev.clientX });
+    }
   }
 
   /**
@@ -4296,7 +4900,7 @@ class ClimateConsoleCard extends HTMLElement {
    * anyone would look for. The cost is a little empty space top and bottom,
    * which is cheaper than an unreadable axis.
    */
-  _domain(series, pad, minSpan) {
+  _domain(series, pad, minSpan, minLo) {
     let lo = Infinity, hi = -Infinity;
     series.forEach((pts) => pts.forEach((p) => {
       if (p[1] < lo) lo = p[1];
@@ -4305,6 +4909,7 @@ class ClimateConsoleCard extends HTMLElement {
     if (!Number.isFinite(lo)) return null;
     lo -= pad;
     hi += pad;
+    if (minLo !== undefined && lo < minLo) lo = minLo;
     const gaps = GRID_LINES - 1;
     const need = Math.max(minSpan, hi - lo) / gaps;
     const LADDER = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
@@ -4355,6 +4960,7 @@ class ClimateConsoleCard extends HTMLElement {
   _drawCharts() {
     const tab = this._config.tab;
     if (tab === "rooms") CHARTS.forEach((c) => this._drawRoomChart(c));
+    else if (tab === "purifier") this._drawPurChart("purch");
     else this._drawTrack(tab === "hall" ? "hallch" : "bedch");
   }
 
@@ -4457,7 +5063,10 @@ class ClimateConsoleCard extends HTMLElement {
       set("mean", this._mean(pts));
     });
 
-    this._hv[id] = { chart: chart, rooms: rooms, pts: slices, xy: xy, span: d.t1 - d.t0 };
+    this._hv[id] = {
+      id: id, w: CH_W, h: CH_H, dec: chart.dec, unit: chart.unit,
+      series: rooms, pts: slices, xy: xy, span: d.t1 - d.t0, sync: CHARTS.map((c) => c.id),
+    };
 
     const notes = recs.filter((rec) => rec && rec.note);
     this._empty(id, have.length ? ""
@@ -4522,25 +5131,25 @@ class ClimateConsoleCard extends HTMLElement {
     if (!src || !src.xy.some((pxy) => pxy.length)) return;
     const rect = el.q("#" + id + "-svg").getBoundingClientRect();
     if (!rect.width) return;
-    // The cursor in viewBox units, which is the one thing both charts share:
-    // they are drawn over the same domain into the same 0..CH_W box.
-    const vx = Math.max(0, Math.min(CH_W, (clientX - rect.left) / rect.width * CH_W));
-    const at = this._dom ? this._dom.t0 + vx / CH_W * (this._dom.t1 - this._dom.t0) : Date.now();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const at = this._dom ? this._dom.t0 + frac * (this._dom.t1 - this._dom.t0) : Date.now();
+    const list = src.sync || [id];
 
-    CHARTS.forEach((chart) => {
-      const hv = this._hv[chart.id];
-      const box = hv && el.q("#" + chart.id + "-svg").getBoundingClientRect();
+    list.forEach((cid) => {
+      const hv = this._hv[cid];
+      const box = hv && el.q("#" + cid + "-svg").getBoundingClientRect();
       if (!box || !box.width) return;
-      const px = vx / CH_W * box.width;
+      const vx = frac * hv.w;
+      const px = frac * box.width;
 
-      const line = el.q("#" + chart.id + "-hl");
+      const line = el.q("#" + cid + "-hl");
       line.style.left = px + "px";
       line.classList.add("on");
 
       const rows = [];
-      hv.rooms.forEach((r, i) => {
+      hv.series.forEach((s, i) => {
         const pxy = hv.xy[i];
-        const dot = el.q("#" + chart.id + "-hd-" + r.key);
+        const dot = el.q("#" + cid + "-hd-" + s.key);
         if (!pxy.length) { dot.classList.remove("on"); return; }
         let best = 0, bd = Infinity;
         for (let k = 0; k < pxy.length; k++) {
@@ -4551,17 +5160,20 @@ class ClimateConsoleCard extends HTMLElement {
         // under the cursor. They part company where a sensor has a gap, which
         // is the honest picture -- a dot dragged onto the cursor's x would
         // claim a reading at a time the recorder has none.
-        dot.style.left = (pxy[best][0] / CH_W * box.width) + "px";
-        dot.style.top = (Math.max(0, Math.min(CH_H, pxy[best][1])) / CH_H * box.height) + "px";
+        dot.style.left = (pxy[best][0] / hv.w * box.width) + "px";
+        dot.style.top = (Math.max(0, Math.min(hv.h, pxy[best][1])) / hv.h * box.height) + "px";
         dot.classList.add("on");
-        rows.push("<div class='tip-r'><span class='dot' style='background:" + r.color
-          + "'></span>" + this._esc(r.name) + "<b>"
-          + this._esc(hv.pts[i][best][1].toFixed(chart.dec) + " " + chart.unit)
+        const val = hv.pts[i][best][1];
+        const num = hv.dec === 0 && Math.abs(val - Math.round(val)) > 0.05
+          ? val.toFixed(1) : val.toFixed(hv.dec);
+        rows.push("<div class='tip-r'><span class='dot' style='background:" + s.color
+          + "'></span>" + this._esc(s.name) + "<b>"
+          + this._esc(num + " " + hv.unit)
           + "</b></div>");
       });
 
-      const tip = el.q("#" + chart.id + "-tip");
-      if (chart.id !== id || !rows.length) { tip.classList.remove("on"); return; }
+      const tip = el.q("#" + cid + "-tip");
+      if (cid !== id || !rows.length) { tip.classList.remove("on"); return; }
       tip.innerHTML = "<i>" + this._esc(this._stamp(at, hv.span)) + "</i>" + rows.join("");
       tip.classList.add("on");
       // Keep the bubble inside the plot at both edges.
@@ -4578,7 +5190,8 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _hideHover() {
-    if (!this._built || !this._config || this._config.tab !== "rooms") return;
+    if (!this._built || !this._config
+      || (this._config.tab !== "rooms" && this._config.tab !== "purifier")) return;
     this._el.qa(".hv, .tip").forEach((n) => n.classList.remove("on"));
   }
 
@@ -4627,6 +5240,93 @@ class ClimateConsoleCard extends HTMLElement {
     el.q("#" + id + "-note").textContent =
       ends && t1 - ends > (t1 - t0) / 20 && this._state(ent) === "off"
         ? "target ends where the unit went off" : "";
+  }
+
+  _fmtPur(v, forceDec) {
+    if (v === null || !Number.isFinite(v)) return "—";
+    if (forceDec) return v.toFixed(forceDec);
+    return Math.abs(v - Math.round(v)) > 0.05 ? v.toFixed(1) : v.toFixed(0);
+  }
+
+  _purChartTips() {
+    const el = this._el;
+    if (!el) return;
+    el.qa("[data-act='range']").forEach((n) => this._tip(n, n.textContent, null, "range"));
+    const zOut = el.q("#purch-zout");
+    const zIn = el.q("#purch-zin");
+    const zRst = el.q("#purch-zreset");
+    if (zOut) this._tip(zOut, "Zoom out", "2x", "zoomOut");
+    if (zIn) this._tip(zIn, "Zoom in", "2x", "zoomIn");
+    if (zRst) this._tip(zRst, "Reset zoom", this._view ? "zoomed" : "live", "zoomReset");
+    const head = el.q("#purch-head");
+    const win = el.q("#purch-win");
+    const words = win ? win.textContent : "";
+    if (head) this._tip(head, head.querySelector(".panel-t").textContent, words || RANGES[this._range].label, "purTrack");
+    if (win) this._tip(win, "Window", words || "live, " + RANGES[this._range].label, "win");
+    el.qa("#purch-stats .st-n").forEach((n, i) => {
+      const s = PUR_SERIES[i];
+      if (!s) return;
+      const nowEl = el.q("#purch-now-" + s.key);
+      const now = nowEl ? nowEl.textContent : "—";
+      this._tip(n, s.name + " concentration", now === "—" ? now : now + " μg/m³", "purStatSeries");
+      ["now", "min", "max", "mean"].forEach((k) => {
+        const v = el.q("#purch-" + k + "-" + s.key);
+        if (v) this._tip(v, s.name + " " + k, v.textContent === "—" ? "—" : v.textContent + " μg/m³", "stat");
+      });
+    });
+  }
+
+  _drawPurChart(id) {
+    const el = this._el;
+    const c = this._config;
+    const recs = PUR_SERIES.map((s) => this._recFor(s.key));
+    const anchor = recs.find((rec) => rec) || null;
+    if (!anchor) { this._empty(id, "loading…"); return; }
+
+    const d = this._domainX(anchor);
+    this._dom = d;
+    const slices = recs.map((rec) => (rec ? this._slice(rec.pts, d.t0, d.t1) : []));
+    const have = slices.filter((pts) => pts.length);
+    const dom = this._domain(have, 2, 10, 0);
+
+    this._axes(id, dom, TR_W, TR_H);
+    this._ticks(id, d.t0, d.t1);
+    el.q("#" + id + "-win").textContent = this._winLabel(d);
+
+    const xy = [];
+    PUR_SERIES.forEach((s, i) => {
+      const pts = slices[i];
+      el.q("#" + id + "-" + s.key)
+        .setAttribute("d", this._pathOf(pts, dom, TR_W, TR_H, d.t0, d.t1));
+      xy.push(this._project(pts, dom, TR_W, TR_H, d.t0, d.t1));
+
+      const live = c ? this._num(c[s.field]) : null;
+      let lo = null, hi = null;
+      for (const q of pts) {
+        if (lo === null || q[1] < lo) lo = q[1];
+        if (hi === null || q[1] > hi) hi = q[1];
+      }
+      el.q("#" + id + "-now-" + s.key).textContent = this._fmtPur(live);
+      el.q("#" + id + "-min-" + s.key).textContent = this._fmtPur(lo);
+      el.q("#" + id + "-max-" + s.key).textContent = this._fmtPur(hi);
+      el.q("#" + id + "-mean-" + s.key).textContent = this._fmtPur(this._mean(pts), 1);
+    });
+
+    this._hv[id] = {
+      id: id, w: TR_W, h: TR_H, dec: 0, unit: "μg/m³",
+      series: PUR_SERIES, pts: slices, xy: xy, span: d.t1 - d.t0, sync: [id],
+    };
+
+    const notes = recs.filter((rec) => rec && rec.note);
+    this._empty(id, have.length ? ""
+      : (this._view ? "no readings in this window" : (notes.length ? notes[0].note : "loading…")));
+    el.q("#" + id + "-note").textContent = have.length && have.length < PUR_SERIES.length
+      ? (PUR_SERIES.length - have.length) + " of 2 without history" : "";
+    this._purChartTips();
+
+    if (this._hovering && !this._dragging && this._hoverX !== null) {
+      this._paintHover(this._hovering, this._hoverX);
+    }
   }
 
   /**

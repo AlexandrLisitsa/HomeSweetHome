@@ -33,7 +33,24 @@
  * An A/C with a `flow` (streamlines in pixels of the image, from make_dashboard.py)
  * shows its air leaving the unit while it runs, in the colour of its mode.
  * Tapping toggles what can be toggled (lights, switches, the TV) and opens the
- * dialog for the rest; holding always opens the dialog.
+ * dialog for the rest; holding always opens the dialog. A device with a `panel`
+ * opens that card in a modal over the plan instead, as the printer does, set up by
+ * `panel_config`: each A/C its tab of climate-console-card, the inverter
+ * powmr-inverter-console-card, the pack jkbms-battery-console-card. Its tooltip's
+ * tap line is then PANEL_TAP, and on a phone its row's name opens the console too.
+ *
+ * A phone follows a tap with a click a few ms later, aimed at whatever is under the
+ * finger by then. The modal opens on the finger lift, so that click would land on the
+ * console and open whatever sits there (the inverter's "Grid down" pill). So a modal
+ * swallows every click for its first GHOST_MS.
+ *
+ * CLIMATE BADGES
+ * --------------
+ * A badge shows a room's temperature and humidity ("24.3 °C · 48%"). On a phone's
+ * whole-flat view that would crowd the 24 px icons, so it shrinks to a 10 px pill
+ * with the rounded temperature ("24 °C"); zoomed into a room it is whole again.
+ * With a `panel` (climate-console-card, its Rooms tab) a tap on it or its row opens
+ * that console over the plan; holding opens the temperature's dialog.
  *
  * ROOM TINT
  * ---------
@@ -50,7 +67,8 @@
  * Everything in the flat runs through the inverter, so with a `power` block the
  * plan shows how: a stream from the grid's entry and one between the pack and
  * the inverter (backwards while it charges), and one from the inverter along
- * the tops of the walls, like real wiring, to every lamp, plug and screen that is on.
+ * the tops of the walls, like real wiring, to every lamp, plug, screen, fan and
+ * printer that is on.
  * The paths come from make_dashboard.py, in pixels like an A/C's air; width and
  * pace follow the watts. The inverter's label says what it gives the house and
  * from where ("274 W to the house · on battery"), the pack's which way its own
@@ -61,6 +79,8 @@
  * battery · 3.4 h left" (amber "Grid returning" during the 5-minute wait), and
  * what load shedding stepped down or cut gets an amber or red ring and a word.
  * With the grid up, a DTEK window today shows as an amber "Outage 14:00–18:00".
+ * With a `panel` in the power block (dtek-shutdowns-card), a tap on any of those
+ * chips opens the Shutdowns console over the plan.
  *
  * DAY AND NIGHT
  * -------------
@@ -69,6 +89,23 @@
  * none below -6° of elevation, all of it above +6°, in between through civil
  * twilight. Lamps look weaker by day, as real ones do, so their overlays are
  * added at half strength at full day; the ring round the icon still says on.
+ *
+ * 3D PRINTER
+ * ----------
+ * One icon reads the printer's many entities. Off (its `online` sensor off) is a grey,
+ * dimmed icon and nothing else. On, its colour says what it does: green Ready; amber
+ * breathing while it heats, the ring filling towards the target; blue pulsing while it
+ * prints, the ring filling with the job and the label "42% · 1 h 10 m"; amber Paused;
+ * ice-blue Cooling while the plate is 40 °C or more after a job (the ring drains as it
+ * cools), then green "Take it off" for two hours; red Error, with a red chip on the plan
+ * when nothing outranks it (a tap on the chip opens the console too). Its chamber light has an overlay like a lamp's. An open
+ * door puts a door pip on the icon (amber while it prints or heats), and while the
+ * printer is warm its heat drifts out of the front (`flow`, like an A/C's air). Tap:
+ * its console (`panel`, the card of the printer's own dashboard) in a modal over the
+ * plan; Esc, the cross or a click beside it closes it. The console card is made when
+ * the modal opens and removed when it closes, so its camera refresh stops with it.
+ * Without that card loaded the tap goes to `dashboard`, else to the camera. Hold: its
+ * status.
  *
  * PRESENCE
  * --------
@@ -103,13 +140,22 @@
  *         x: 76.2, y: 21.6, room: kitchen, name: Ceiling, icon: mdi:ceiling-light }
  *   devices:           # everything else; `value` is an entity shown as the reading
  *     - { entity: climate.kitchen_ac, x: 80, y: 30, room: kitchen,
- *         flow: ["M 740 330 L 712 368 L 690 401", ...] }
+ *         flow: ["M 740 330 L 712 368 L 690 401", ...],
+ *         panel: climate-console-card, panel_config: { tab: bedroom },
+ *         dashboard: /dashboard-climate/bedroom }
  *     - { entity: switch.ac_plug, value: sensor.ac_plug_power, x: 82, y: 40, room: kitchen }
  *   badges:
  *     - { entities: [sensor.kitchen_temperature, sensor.kitchen_humidity],
- *         x: 70.8, y: 29.6, room: kitchen }
+ *         x: 70.8, y: 29.6, room: kitchen,
+ *         panel: climate-console-card, panel_config: { tab: rooms }, dashboard: /dashboard-climate/rooms }
  *   presence:
  *     - { entity: binary_sensor.hallway_motion, x: 30, y: 40, room: hallway, name: Motion }
+ *   printers:          # entity is its print status; every other entity is optional but online
+ *     - { entity: sensor.p2s_print_status, online: binary_sensor.p2s_online, x: 40, y: 30,
+ *         room: bedroom, overlay: /local/floorplan/p2s_chamber.png?v=1, flow: ["M ..."],
+ *         progress, remaining, stage, bed, bed_target, nozzle, nozzle_target,
+ *         door, light, error, hms, camera,
+ *         panel: p2s-printer-console-card, panel_fill: true, dashboard: /dashboard-printer }
  *   day_image: /local/floorplan/base_day.png?v=1    # optional, with sun
  *   sun: sun.sun
  *
@@ -119,6 +165,8 @@
  *     down: binary_sensor.house_on_battery, returning: binary_sensor.grid_in_range,
  *     runtime: sensor.battery_runtime, shedding: sensor.load_shedding,
  *     priority: select.power_priority, dtek_start: sensor.next_start, dtek_end: sensor.next_end,
+ *     panel: dtek-shutdowns-card, panel_config: { blocks: [hero, timeline, week, source] },
+ *     dashboard: /dashboard-dtek/shutdowns,
  *     grid_path: "M ...", battery_path: "M ...",
  *     loads: [{ entity: light.kitchen, room: kitchen, path: "M ..." },
  *             { entity: switch.ac_plug, value: sensor.ac_plug_power, room: bedroom, path: "M ..." }]
@@ -129,8 +177,9 @@
 
 const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
+import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.14.0";
+const VERSION = "1.28.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -151,6 +200,29 @@ const HVAC = {
   auto: ["Auto", [129, 199, 132]],
   heat_cool: ["Auto", [129, 199, 132]],
 };
+// Air purifier smooth AQI colour ramp (matches card-ramp.js / inverter scales).
+const PUR_EDGES = [
+  [16, "#4AD6C0", "#5BD48A"],
+  [40, "#5BD48A", "#E3B341"],
+  [72, "#E3B341", "#F2664A"],
+];
+const PUR_FADE = 8;
+
+function purBandPct(pm) {
+  const v = Math.max(0, pm);
+  if (v <= 12) return (v / 12) * 16;
+  if (v <= 35) return 16 + ((v - 12) / 23) * 24;
+  if (v <= 75) return 40 + ((v - 35) / 40) * 32;
+  return Math.min(100, 72 + ((Math.min(150, v) - 75) / 75) * 28);
+}
+
+function hexRgb(hex) {
+  return [
+    parseInt(hex.substr(1, 2), 16),
+    parseInt(hex.substr(3, 2), 16),
+    parseInt(hex.substr(5, 2), 16),
+  ];
+}
 // The climate card's bands (climate-console-card.js `_comfort`), named in a
 // badge's tooltip so both cards say the same about a room.
 const COMFORT = [
@@ -184,8 +256,25 @@ const PLUG_W = 5;
 const ON_GREEN = [102, 187, 106];
 const MEDIA = [186, 104, 200];
 const NEUTRAL = [144, 164, 174];
+const VG_BLUE = [90, 156, 255];
+const VG_AMBER = [255, 166, 0];
+const VG_RED = [219, 68, 55];
+const VG_OVER = [192, 132, 252];
 // A presence sensor's ripple: a mint no lamp, A/C mode or wire uses.
 const PRESENCE_C = [77, 220, 190];
+// The 3D printer: a blue for printing, the house amber for heat and pauses, ice for a
+// plate cooling down, green when it is ready or the print can come off, red for a fault.
+const PRINT_C = {
+  printing: [100, 170, 255], heating: [255, 167, 38], paused: [255, 167, 38],
+  cooling: [150, 210, 245], done: [102, 187, 106], ready: [102, 187, 106],
+  error: [229, 83, 75], off: [144, 164, 174],
+};
+// Below this the print comes off the plate cleanly: p2s_plate_cool in bambu_printer.yaml.
+const PLATE_COOL_C = 40;
+// A nozzle this hot (or a plate at PLATE_COOL_C) still gives off heat through an open door.
+const HOT_NOZZLE_C = 60;
+// How long after a job "Take it off" shows; then the printer is just Ready.
+const DONE_MS = 2 * 3600 * 1000;
 // Sun elevation (°) at which the noon picture starts to show, and is all there is.
 const DAWN = [-6, 6];
 // A lamp's overlay at full day, as a share of its night strength.
@@ -218,10 +307,14 @@ const HELP = {
   switch: "Switches it on or off, the same as a tap on its icon.\n"
     + "E.g. off on a lamp darkens its room on the plan; off on an A/C plug cuts that A/C.",
   ac: "The room's A/C: its mode and target; while it runs, air streams out in the mode's colour.\n"
-    + "E.g. Cool 23°: cooling to 23 °C in blue streams; Heat is orange, Off is grey and still.\n"
-    + "The living room unit is infrared: its mode is what was last sent, not read back.",
+    + "E.g. Cool 23°: blue streams, Heat orange; the living room unit shows its last sent mode.",
+  purifier: "The bedroom air purifier: mode, PM2.5 and clean-air streams in the air-quality colour.\n"
+    + "E.g. Auto · 4 μg/m³: mint streams for clean air, amber or coral when particles climb.",
   plug: "A switched device; with a meter on it, the power it draws right now.\n"
     + "E.g. an A/C plug at 25–60 W: the A/C's fan alone; from about 150 W, its compressor.\n"
+    + PRESS,
+  vg_plug: "Voltage-protected plug showing live power draw or restore countdown.\n"
+    + "E.g. blue = normal, amber = waiting idle, red = cut, ticking ring = restore.\n"
     + PRESS,
   reading: "A live reading from the device pinned here.\n"
     + "E.g. Battery: the 8S 280 Ah pack's charge in %; Router: its current download speed.",
@@ -232,22 +325,44 @@ const HELP = {
     + "E.g. 27 °C: a faint warm wash, deeper each degree up to 34 °C; under 20 °C, a cool one.\n"
     + "Tap: opens the temperature's dialog.",
   hub: "The inverter every socket runs through: the power it gives the house, and its source.\n"
-    + "E.g. 274 W to the house · on battery while the pack gives 300 W: the inverter uses 26 W.\n"
-    + "Tap: opens its dialog.",
+    + "E.g. 274 W to the house · on battery while the pack gives 300 W: the inverter uses 26 W.",
   down: "The inverter sees no mains, so the whole flat runs on the 280 Ah pack.\n"
-    + "E.g. 3.4 h left at the current draw; load shedding steps the A/Cs down at 80 % and 60 %.\n"
-    + "The grid counts as back after 5 minutes of steady 185–250 V.",
+    + "E.g. 3.4 h left at the current draw; load shedding steps the A/Cs down at 80 % and 60 %.",
   returning: "Mains is back in 185–250 V; the inverter waits 5 steady minutes before using it.\n"
     + "E.g. a flicker during the wait starts it again; the house stays on the pack meanwhile.",
   dtek: "DTEK's schedule says the power will be off then; the plan turns red if it really goes.\n"
     + "E.g. 14:00–18:00: the pack is charged up beforehand so the house rides it out.",
+  printer: "The 3D printer: its colour says what it does; the ring fills with heat or the print.\n"
+    + "E.g. blue 42% · 1 h 10 m: printing; amber: heating; ice-blue: cooling; green: Take it off.\n"
+    + "Tap: opens the printer console over the plan. Hold it for 500 ms: opens its status.",
+  chamber: "Switches the light inside the 3D printer; the corner round it lights up on the plan.\n"
+    + "E.g. on to look at a print through the door or on the camera; it uses a couple of watts.",
+  printer_error: "The 3D printer reports a fault: a failed print or an HMS error.\n"
+    + "E.g. a filament runout or a clogged nozzle; the message is on the printer's screen.\n"
+    + "Tap: opens the printer console over the plan.",
   chip: "Zooms the plan to this room and lists only its controls below it.\n"
-    + "E.g. Bedroom: its A/C, the A/C plug, the router and the room's climate.\n"
+    + "E.g. Bedroom: its A/C and plug, the router, the 3D printer and the room's climate.\n"
     + "This phone remembers the choice.",
   all: "Shows the whole flat, with every control listed below under its room.\n"
-    + "E.g. 5 lights and 7 devices across six rooms, each room under its own heading.\n"
+    + "E.g. 5 lights and 8 devices across six rooms, each room under its own heading.\n"
     + "This phone remembers the choice.",
 };
+
+// What a tap does on anything with a console (`panel`): it replaces the help's own tap line.
+const PANEL_TAP = "Tap: opens its console over the plan. Hold it for 500 ms: opens its dialog.";
+
+// What a tap on the outage chip does when the power block names a console.
+const CHIP_TAP = "Tap: opens the Shutdowns console over the plan.";
+// How long a new modal ignores clicks: a phone's click after the opening tap.
+const GHOST_MS = 600;
+const POWER_CHIPS = ["down", "returning", "dtek"];
+
+/** HELP[kind] for this item: with a `panel`, its tap line is PANEL_TAP. */
+function helpFor(kind, item) {
+  const lines = HELP[kind].split("\n");
+  if (!item || !item.panel) return lines.join("\n");
+  return lines.filter((l) => !/^Tap\b/.test(l)).concat(PANEL_TAP).join("\n");
+}
 
 class FloorplanCard extends HTMLElement {
   constructor() {
@@ -275,6 +390,7 @@ class FloorplanCard extends HTMLElement {
     const devices = config.devices || [];
     const badges = config.badges || [];
     const presence = config.presence || [];
+    const printers = config.printers || [];
     const rooms = (config.rooms || []).slice();
     for (const l of lights) {
       if (!l.entity || !l.overlay || l.x == null || l.y == null) {
@@ -296,6 +412,11 @@ class FloorplanCard extends HTMLElement {
         throw new Error(CARD + ": every presence sensor needs entity, x and y");
       }
     }
+    for (const p of printers) {
+      if (!p.entity || !p.online || p.x == null || p.y == null) {
+        throw new Error(CARD + ": every printer needs entity, online, x and y");
+      }
+    }
     if (!!config.day_image !== !!config.sun) {
       throw new Error(CARD + ": day_image and sun go together");
     }
@@ -312,7 +433,7 @@ class FloorplanCard extends HTMLElement {
       throw new Error(CARD + ": power needs loads, each with entity and path");
     }
     this._config = {
-      image: config.image, rooms, lights, devices, badges, presence, power,
+      image: config.image, rooms, lights, devices, badges, presence, printers, power,
       dayImage: config.day_image || null, sun: config.sun || null,
     };
     if (this._room !== "all" && !rooms.some((r) => r.id === this._room)) this._room = "all";
@@ -323,6 +444,7 @@ class FloorplanCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._panel) this._panel.card.hass = hass;
     if (this._config) this._render();
   }
 
@@ -351,6 +473,8 @@ class FloorplanCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._syncVgTimer(false);
+    this._closePanel();
     if (this._resize) this._resize.disconnect();
     if (this._seen) this._seen.disconnect();
     if (typeof document.removeEventListener === "function") {
@@ -360,7 +484,9 @@ class FloorplanCard extends HTMLElement {
 
   /** Every animation on the plan holds still while no one can see it. */
   _pause() {
-    if (this._card) this._card.classList.toggle("paused", this._offscreen || !!document.hidden);
+    const hidden = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+    if (this._card) this._card.classList.toggle("paused", hidden);
+    this._syncVgTimer(!hidden && Boolean(this._vgActive));
   }
 
   getCardSize() {
@@ -431,6 +557,19 @@ class FloorplanCard extends HTMLElement {
       const t = st.attributes.temperature;
       return { text: label + (t != null ? " " + Math.round(t) + "°" : ""), active: true, rgb };
     }
+    if (domain === "fan") {
+      if (st.state !== "on") return { text: "Off", active: false, rgb: NEUTRAL, hex: "#90A4AE", blowS: BLOW_S };
+      const preset = st.attributes.preset_mode;
+      const pct = Number(st.attributes.percentage);
+      const mode = ["Auto", "Sleep", "Favorite"].indexOf(preset) >= 0 ? preset
+        : Number.isFinite(pct) && pct > 0 ? (pct <= 34 ? "Level 1" : pct <= 67 ? "Level 2" : "Level 3") : "On";
+      const pm = value && value.state !== "" && !isNaN(Number(value.state)) ? Number(value.state) : null;
+      const hex = pm == null ? "#4AD6C0" : ramp(purBandPct(pm), PUR_EDGES, PUR_FADE);
+      const rgb = hexRgb(hex);
+      const blowS = preset === "Sleep" ? 3.8 : preset === "Auto" ? 2.6
+        : !Number.isFinite(pct) || pct <= 0 ? 2.6 : pct >= 90 ? 1.4 : pct >= 60 ? 1.9 : pct >= 30 ? 2.5 : 3.0;
+      return { text: mode + (pm != null ? " · " + Math.round(pm) + " μg/m³" : ""), active: true, rgb, hex, blowS };
+    }
     if (domain === "media_player") {
       const on = st.state !== "off" && st.state !== "standby";
       return { text: on ? "On" : "Off", active: on, rgb: MEDIA };
@@ -440,6 +579,145 @@ class FloorplanCard extends HTMLElement {
       return { text: value ? this._number(value) : on ? "On" : "Off", active: on, rgb: ON_GREEN };
     }
     return { text: this._number(value || st), active: true, rgb: NEUTRAL };
+  }
+
+  _vgRemaining(rec, timerSt) {
+    if (rec && rec.stabilize_ends_at) {
+      const endMs = new Date(rec.stabilize_ends_at).getTime();
+      if (Number.isFinite(endMs)) return Math.max(0, (endMs - Date.now()) / 1000);
+    }
+    if (timerSt && timerSt.attributes && timerSt.attributes.finishes_at) {
+      const endMs = new Date(timerSt.attributes.finishes_at).getTime();
+      if (Number.isFinite(endMs)) return Math.max(0, (endMs - Date.now()) / 1000);
+    }
+    return 0;
+  }
+
+  _vgInfo(cfg, look) {
+    const id = cfg.voltage_guard;
+    const baseRgb = Array.isArray(cfg.color) && cfg.color.length === 3 ? cfg.color : VG_BLUE;
+    const enSt = this._stateObj("input_boolean." + id + "_voltage_protection");
+    const enabled = !enSt || enSt.state === "on";
+    const vpSt = this._stateObj("sensor.voltage_protection");
+    const devs = vpSt && vpSt.attributes && vpSt.attributes.devices;
+    const rec = devs && typeof devs === "object" ? devs[id] : null;
+    const mode = enabled && rec && rec.mode ? rec.mode : "idle";
+    if (mode === "stabilizing") {
+      const timerSt = this._stateObj("timer." + id + "_voltage_stabilize");
+      const stabSt = this._stateObj("input_number." + id + "_stabilize_minutes");
+      const totalSec = (stabSt && Number.isFinite(Number(stabSt.state)) ? Number(stabSt.state) : 10) * 60;
+      const remSec = this._vgRemaining(rec, timerSt);
+      const frac = Math.max(0.02, Math.min(1, remSec / Math.max(1, totalSec)));
+      const whole = Math.max(0, Math.ceil(remSec));
+      const clock = `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
+      return { mode, rgb: baseRgb, active: true, level: frac, label: clock, tipVal: `Restoring ${clock}` };
+    }
+    if (mode === "waiting_idle") {
+      return { mode, rgb: VG_AMBER, active: true, level: 1, label: look.text, tipVal: `Waiting idle (${look.text})` };
+    }
+    if (mode === "cut") {
+      const vSt = this._stateObj("sensor." + id + "_plug_voltage");
+      const vTxt = vSt && Number.isFinite(Number(vSt.state)) ? `${Math.round(Number(vSt.state))} V` : "";
+      return { mode, rgb: VG_RED, active: false, level: 1, label: "Cut", tipVal: vTxt ? `Cut off (${vTxt})` : "Cut off" };
+    }
+    if (mode === "override") {
+      return { mode, rgb: VG_OVER, active: look.active, level: look.active ? 1 : 0, label: look.text, tipVal: `Override (${look.text})` };
+    }
+    return {
+      mode: "idle",
+      rgb: baseRgb,
+      active: look.active,
+      level: look.active ? 1 : 0,
+      label: look.text === "Off" ? "" : look.text,
+      tipVal: look.text,
+    };
+  }
+
+  _syncVgTimer(active) {
+    if (this._vgInterval === undefined) this._vgInterval = null;
+    if (active && this.isConnected !== false && !(typeof document !== "undefined" && document.hidden)) {
+      if (this._vgInterval == null) {
+        this._vgInterval = window.setInterval(() => {
+          if (this.isConnected === false || (typeof document !== "undefined" && document.hidden)) {
+            this._syncVgTimer(false);
+            return;
+          }
+          this._render();
+        }, 1000);
+      }
+    } else if (this._vgInterval != null) {
+      window.clearInterval(this._vgInterval);
+      this._vgInterval = null;
+    }
+  }
+
+  /** What is heating, {what, now, target}, or null: the plate first, then the nozzle. */
+  _heating(c) {
+    for (const [what, nowId, targetId] of [["Plate", c.bed, c.bed_target], ["Nozzle", c.nozzle, c.nozzle_target]]) {
+      const now = this._num(nowId);
+      const target = this._num(targetId);
+      if (now != null && target != null && target > 0 && target - now > 5) return { what, now, target };
+    }
+    return null;
+  }
+
+  /** The job finished less than DONE_MS ago. */
+  _recentFinish(c) {
+    const st = this._stateObj(c.entity);
+    if (!st || st.state !== "finish") return false;
+    const since = Date.parse(st.last_changed);
+    return !isNaN(since) && Date.now() - since < DONE_MS;
+  }
+
+  /**
+   * What the printer's icon shows: `state` (off, ready, heating, printing, paused,
+   * cooling, done, error), its label, colour, ring `level` and motion; whether its door
+   * is open (`pip`, amber while `busy`), its heat drifts out (`puffs`), its light is on.
+   */
+  _printerLook(c) {
+    const on = (id) => {
+      const st = id && this._stateObj(id);
+      return !!st && st.state === "on";
+    };
+    const st = this._stateObj(c.entity);
+    const status = st ? st.state : "unavailable";
+    const light = on(c.light);
+    if (!on(c.online) || ["offline", "unavailable", "unknown"].indexOf(status) >= 0) {
+      return { state: "off", text: "Off", rgb: PRINT_C.off, level: 0, motion: "", pip: "", busy: false, puffs: false, light };
+    }
+    const bed = this._num(c.bed);
+    const nozzle = this._num(c.nozzle);
+    const progress = this._num(c.progress);
+    const pct = progress != null ? Math.max(0, Math.min(100, Math.round(progress))) : null;
+    const heat = this._heating(c);
+    let look;
+    if (on(c.error) || on(c.hms) || status === "failed") {
+      look = { state: "error", text: status === "failed" ? "Failed" : "Error", level: 1, motion: "alert" };
+    } else if (status === "pause") {
+      look = { state: "paused", text: "Paused" + (pct != null ? " " + pct + "%" : ""), level: (pct || 0) / 100, motion: "" };
+    } else if (heat) {
+      look = { state: "heating", text: "Heating " + Math.round(heat.now) + "→" + Math.round(heat.target) + "°",
+        level: Math.max(0, Math.min(1, heat.now / heat.target)), motion: "breathe", heat };
+    } else if (status === "prepare") {
+      look = { state: "heating", text: "Preparing", level: 0, motion: "breathe" };
+    } else if (status === "running") {
+      const left = hoursText(this._num(c.remaining));
+      look = { state: "printing", text: [pct != null ? pct + "%" : null, left].filter(Boolean).join(" · ") || "Printing",
+        level: (pct || 0) / 100, motion: "pulse" };
+    } else if (status === "finish" && bed != null && bed >= PLATE_COOL_C) {
+      look = { state: "cooling", text: "Cooling " + Math.round(bed) + "°",
+        level: Math.max(0.05, Math.min(1, (bed - PLATE_COOL_C) / 30)), motion: "halo" };
+    } else if (this._recentFinish(c)) {
+      look = { state: "done", text: "Take it off", level: 1, motion: "" };
+    } else {
+      look = { state: "ready", text: "Ready", level: 1, motion: "" };
+    }
+    look.rgb = PRINT_C[look.state];
+    look.busy = ["printing", "heating", "paused"].indexOf(look.state) >= 0;
+    look.pip = on(c.door) ? "door" : look.state === "done" ? "done" : "";
+    look.puffs = on(c.door) && ((bed != null && bed >= PLATE_COOL_C) || (nozzle != null && nozzle >= HOT_NOZZLE_C));
+    look.light = light;
+    return look;
   }
 
   /** The COMFORT band a temperature entity is in, or null: comfortable, or no reading. */
@@ -491,14 +769,32 @@ class FloorplanCard extends HTMLElement {
       }
       if (rec.plug && rec.plug_cut) shed[rec.plug] = { kind: "cut", soc: rec.step_soc };
     }
-    // DTEK's next window, if it falls today and has not ended.
+    // DTEK's current or next scheduled window for today. The two sensors are
+    // the next light->dark (start) and dark->light (end) edges: outside a
+    // window `start < end`, while inside one `end` is when THIS window lifts
+    // and `start` has moved on to the FOLLOWING window (`end < start`, or
+    // `start` is unknown if no further window is published).
     let dtek = null;
     const start = Date.parse((this._stateObj(P.dtek_start) || {}).state);
     const end = Date.parse((this._stateObj(P.dtek_end) || {}).state);
+    const hasStart = !isNaN(start);
+    const hasEnd = !isNaN(end);
     const now = new Date();
-    if (!isNaN(start) && !isNaN(end) && end > now.getTime()
-        && new Date(start).toDateString() === now.toDateString()) {
-      dtek = { start: new Date(start), end: new Date(end) };
+    const nowMs = now.getTime();
+    const todayStr = now.toDateString();
+    const startToday = hasStart && new Date(start).toDateString() === todayStr;
+    if (hasEnd && end > nowMs && (!hasStart || end < start)) {
+      // Inside a scheduled outage window (mains still up).
+      const next = hasStart && start > nowMs && startToday ? new Date(start) : null;
+      dtek = { active: true, start: null, end: new Date(end), next };
+    } else if (hasStart && hasEnd && start <= nowMs && end > nowMs && start < end) {
+      // Just crossed `start` before the next 5-min poll flips the edge sensors.
+      dtek = { active: true, start: new Date(start), end: new Date(end), next: null };
+    } else if (hasStart && start > nowMs && startToday) {
+      // Upcoming scheduled window later today. Ignore a stale `end <= start`
+      // left over during the brief gap after a previous window ended.
+      const winEnd = hasEnd && end > start ? new Date(end) : null;
+      dtek = { active: false, start: new Date(start), end: winEnd, next: null };
     }
     return { down, returning: down && on(P.returning), gridW, battW, hours, shed, dtek };
   }
@@ -561,11 +857,24 @@ class FloorplanCard extends HTMLElement {
       }),
       cfg.devices.map((d) => {
         const st = this._stateObj(d.entity);
-        return [s(d.entity), st && st.attributes.temperature, st && st.attributes.hvac_action, s(d.value)];
+        const vp = d.voltage_guard ? this._stateObj("sensor.voltage_protection") : null;
+        const vrec = vp && vp.attributes && vp.attributes.devices && vp.attributes.devices[d.voltage_guard];
+        return [
+          s(d.entity), st && st.attributes.temperature, st && st.attributes.hvac_action,
+          st && st.attributes.preset_mode, st && st.attributes.percentage, s(d.value),
+          vp && vp.state, vrec && vrec.mode, vrec && vrec.stabilize_ends_at,
+          vrec && vrec.mode === "stabilizing" ? Math.floor(Date.now() / 1000) : null,
+          d.voltage_guard ? s("input_boolean." + d.voltage_guard + "_voltage_protection") : null,
+          d.voltage_guard ? s("timer." + d.voltage_guard + "_voltage_stabilize") : null,
+        ];
       }),
       cfg.badges.map((b) => b.entities.map(s)),
       cfg.rooms.map((r) => s(r.temperature)),
       cfg.presence.map((p) => s(p.entity)),
+      cfg.printers.map((p) => [p.entity, p.online, p.stage, p.progress, p.door, p.light, p.error, p.hms,
+        p.bed_target, p.nozzle_target].map(s)
+        .concat([p.bed, p.nozzle].map((id) => Math.round(this._num(id) || 0)),
+          Math.round((this._num(p.remaining) || 0) * 60), this._recentFinish(p))),
       // The sun to the degree: the picture fades over twelve of them.
       cfg.sun && Math.round(Number((this._stateObj(cfg.sun) || { attributes: {} }).attributes.elevation)),
       // Power to the nearest 10 W, so the streams do not restyle on every watt.
@@ -573,6 +882,7 @@ class FloorplanCard extends HTMLElement {
         [cfg.power.grid, cfg.power.battery_power].map((id) => Math.round((this._num(id) || 0) / 10)),
         [cfg.power.down, cfg.power.returning, cfg.power.runtime, cfg.power.priority,
           cfg.power.dtek_start, cfg.power.dtek_end].map(s),
+        [Date.now() >= Date.parse(s(cfg.power.dtek_start)), Date.now() >= Date.parse(s(cfg.power.dtek_end))],
         JSON.stringify((this._stateObj(cfg.power.shedding) || { attributes: {} }).attributes.loads || null),
         new Date().toDateString(),
       ],
@@ -585,6 +895,66 @@ class FloorplanCard extends HTMLElement {
     this.dispatchEvent(new CustomEvent("hass-more-info", {
       detail: { entityId: entityId }, bubbles: true, composed: true,
     }));
+  }
+
+  /**
+   * A printer's console in a modal over the plan: a <dialog> in the top layer, so no
+   * dashboard layout or z-index can cover it. The card lives only while it is open.
+   */
+  _openPanel(p) {
+    const tag = p.panel;
+    if (!tag || !window.customElements || !window.customElements.get(tag)) {
+      if (p.dashboard && window.history && typeof window.history.pushState === "function") {
+        window.history.pushState(null, "", p.dashboard);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      } else {
+        this._moreInfo(p.camera || p.entity);
+      }
+      return;
+    }
+    this._closePanel();
+    const cls = "panel" + (p.panel_fill ? " fill" : "") + (p.panel_compact ? " compact" : "");
+    const dialog = this._el("dialog", cls, this.shadowRoot);
+    dialog.setAttribute("aria-label", p.name || "3D printer");
+    const close = this._el("button", "panel-close", dialog);
+    close.setAttribute("aria-label", "Close");
+    this._el("ha-icon", null, close).setAttribute("icon", "mdi:close");
+    close.addEventListener("click", () => this._closePanel());
+    // A phone's click after the opening tap lands on whatever is under the finger by
+    // now: the console. Swallow every click for GHOST_MS, before anything inside sees it.
+    const opened = Date.now();
+    const fresh = () => Date.now() - opened < GHOST_MS;
+    dialog.addEventListener("click", (ev) => {
+      if (!fresh()) return;
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      ev.preventDefault();
+    }, true);
+    const body = this._el("div", "panel-body", dialog);
+    const card = document.createElement(tag);
+    card.addEventListener("close-panel", () => this._closePanel());
+    if (typeof card.setConfig === "function") card.setConfig(p.panel_config || {});
+    if (this._hass) card.hass = this._hass;
+    body.appendChild(card);
+    // A click on the backdrop lands on the dialog itself; one inside lands on the body.
+    dialog.addEventListener("click", (ev) => { if (ev.target === dialog && !fresh()) this._closePanel(); });
+    // Esc closes a modal dialog by itself; the card still has to go. The event comes a
+    // task later, also after _closePanel's own close(): by then another modal may be
+    // open, so it only ever closes its own.
+    dialog.addEventListener("close", () => {
+      if (this._panel && this._panel.dialog === dialog) this._closePanel();
+    });
+    this._panel = { dialog, card };
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
+  _closePanel() {
+    const P = this._panel;
+    if (!P) return;
+    this._panel = null;
+    if (P.dialog.open && typeof P.dialog.close === "function") P.dialog.close();
+    if (P.dialog.parentNode) P.dialog.parentNode.removeChild(P.dialog);
   }
 
   _call(domain, service, data) {
@@ -601,7 +971,8 @@ class FloorplanCard extends HTMLElement {
   }
 
   /** Tap acts, hold opens the dialog. One pointer path for mouse and touch. */
-  _bindPress(el, entityId) {
+  _bindPress(el, entityId, onTap) {
+    const tap = onTap || (() => this._tap(entityId));
     let timer = null;
     let held = false;
     const cancel = () => { if (timer) window.clearTimeout(timer); timer = null; };
@@ -614,7 +985,7 @@ class FloorplanCard extends HTMLElement {
     el.addEventListener("pointerup", () => {
       const wasTap = timer !== null && !held;
       cancel();
-      if (wasTap) this._tap(entityId);
+      if (wasTap) tap();
     });
     el.addEventListener("pointerleave", cancel);
     el.addEventListener("pointercancel", cancel);
@@ -622,7 +993,7 @@ class FloorplanCard extends HTMLElement {
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
-        this._tap(entityId);
+        tap();
       }
     });
   }
@@ -669,25 +1040,26 @@ class FloorplanCard extends HTMLElement {
     return e;
   }
 
-  /** An icon button, on the plan (`small` false) or in a row. */
-  _button(entityId, small) {
+  /** An icon button, on the plan (`small` false) or in a row; `onTap` replaces the toggle. */
+  _button(entityId, small, onTap) {
     const btn = this._el("div", small ? "lamp small" : "lamp");
     btn.tabIndex = 0;
     btn.setAttribute("role", "button");
     const icon = this._el("ha-icon", null, btn);
-    this._bindPress(btn, entityId);
+    this._bindPress(btn, entityId, onTap);
     return { btn, icon };
   }
 
   /** A phone row: icon, name, value, and a switch when the thing can be toggled. */
-  _row(item, withSwitch) {
+  _row(item, withSwitch, onTap) {
     const row = this._el("div", "row");
     row.dataset.room = item.room || "";
     const head = this._el("div", "head", row);
-    const b = this._button(item.entity, true);
+    const b = this._button(item.entity, true, onTap);
     head.appendChild(b.btn);
     const name = this._el("div", "name", head);
-    name.addEventListener("click", () => this._moreInfo(item.entity));
+    // With a tap action (a console), the name does the same: a phone row is all name.
+    name.addEventListener("click", () => (onTap ? onTap() : this._moreInfo(item.entity)));
     const value = this._el("div", "value", head);
     let sw = null;
     if (withSwitch) {
@@ -701,6 +1073,7 @@ class FloorplanCard extends HTMLElement {
   _build() {
     const cfg = this._config;
     const root = this.shadowRoot;
+    this._closePanel();
     root.innerHTML = "";
     this._el("style", null, root).textContent = STYLE;
 
@@ -808,15 +1181,59 @@ class FloorplanCard extends HTMLElement {
       this._status.setAttribute("role", "button");
       this._status.addEventListener("click", () => {
         const s = this._status.dataset.kind;
-        this._moreInfo(s === "dtek" ? P.dtek_start : s ? P.runtime : P.down);
+        const entity = s === "printer_error" ? this._printerChip : s === "dtek" ? P.dtek_start : s ? P.runtime : P.down;
+        const fault = this._printerFault;
+        if (P.panel && POWER_CHIPS.indexOf(s) >= 0) {
+          this._openPanel({ panel: P.panel, panel_config: P.panel_config, dashboard: P.dashboard,
+            entity: entity, name: "Shutdowns" });
+        } else if (s === "printer_error" && fault && fault.panel) {
+          // The faulty printer's console; without it, its dashboard, else the HMS dialog.
+          this._openPanel({ panel: fault.panel, panel_config: fault.panel_config, panel_fill: fault.panel_fill,
+            dashboard: fault.dashboard, entity: entity, name: fault.name });
+        } else {
+          this._moreInfo(entity);
+        }
       });
     }
 
     this._devices = cfg.devices.map((d) => {
+      const domain = this._domain(d.entity);
       let flow = null;
+      let flowStops = null;
       if (Array.isArray(d.flow) && d.flow.length) {
+        if (domain === "fan") {
+          const pts = d.flow.map((s) => s.match(/-?[\d.]+/g) || []).filter((a) => a.length >= 4);
+          if (pts.length) {
+            const x1 = pts.reduce((a, pt) => a + Number(pt[0]), 0) / pts.length;
+            const y1 = pts.reduce((a, pt) => a + Number(pt[1]), 0) / pts.length;
+            const x2 = pts.reduce((a, pt) => a + Number(pt[pt.length - 2]), 0) / pts.length;
+            const y2 = pts.reduce((a, pt) => a + Number(pt[pt.length - 1]), 0) / pts.length;
+            const defs = document.createElementNS(SVG, "defs");
+            const grad = document.createElementNS(SVG, "linearGradient");
+            grad.setAttribute("id", "fp-pur-grad");
+            grad.setAttribute("gradientUnits", "userSpaceOnUse");
+            grad.setAttribute("x1", x1.toFixed(1));
+            grad.setAttribute("y1", y1.toFixed(1));
+            grad.setAttribute("x2", x2.toFixed(1));
+            grad.setAttribute("y2", y2.toFixed(1));
+            flowStops = [
+              ["0%", "0.95"],
+              ["55%", "0.78"],
+              ["100%", "0.14"],
+            ].map(([off, op]) => {
+              const st = document.createElementNS(SVG, "stop");
+              st.setAttribute("offset", off);
+              st.setAttribute("stop-color", "#4AD6C0");
+              st.setAttribute("stop-opacity", op);
+              grad.appendChild(st);
+              return st;
+            });
+            defs.appendChild(grad);
+            air.appendChild(defs);
+          }
+        }
         flow = document.createElementNS(SVG, "g");
-        flow.setAttribute("class", "flow");
+        flow.setAttribute("class", domain === "fan" ? "flow purifier" : "flow");
         flow.dataset.room = d.room || "";
         d.flow.forEach((path, i) => {
           // Two puffs per stream, half a cycle apart, each stream a little out of step.
@@ -830,18 +1247,20 @@ class FloorplanCard extends HTMLElement {
         });
         air.appendChild(flow);
       }
-      const spot = this._el("div", "spot", plane);
+      const spot = this._el("div", domain === "fan" ? "spot purifier" : "spot", plane);
       spot.style.left = d.x + "%";
       spot.style.top = d.y + "%";
       spot.dataset.room = d.room || "";
-      const b = this._button(d.entity, false);
+      const open = d.panel ? () => this._openPanel(d) : undefined;
+      const b = this._button(d.entity, false, open);
       b.btn.classList.add("device");
       spot.appendChild(b.btn);
+      const vgRing = d.voltage_guard ? this._el("div", "vg-ring", b.btn) : null;
       const label = this._el("div", "pct", spot);
-      const r = this._row(d, TOGGLES.indexOf(this._domain(d.entity)) >= 0);
+      const r = this._row(d, TOGGLES.indexOf(this._domain(d.entity)) >= 0 && !d.voltage_guard, open);
       r.rowLamp.classList.add("device");
       group(d.room).appendChild(r.row);
-      return Object.assign({ cfg: d, spot, btn: b.btn, icon: b.icon, label, flow }, r);
+      return Object.assign({ cfg: d, spot, btn: b.btn, icon: b.icon, label, flow, flowStops, vgRing }, r);
     });
 
     this._badges = cfg.badges.map((b) => {
@@ -849,16 +1268,25 @@ class FloorplanCard extends HTMLElement {
       el.style.left = b.x + "%";
       el.style.top = b.y + "%";
       el.dataset.room = b.room || "";
-      el.addEventListener("click", () => this._moreInfo(b.entities[0]));
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
+      // The whole text, and the rounded temperature a phone's whole-flat view shows instead.
+      const full = this._el("span", "full", el);
+      const short = this._el("span", "short", el);
+      // With a console: tap opens it, hold the temperature's dialog. Without: tap opens that.
+      const open = b.panel ? () => this._openPanel(Object.assign({ entity: b.entities[0] }, b)) : null;
+      if (open) this._bindPress(el, b.entities[0], open);
+      else el.addEventListener("click", () => this._moreInfo(b.entities[0]));
       const row = this._el("div", "row info");
       row.dataset.room = b.room || "";
       const rowIcon = this._el("ha-icon", "info-icon", row);
       rowIcon.setAttribute("icon", "mdi:thermometer");
       const rowName = this._el("div", "name", row);
       const rowValue = this._el("div", "value", row);
-      row.addEventListener("click", () => this._moreInfo(b.entities[0]));
+      if (open) this._bindPress(row, b.entities[0], open);
+      else row.addEventListener("click", () => this._moreInfo(b.entities[0]));
       group(b.room).appendChild(row);
-      return { cfg: b, el, row, rowName, rowValue };
+      return { cfg: b, el, full, short, row, rowName, rowValue };
     });
 
     // Presence sensors: an icon with two rings behind it that ripple out while it sees someone.
@@ -877,6 +1305,57 @@ class FloorplanCard extends HTMLElement {
       r.row.style.setProperty("--glow", `rgb(${PRESENCE_C.join(", ")})`);
       group(p.room).appendChild(r.row);
       return Object.assign({ cfg: p, spot, btn: b.btn, icon: b.icon }, r);
+    });
+
+    // The 3D printer: its chamber light's overlay goes in with the lamps' (under the air and
+    // every icon), its heat wisps into the air, then one icon with a pip for the door.
+    this._printers = cfg.printers.map((p) => {
+      let overlay = null;
+      if (p.overlay) {
+        overlay = this._el("img", "overlay");
+        overlay.src = p.overlay;
+        overlay.alt = "";
+        plane.insertBefore(overlay, air);
+      }
+      let flow = null;
+      if (Array.isArray(p.flow) && p.flow.length) {
+        flow = document.createElementNS(SVG, "g");
+        flow.setAttribute("class", "flow heat");
+        flow.dataset.room = p.room || "";
+        flow.style.setProperty("--glow", `rgb(${PRINT_C.heating.join(", ")})`);
+        p.flow.forEach((path, i) => {
+          for (const half of [0, 0.5]) {
+            const el = document.createElementNS(SVG, "path");
+            el.setAttribute("d", path);
+            el.setAttribute("pathLength", "100");
+            el.style.animationDelay = -((i * 0.37 + half) % 1) * BLOW_S + "s";
+            flow.appendChild(el);
+          }
+        });
+        air.appendChild(flow);
+      }
+      const camera = () => this._openPanel(p);
+      const spot = this._el("div", "spot printer", plane);
+      spot.style.left = p.x + "%";
+      spot.style.top = p.y + "%";
+      spot.dataset.room = p.room || "";
+      const b = this._button(p.entity, false, camera);
+      b.btn.classList.add("device");
+      spot.appendChild(b.btn);
+      const pip = this._el("span", "pip", b.btn);
+      const pipIcon = this._el("ha-icon", null, pip);
+      const label = this._el("div", "pct", spot);
+      const r = this._row(p, false, camera);
+      r.rowLamp.classList.add("device");
+      r.row.classList.add("printer");
+      let sw = null;
+      if (p.light) {
+        sw = this._el("button", "switch", r.head);
+        sw.setAttribute("role", "switch");
+        sw.addEventListener("click", () => this._call("homeassistant", "toggle", { entity_id: p.light }));
+      }
+      group(p.room).appendChild(r.row);
+      return Object.assign({ cfg: p, overlay, flow, spot, btn: b.btn, icon: b.icon, pip, pipIcon, label, look: null }, r, { sw });
     });
 
     this._card = card;
@@ -1010,37 +1489,61 @@ class FloorplanCard extends HTMLElement {
       if (this._dragging !== i) this._paintLight(i, this._level(st), false);
     });
 
+    let anyStab = false;
     this._devices.forEach((D) => {
       const st = this._stateObj(D.cfg.entity);
       const name = this._name(D.cfg, D.cfg.entity);
       const icon = D.cfg.icon || (st && st.attributes.icon) || DEFAULT_ICON[this._domain(D.cfg.entity)] || "mdi:help-circle";
+      const domain = this._domain(D.cfg.entity);
       const look = this._deviceLook(D.cfg);
+      if (Array.isArray(D.cfg.color) && D.cfg.color.length === 3 && TOGGLES.indexOf(domain) >= 0) {
+        look.rgb = D.cfg.color;
+      }
+      const vg = D.cfg.voltage_guard ? this._vgInfo(D.cfg, look) : null;
+      if (vg) {
+        if (vg.mode === "stabilizing") anyStab = true;
+        look.rgb = vg.rgb;
+        look.active = vg.active;
+      }
       const rgb = `rgb(${look.rgb[0]}, ${look.rgb[1]}, ${look.rgb[2]})`;
       D.icon.setAttribute("icon", icon);
       D.rowIcon.setAttribute("icon", icon);
       D.name.textContent = name;
-      const domain = this._domain(D.cfg.entity);
-      const kind = domain === "climate" ? "ac" : TOGGLES.indexOf(domain) >= 0 ? "plug" : "reading";
-      D.btn.dataset.tip = D.label.dataset.tip = D.head.dataset.tip = name + " — " + spaced(look.text) + "\n" + HELP[kind];
+      const kind = D.cfg.voltage_guard ? "vg_plug" : domain === "climate" ? "ac" : domain === "fan" ? "purifier" : TOGGLES.indexOf(domain) >= 0 ? "plug" : "reading";
+      const tipState = vg ? vg.tipVal : look.text;
+      D.btn.dataset.tip = D.label.dataset.tip = D.head.dataset.tip = name + " — " + spaced(tipState) + "\n" + helpFor(kind, D.cfg);
       for (const el of [D.btn, D.rowLamp]) {
         el.setAttribute("aria-label", name);
         el.classList.toggle("on", look.active);
         el.classList.toggle("unavailable", !st || st.state === "unavailable");
       }
       for (const el of [D.spot, D.row]) {
-        el.style.setProperty("--level", look.active ? "1" : "0");
+        el.style.setProperty("--level", vg ? String(vg.level) : (look.active ? "1" : "0"));
         el.style.setProperty("--glow", rgb);
+        el.classList.toggle("vg-wait", Boolean(vg && vg.mode === "waiting_idle"));
+        el.classList.toggle("vg-cut", Boolean(vg && vg.mode === "cut"));
+        el.classList.toggle("vg-stab", Boolean(vg && vg.mode === "stabilizing"));
+        el.classList.toggle("vg-over", Boolean(vg && vg.mode === "override"));
+      }
+      if (D.vgRing) {
+        D.vgRing.style.setProperty("--vg-frac", vg && vg.mode === "stabilizing" ? String(vg.level) : "0");
       }
       if (D.flow) {
         // Blowing whenever it is on, unless it says it is not: a unit resting at its
         // target still moves air. Only some integrations report hvac_action.
         const action = st && st.attributes.hvac_action;
-        const blowing = look.active && this._domain(D.cfg.entity) === "climate" && action !== "off";
+        const blowing = look.active && ((domain === "climate" && action !== "off") || domain === "fan");
         D.flow.classList.toggle("on", blowing);
         D.flow.style.setProperty("--glow", rgb);
+        if (look.blowS) D.flow.style.setProperty("--blow-s", look.blowS + "s");
+        if (D.flowStops && look.hex) {
+          D.flowStops[0].setAttribute("stop-color", look.hex);
+          D.flowStops[1].setAttribute("stop-color", mix(look.hex, "#E6FFFA", 0.35));
+          D.flowStops[2].setAttribute("stop-color", mix(look.hex, "#E6FFFA", 0.65));
+        }
       }
-      D.label.textContent = look.text === "Off" ? "" : look.text;
-      D.value.textContent = look.text;
+      D.label.textContent = vg ? vg.label : (look.text === "Off" ? "" : look.text);
+      D.value.textContent = vg ? (vg.mode === "stabilizing" ? vg.label : vg.mode === "cut" ? "Cut" : look.text) : look.text;
       if (D.sw) {
         // look.active, not state === "on": a TV that is playing is on too.
         D.sw.classList.toggle("on", look.active);
@@ -1049,6 +1552,9 @@ class FloorplanCard extends HTMLElement {
         D.sw.dataset.tip = name + " — " + (look.active ? "On" : "Off") + "\n" + HELP.switch;
       }
     });
+    this._vgActive = anyStab;
+    const paused = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+    this._syncVgTimer(anyStab && !paused);
 
     this._tints.forEach((T) => {
       const tint = tintOf(this._num(T.cfg.temperature));
@@ -1061,14 +1567,16 @@ class FloorplanCard extends HTMLElement {
 
     this._badges.forEach((B) => {
       const text = B.cfg.entities.map((id) => this._number(this._stateObj(id))).join(" · ");
-      B.el.textContent = text;
+      B.full.textContent = text;
+      B.short.textContent = this._number(this._stateObj(B.cfg.entities[0]), 0);
+      B.el.setAttribute("aria-label", (B.cfg.name || "Climate") + " " + text);
       B.rowValue.textContent = text;
       B.rowName.textContent = B.cfg.name || "Climate";
       const room = this._config.rooms.find((r) => r.id === B.cfg.room);
       const label = room ? (room.name || room.id) + " climate" : B.cfg.name || "Climate";
       const band = room && room.tint ? this._comfort(room.temperature) : null;
       B.el.dataset.tip = B.row.dataset.tip = label + " — " + spaced(text) + (band ? " · " + band[1] : "")
-        + "\n" + HELP.badge;
+        + "\n" + helpFor("badge", B.cfg);
     });
 
     this._presence.forEach((X) => {
@@ -1092,7 +1600,57 @@ class FloorplanCard extends HTMLElement {
       X.btn.dataset.tip = X.head.dataset.tip = name + " — " + text + "\n" + HELP.presence;
     });
 
+    this._printers.forEach((R) => this._paintPrinter(R));
+
     if (this._streams) this._renderPower();
+  }
+
+  /** The printer's icon, ring, label, pip, light, heat and row, from _printerLook. */
+  _paintPrinter(R) {
+    const c = R.cfg;
+    const look = this._printerLook(c);
+    R.look = look;
+    const name = this._name(c, c.entity);
+    const icon = c.icon || "mdi:printer-3d-nozzle";
+    const rgb = `rgb(${look.rgb.join(", ")})`;
+    R.icon.setAttribute("icon", icon);
+    R.rowIcon.setAttribute("icon", icon);
+    R.name.textContent = name;
+    for (const el of [R.spot, R.row]) {
+      el.style.setProperty("--level", String(+look.level.toFixed(3)));
+      el.style.setProperty("--glow", rgb);
+      el.dataset.state = look.state;
+      for (const m of ["pulse", "breathe", "alert", "halo"]) el.classList.toggle(m, look.motion === m);
+    }
+    for (const el of [R.btn, R.rowLamp]) {
+      el.setAttribute("aria-label", name);
+      el.classList.toggle("on", look.state !== "off");
+      el.classList.toggle("off", look.state === "off");
+    }
+    R.label.textContent = look.text;
+    R.value.textContent = look.text;
+    R.pip.hidden = !look.pip;
+    R.pip.classList.toggle("amber", look.pip === "door" && look.busy);
+    R.pip.classList.toggle("done", look.pip === "done");
+    R.pipIcon.setAttribute("icon", look.pip === "done" ? "mdi:check-bold" : "mdi:door-open");
+    if (R.overlay) {
+      // The chamber LED is a relay: on is the rendered strength, a little less by day.
+      R.overlay.style.opacity = look.light ? String(+(1 - (1 - DAY_LAMP) * this._day).toFixed(3)) : "0";
+    }
+    if (R.flow) R.flow.classList.toggle("on", look.puffs);
+    const notes = [];
+    if (look.pip === "door") notes.push(look.busy ? "door open while it works" : "door open");
+    if (look.puffs) notes.push("warm air drifting out");
+    if (look.light) notes.push("chamber light on");
+    const first = name + " — " + spaced(look.text) + (notes.length ? " · " + notes.join(" · ") : "");
+    R.btn.dataset.tip = R.label.dataset.tip = R.head.dataset.tip = first + "\n" + HELP.printer;
+    if (R.sw) {
+      const lightName = this._name({}, c.light);
+      R.sw.classList.toggle("on", look.light);
+      R.sw.setAttribute("aria-checked", look.light ? "true" : "false");
+      R.sw.setAttribute("aria-label", lightName);
+      R.sw.dataset.tip = lightName + " — " + (look.light ? "On" : "Off") + "\n" + HELP.chamber;
+    }
   }
 
   /** The power path, the inverter's label, and what an outage changes. */
@@ -1105,9 +1663,11 @@ class FloorplanCard extends HTMLElement {
     this._paintStream(this._streams.battery, Math.abs(S.battW) > MOVING_W, S.battW, MAX_BATT_W,
       S.down ? BAD_C : BATT_C, charging);
     for (const L of this._streams.loads) {
+      const printer = this._printers.find((R) => R.cfg.entity === L.cfg.entity);
       const st = this._stateObj(L.cfg.entity);
       const watts = L.cfg.value ? this._num(L.cfg.value) : null;
-      const on = this._isOn(st) && (watts == null || watts > PLUG_W);
+      const active = printer ? !!(printer.look && printer.look.state !== "off") : this._isOn(st);
+      const on = active && (watts == null || watts > PLUG_W);
       this._paintStream(L, on, watts, MAX_LOAD_W, LOAD_C, false);
     }
 
@@ -1129,7 +1689,7 @@ class FloorplanCard extends HTMLElement {
       hub.label.textContent = hub.value.textContent = text;
       hub.btn.dataset.tip = hub.label.dataset.tip = hub.head.dataset.tip = this._name(hub.cfg, hub.cfg.entity)
         + " — " + text + (own > 0 ? " · uses " + watt(own) + " itself" : "") + (mode ? " (" + mode + ")" : "")
-        + "\n" + HELP.hub;
+        + "\n" + helpFor("hub", hub.cfg);
     }
     // The pack says which way its power goes: + charging, − feeding the house.
     const pack = this._devices.find((D) => D.cfg.entity === P.battery_entity);
@@ -1155,14 +1715,35 @@ class FloorplanCard extends HTMLElement {
       status = { kind: "down", text: "Grid down · on battery" + (left ? " · " + left : ""),
         tip: "Grid down — on battery" + (left ? ", " + left : "") };
     } else if (S.dtek) {
-      const span = hhmm(S.dtek.start) + "–" + hhmm(S.dtek.end);
-      status = { kind: "dtek", text: "Outage " + span, tip: "DTEK outage — today " + span };
+      if (S.dtek.active) {
+        const until = hhmm(S.dtek.end);
+        const tip = S.dtek.start
+          ? "DTEK outage — scheduled " + hhmm(S.dtek.start) + "–" + until
+          : "DTEK outage — scheduled until " + until + (S.dtek.next ? " · next at " + hhmm(S.dtek.next) : "");
+        status = { kind: "dtek", text: "Outage until " + until, tip };
+      } else if (S.dtek.end) {
+        const span = hhmm(S.dtek.start) + "–" + hhmm(S.dtek.end);
+        status = { kind: "dtek", text: "Outage " + span, tip: "DTEK outage — today " + span };
+      } else {
+        const from = hhmm(S.dtek.start);
+        status = { kind: "dtek", text: "Outage from " + from, tip: "DTEK outage — today from " + from };
+      }
+    }
+    // A printer fault, when nothing about the house's power outranks it.
+    const faulty = this._printers.find((R) => R.look && R.look.state === "error");
+    this._printerChip = faulty ? faulty.cfg.hms || faulty.cfg.error || faulty.cfg.entity : null;
+    this._printerFault = faulty ? faulty.cfg : null;
+    if (!status && faulty) {
+      const name = this._name(faulty.cfg, faulty.cfg.entity);
+      status = { kind: "printer_error", text: name + ": " + faulty.look.text.toLowerCase(),
+        tip: name + " — " + faulty.look.text };
     }
     this._status.hidden = !status;
     this._status.dataset.kind = status ? status.kind : "";
     this._status.className = "status" + (status ? " " + status.kind : "");
     this._status.textContent = status ? status.text : "";
-    this._status.dataset.tip = status ? status.tip + "\n" + HELP[status.kind] : "";
+    this._status.dataset.tip = status ? status.tip + "\n" + HELP[status.kind]
+      + (P.panel && POWER_CHIPS.indexOf(status.kind) >= 0 ? "\n" + CHIP_TAP : "") : "";
 
     // What load shedding did, on the icon and its row: amber when stepped down,
     // red when its plug was cut, and said in the first line of its tooltip.
@@ -1208,6 +1789,13 @@ function reducedMotion() {
 function watt(w) {
   const a = Math.abs(w);
   return a >= 1000 ? (a / 1000).toFixed(1) + " kW" : Math.round(a) + " W";
+}
+
+/** 1.17 h → "1 h 10 m", 0.4 h → "24 min"; nothing for none left. */
+function hoursText(h) {
+  if (h == null || !(h > 0)) return "";
+  const m = Math.round(h * 60);
+  return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " m" : m + " min";
 }
 
 /** "48%" as the tooltips write it, "48 %"; the plan keeps the tighter form. */
@@ -1285,6 +1873,7 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
 .status[hidden] { display: none; }
 .status.down { --status: var(--error-color, #db4437); }
 .status.returning, .status.dtek { --status: var(--warning-color, #ffa600); }
+.status.printer_error { --status: var(--error-color, #db4437); }
 .narrow .status { left: 6px; top: 6px; padding: 2px 10px; font-size: 12px; }
 .air {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -1304,7 +1893,7 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
   stroke-dashoffset: 22;
   filter: drop-shadow(0 0 3px var(--glow));
   opacity: 0;
-  animation: blow 2.6s linear infinite;
+  animation: blow var(--blow-s, 2.6s) linear infinite;
   animation-play-state: paused;
 }
 .flow.on path { animation-play-state: running; }
@@ -1340,6 +1929,36 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
   .stream path.current { animation: none; }
 }
 .narrow:not(.zoomed) .flow path { stroke-width: 4; }
+/* A console over the plan. By default the dialog is as tall as its card, up to 90% of
+   the screen, and scrolls past that (the climate console). A .fill one is a fixed box
+   its card fills: --p2s-height sets the printer console's height. */
+dialog.panel {
+  position: fixed; inset: 0; margin: auto;
+  width: min(1280px, 94vw); height: fit-content; max-height: 90dvh;
+  max-width: none; padding: 0; border: 0; border-radius: 16px;
+  overflow: hidden; background: var(--fp-surface); color: var(--fp-text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+dialog.panel[open] { display: flex; flex-direction: column; }
+dialog.panel.fill { height: min(820px, 90dvh); max-height: none; }
+dialog.panel.compact { width: min(600px, 94vw); background: #0f1214; }
+dialog.panel.compact .panel-close { top: 10px; right: 12px; width: 32px; height: 32px; }
+dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
+.panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.panel-body > * { display: block; }
+.fill .panel-body { --p2s-height: 100%; overflow: hidden; }
+.fill .panel-body > * { height: 100%; }
+.panel-close {
+  position: absolute; top: 8px; right: 20px; z-index: 1; /* clear of a scrollbar */
+  width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--fp-pill); color: var(--fp-on-plan);
+}
+.panel-close:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
+@media (max-width: 600px) {
+  dialog.panel, dialog.panel.fill { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+  dialog.panel.compact { width: min(560px, calc(100vw - 16px)); height: fit-content; max-height: 92dvh; border-radius: 16px; }
+}
 .spot, .row {
   --level: 0;
   --glow: rgb(255, 180, 107);
@@ -1403,8 +2022,44 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }
+  .spot.printer.pulse .lamp, .spot.printer.breathe .lamp, .spot.printer.alert .lamp,
+  .spot.purifier .lamp.device.on {
+    animation: none; box-shadow: 0 0 12px 3px var(--glow);
+  }
+  .vg-stab .vg-ring { animation: none; }
 }
 .lamp.unavailable, .row.unavailable { opacity: 0.4; }
+/* The 3D printer. Off: grey and faded, so it reads as switched off at a glance. On: its
+   state's colour in the ring, and a glow that pulses while it prints, breathes while it
+   heats, blinks on a fault and holds while the plate cools. */
+.lamp.off { filter: grayscale(1); color: rgba(255, 255, 255, 0.35); }
+.spot.printer.pulse .lamp { animation: printer-glow 3s ease-in-out infinite; }
+.spot.printer.breathe .lamp { animation: printer-glow 1.6s ease-in-out infinite; }
+.spot.printer.alert .lamp { animation: printer-glow 0.9s ease-in-out infinite; }
+.spot.printer.halo .lamp { box-shadow: 0 0 calc(6px + var(--level) * 14px) calc(1px + var(--level) * 4px) var(--glow); }
+@keyframes printer-glow {
+  0%, 100% { box-shadow: 0 0 4px 0 var(--glow); }
+  50%      { box-shadow: 0 0 18px 5px var(--glow); }
+}
+.pip {
+  position: absolute; right: -5px; top: -5px;
+  width: 17px; height: 17px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: #e8e8e8; color: #1a1a1a;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.pip[hidden] { display: none; }
+.pip ha-icon { --mdc-icon-size: 11px; }
+.pip.amber { background: var(--warning-color, #ffa600); color: #1a1a1a; }
+.pip.done { background: rgb(102, 187, 106); color: #10240f; }
+.narrow:not(.zoomed) .pip { width: 12px; height: 12px; right: -4px; top: -4px; }
+.narrow:not(.zoomed) .pip ha-icon { --mdc-icon-size: 8px; }
+/* A printer's heat: fewer, slower, softer wisps than an A/C's air. */
+.flow.heat path { stroke-width: 2.5; animation-duration: 3.4s; }
+/* Clean-air gradient streams and subtle breathing halo on an active air purifier. */
+.flow.purifier path { stroke: url(#fp-pur-grad); stroke-width: 2.8; }
+.spot.purifier .lamp.device.on { animation: printer-glow 3.6s ease-in-out infinite; }
 /* The inverter's label goes beside its icon: the pack's icon sits just below-left. */
 .spot.side .pct {
   position: absolute; left: calc(100% + 6px); top: 50%;
@@ -1413,6 +2068,26 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
 /* Load shedding's marks: amber stepped down, red its plug cut. */
 .shed .lamp { box-shadow: 0 0 0 2px var(--warning-color, #ffa600) !important; }
 .cut .lamp { box-shadow: 0 0 0 2px var(--error-color, #db4437) !important; }
+
+/* Voltage guard marks & ticking stabilization bezel */
+.vg-wait .lamp { box-shadow: 0 0 0 2px #ffa600, 0 0 10px rgba(255, 166, 0, 0.45) !important; }
+.vg-cut .lamp { box-shadow: 0 0 0 2px #db4437, 0 0 10px rgba(219, 68, 55, 0.45) !important; }
+.vg-over .lamp { box-shadow: 0 0 0 2px #c084fc !important; }
+.vg-stab .lamp { box-shadow: 0 0 10px rgba(90, 156, 255, 0.35) !important; }
+.vg-ring { display: none; }
+.vg-stab .vg-ring {
+  display: block;
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px dashed rgba(157, 196, 255, 0.85);
+  animation: vg-tick-spin 12s steps(12, end) infinite;
+}
+.paused .vg-stab .vg-ring { animation-play-state: paused; }
+@keyframes vg-tick-spin {
+  to { transform: rotate(360deg); }
+}
 .lamp:focus-visible, .switch:focus-visible, .chip:focus-visible {
   outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px;
 }
@@ -1440,7 +2115,14 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
 .narrow .spot.dimmable .slider { display: none; }
 .narrow:not(.zoomed) .lamp:not(.small) { width: 24px; height: 24px; }
 .narrow:not(.zoomed) .lamp:not(.small) ha-icon { --mdc-icon-size: 14px; }
-.narrow:not(.zoomed) .pct, .narrow:not(.zoomed) .badge { display: none; }
+.narrow:not(.zoomed) .pct { display: none; }
+/* A badge: the whole text, except on a phone's whole-flat view, where it shrinks to a
+   small pill with the rounded temperature that clears the 24 px icons. */
+.badge .short { display: none; }
+.narrow:not(.zoomed) .badge { padding: 1px 5px; border-radius: 8px; font-size: 10px; line-height: 14px; }
+.narrow:not(.zoomed) .badge .full { display: none; }
+.narrow:not(.zoomed) .badge .short { display: inline; }
+.badge:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
 .spot.elsewhere, .badge.elsewhere { display: none; }
 .badge {
   position: absolute;

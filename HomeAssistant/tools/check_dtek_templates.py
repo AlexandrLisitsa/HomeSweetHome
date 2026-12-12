@@ -138,7 +138,8 @@ def base_attrs(**over):
             "queues": ["GPV3.2"], "multi_line": False, "cek": False,
             "voluntarily": False, "outage_active": False, "outage_type": None,
             "outage_reason": None, "outage_start": None, "outage_end": None,
-            "schedule_in_effect": True, "schedule_update": "01.09.2026 08:30",
+            "schedule_in_effect": True, "schedule_source": "dtek",
+            "schedule_update": "01.09.2026 08:30",
             "now_state": "yes", "today": "y" * 24, "tomorrow": "y" * 24,
             "next_outage_start": None, "next_outage_end": None, "week": None,
             "week_in_effect": True, "schedule_visible": True,
@@ -148,7 +149,22 @@ def base_attrs(**over):
             "error": None, "banner_title": None, "banner_text": None,
             "banner_scope": None, "banner_emergency": False,
             "banner_checked_at": "2026-09-01T12:00:00+03:00",
-            "banner_error": None}
+            "banner_error": None,
+            "yasno_status_today": "ScheduleApplies",
+            "yasno_status_tomorrow": "WaitingForSchedule",
+            "yasno_emergency": False, "yasno_emergency_queues": [],
+            "yasno_updated_on": "2026-09-01T08:00:00+00:00",
+            "yasno_checked_at": "2026-09-01T12:00:00+03:00",
+            "yasno_error": None,
+            "yasno_notice_text": None, "yasno_notice_scope": None,
+            "yasno_notice_emergency": False,
+            "yasno_notice_checked_at": "2026-09-01T12:00:00+03:00",
+            "yasno_notice_error": None,
+            "outage_source": None,
+            "bot_checked_at": None,
+            "bot_connected": None,
+            "bot_error": None,
+            "all_queues": {}}
     data.update(over)
     return {(SENSOR, k): v for k, v in data.items()}
 
@@ -246,13 +262,61 @@ check("emergency banner -> on", render(emerg["state"], {SENSOR: "ok"}, on, NOON)
 check("no banner -> off", render(emerg["state"], {SENSOR: "ok"}, base_attrs(), NOON), "False")
 check("a missing flag reads off, never on",
       render(emerg["state"], {SENSOR: "ok"}, base_attrs(banner_emergency=None), NOON), "False")
+check("a stale banner's on does not count",
+      render(emerg["state"], {SENSOR: "ok"}, base_attrs(
+          banner_emergency=True, banner_checked_at="2026-09-01T11:30:00+03:00"), NOON), "False")
+# YASNO's per-queue status, the main source while the banner is unreadable.
+y_on = base_attrs(yasno_emergency=True, yasno_status_today="EmergencyShutdowns",
+                  banner_checked_at="2026-08-30T12:00:00+03:00")
+check("YASNO emergency, banner unread for days -> on",
+      render(emerg["state"], {SENSOR: "ok"}, y_on, NOON), "True")
+check("a stale YASNO on does not count",
+      render(emerg["state"], {SENSOR: "ok"}, base_attrs(
+          yasno_emergency=True, yasno_checked_at="2026-09-01T11:30:00+03:00"), NOON), "False")
+check("a missing YASNO flag reads off",
+      render(emerg["state"], {SENSOR: "ok"}, base_attrs(yasno_emergency=None), NOON), "False")
+# YASNO's notice (11.11.2026): every queue ScheduleApplies, the notice says
+# Dnipro is under emergency outages.
+NOTICE = ("У м. Дніпро застосовуються екстрені відключення електроенергії. "
+          "Тут графіки не діють.\nУ Дніпропетровській області діють графіки "
+          "стабілізаційних відключень.")
+n_on = base_attrs(yasno_notice_emergency=True, yasno_notice_scope="city",
+                  yasno_notice_text=NOTICE, banner_checked_at="2026-11-11T05:59:30+02:00")
+check("YASNO notice alone, queues on schedule -> on",
+      render(emerg["state"], {SENSOR: "ok"}, n_on, NOON), "True")
+check("a stale notice's on does not count",
+      render(emerg["state"], {SENSOR: "ok"}, base_attrs(
+          yasno_notice_emergency=True,
+          yasno_notice_checked_at="2026-09-01T11:30:00+03:00"), NOON), "False")
+check("a missing notice flag reads off",
+      render(emerg["state"], {SENSOR: "ok"}, base_attrs(yasno_notice_emergency=None),
+             NOON), "False")
+src = emerg["attributes"]["source"]
+check("source: yasno", render(src, {SENSOR: "ok"}, y_on, NOON), "yasno")
+check("source: the notice reports as yasno", render(src, {SENSOR: "ok"}, n_on, NOON), "yasno")
+check("source: status and notice together are still yasno, not both",
+      render(src, {SENSOR: "ok"}, base_attrs(yasno_emergency=True,
+                                             yasno_notice_emergency=True), NOON), "yasno")
+check("source: notice + banner -> both", render(src, {SENSOR: "ok"}, base_attrs(
+    yasno_notice_emergency=True, banner_emergency=True), NOON), "both")
+check("source: banner", render(src, {SENSOR: "ok"}, on, NOON), "banner")
+check("source: both", render(src, {SENSOR: "ok"}, base_attrs(
+    yasno_emergency=True, banner_emergency=True), NOON), "both")
+check("source: none", render(src, {SENSOR: "ok"}, base_attrs(), NOON), "none")
 avail = emerg["availability"]
 check("read 5 min ago -> available",
       render(avail, {SENSOR: "ok"}, on, NOON + timedelta(minutes=5)), "True")
-check("not read for 25 min -> unavailable, not a stale on",
+check("neither read for 25 min -> unavailable, not a stale on",
       render(avail, {SENSOR: "ok"}, on, NOON + timedelta(minutes=25)), "False")
+check("banner unread but YASNO fresh -> available",
+      render(avail, {SENSOR: "ok"}, y_on, NOON), "True")
+check("only the notice read lately -> available",
+      render(avail, {SENSOR: "ok"}, base_attrs(banner_checked_at=None,
+                                               yasno_checked_at=None), NOON), "True")
 check("never read -> unavailable",
-      render(avail, {SENSOR: "ok"}, base_attrs(banner_checked_at=None), NOON), "False")
+      render(avail, {SENSOR: "ok"}, base_attrs(banner_checked_at=None,
+                                               yasno_checked_at=None,
+                                               yasno_notice_checked_at=None), NOON), "False")
 check("sensor itself down -> unavailable",
       render(avail, {SENSOR: "unavailable"}, on, NOON), "False")
 check("two polls must agree before it turns on", emerg.get("delay_on"), {"minutes": 10})
@@ -500,14 +564,56 @@ check("revision gate: status changed too -> the status message covers it",
                  outage_end="2026-09-29T15:25:00+03:00"),
                  "to_state": REV["to_state"]}), "False")
 
+# A stabilisation record is the schedule: silent, except a change of kind.
+# 05.11.2026 01:08 pinged "DTEK emergency outage" an hour into a window.
+STAB_REASON = "Стабілізаційне відключення (Згідно графіку погодинних відключень)"
+STAB = st("outage_emergency", outage_active=True, outage_type="2",
+          outage_reason=STAB_REASON, outage_end="2026-11-05T02:30:00+02:00")
+REAL = st("outage_emergency", outage_active=True, outage_type="2",
+          outage_reason="Аварійні ремонтні роботи",
+          outage_end="2026-11-05T02:30:00+02:00")
+STALE_STAB = st("stale", outage_active=True, outage_type="2", outage_reason=STAB_REASON)
+for label, trig, want in [
+        ("ok -> stabilisation record", status(OK, STAB), "False"),
+        ("ok -> stale -> stabilisation record", status(STALE_OK, STAB), "False"),
+        ("stabilisation -> real emergency (reason only)", status(STAB, REAL), "True"),
+        ("real emergency -> stabilisation (reason only)", status(REAL, STAB), "True"),
+        ("planned -> stabilisation", status(PLANNED, STAB), "True"),
+        ("stabilisation, stale, stabilisation", status(STALE_STAB, STAB), "False"),
+        ("stabilisation, stale, real emergency", status(STALE_STAB, REAL), "True"),
+        ("stabilisation -> stabilisation (end moved)", status(STAB, st(
+            "outage_emergency", outage_active=True, outage_type="2",
+            outage_reason=STAB_REASON, outage_end="2026-11-05T03:00:00+02:00")), "False"),
+        ("restart: unavailable -> stabilisation", status(st("unavailable"), STAB), "False")]:
+    check("status gate: " + label, gate(rep, trig), want)
+STAB_LATER = st("outage_emergency", outage_reason=STAB_REASON,
+                outage_end="2026-11-05T03:00:00+02:00")
+check("revision gate: stabilisation estimate moved -> silent",
+      gate(rep, {"id": "revised", "from_state": STAB, "to_state": STAB_LATER}), "False")
+check("revision gate: kind changed too -> the status message covers it",
+      gate(rep, {"id": "revised", "from_state": REAL, "to_state": STAB_LATER}), "False")
+check("emergency -> stabilisation title",
+      fire(rep, rstates, {**GOLD, (SENSOR, "outage_reason"): STAB_REASON},
+           status(REAL, STAB))["title"],
+      "📅 DTEK: back to the schedule, no longer an emergency")
+check("stabilisation -> emergency title",
+      fire(rep, rstates, GOLD, status(STAB, REAL))["title"],
+      "⚠️ Alert: DTEK emergency outage")
+
 clr = autos["dtek_outage_cleared"]
-for label, frm, want in [("emergency -> ok", EMERG, "True"),
+for label, frm, want in [("stabilisation record -> ok: silent", STAB, "False"),
+                         ("stabilisation, stale, then ok: silent", STALE_STAB, "False"),
+                         ("emergency -> ok", EMERG, "True"),
                          ("planned -> ok", PLANNED, "True"),
                          ("outage, stale, then ok", STALE_OUT, "True"),
                          ("stale -> ok, no outage before", STALE_OK, "False"),
                          ("restart: unavailable -> ok", st("unavailable"), "False"),
                          ("entity recreated: from_state None", None, "False")]:
     check("clear gate: " + label, gate(clr, status(frm, OK)), want)
+check("clear gate: emergency -> stale ok (bot outage expired)",
+      gate(clr, status(EMERG, STALE_OK)), "True")
+check("clear gate: emergency -> stale still active (website hiccup)",
+      gate(clr, status(EMERG, STALE_OUT)), "False")
 check("both edges share one tag, so the clear replaces the warning",
       sorted({x["data"]["data"].get("tag")
               for aid in ("dtek_outage_reported", "dtek_outage_cleared")
@@ -545,22 +651,40 @@ for aid, frm, to in [("dtek_emergency_announced", "off", "on"),
     check("%s replaces the other on the lock screen" % aid,
           {x["data"]["data"]["tag"] for x in autos[aid]["action"]
            if x.get("service") in PHONES}, {"dtek_emergency_banner"})
+EMS = "binary_sensor.dtek_emergency_shutdowns"
 BAN = dict(GOLD)
 BAN.update(base_attrs(banner_text="За рішенням Укренерго запроваджено екстрені відключення "
                                   "по місту Дніпро.\nЯкщо у вашій оселі є світло – споживайте "
                                   "його свідомо та ощадливо."))
+BAN[(EMS, "source")] = "banner"
 v = fire(autos["dtek_emergency_announced"], rstates, BAN, {})
-check("announced: DTEK's first line, then what it means",
+check("announced from the banner: DTEK's first line, then what it means",
       v["message"],
       "За рішенням Укренерго запроваджено екстрені відключення по місту Дніпро. "
       "No schedule applies and DTEK gives no end time. The inverter still sees mains. "
       "Battery 87.0%, about 9.4 h left at the current draw.")
+# From YASNO, with an old banner still cached: the old text must not be quoted.
+YAS = dict(BAN)
+YAS[(EMS, "source")] = "yasno"
+v = fire(autos["dtek_emergency_announced"], rstates, YAS, {})
+check("announced from YASNO: names the queue, not the old banner",
+      v["message"].startswith("YASNO marks queue 3.2 as under emergency outages. "
+                              "No schedule applies"), True)
+NOT = dict(BAN)
+NOT.update(base_attrs(yasno_notice_emergency=True, yasno_notice_text=NOTICE,
+                      banner_text="Старий банер про Кривий Ріг."))
+NOT[(EMS, "source")] = "yasno"
+v = fire(autos["dtek_emergency_announced"], rstates, NOT, {})
+check("announced from YASNO's notice: its first line, not the old banner",
+      v["message"].startswith("У м. Дніпро застосовуються екстрені відключення "
+                              "електроенергії. Тут графіки не діють. No schedule applies"),
+      True)
 v = fire(autos["dtek_emergency_announced"], rstates, base_attrs(banner_text=None), {})
-check("announced with the text gone already: still a sentence",
-      v["message"].startswith("No schedule applies"), True)
+check("announced with no source attribute yet: still a sentence",
+      v["message"].startswith("YASNO marks queue 3.2"), True)
 v = fire(autos["dtek_emergency_lifted"], dict(rstates, **{GRID: "on"}), BAN, {})
 check("lifted", v["message"],
-      "DTEK no longer announces emergency outages here; schedules apply again where "
+      "Emergency outages are no longer in force here; schedules apply again where "
       "published. The inverter still sees no mains.")
 
 # --- 5e. the estimate passing ----------------------------------------------
@@ -576,6 +700,27 @@ for label, active, end, at, want in [
         ("no estimate published", True, None, AT.replace(hour=15, minute=26), "False")]:
     check(label, render(otrig, {}, {**GOLD, (SENSOR, "outage_active"): active,
                                     (SENSOR, "outage_end"): end}, at), want)
+check("stabilisation record past its estimate -> silent",
+      render(otrig, {}, {**GOLD, (SENSOR, "outage_reason"): STAB_REASON},
+             AT.replace(hour=15, minute=26)), "False")
+check("bot outage past its estimate -> silent (auto-clears at end)",
+      render(otrig, {}, {**GOLD, (SENSOR, "outage_source"): "dtek_bot"},
+             AT.replace(hour=15, minute=26)), "False")
+check("dtek_bot_webhook_refresh triggers on POST local_only webhook",
+      (autos["dtek_bot_webhook_refresh"]["trigger"][0]["platform"],
+       autos["dtek_bot_webhook_refresh"]["trigger"][0]["local_only"],
+       autos["dtek_bot_webhook_refresh"]["action"][0]["service"]),
+      ("webhook", True, "homeassistant.update_entity"))
+exp_auto = autos["dtek_bot_outage_expired"]
+check("dtek_bot_outage_expired triggers at dtek_outage_ends_at",
+      (exp_auto["trigger"][0]["platform"], exp_auto["trigger"][0]["at"]),
+      ("time", "sensor.dtek_outage_ends_at"))
+check("dtek_bot_outage_expired gate: active dtek_bot -> True",
+      render(exp_auto["condition"][0]["value_template"], {},
+             {**GOLD, (SENSOR, "outage_source"): "dtek_bot"}, AT), "True")
+check("dtek_bot_outage_expired gate: website outage -> False",
+      render(exp_auto["condition"][0]["value_template"], {},
+             {**GOLD, (SENSOR, "outage_source"): "dtek"}, AT), "False")
 check("message", fire(over, rstates, GOLD, {})["message"],
       "DTEK's 15:25 estimate has passed and the outage is still on record "
       "(Аварійні ремонтні роботи, queue 1.1). The inverter still sees mains.")
@@ -760,6 +905,13 @@ _probe.update(address=None, status="ok", fetched_at=None, stale=False,
               error=None, banner_title=None, banner_text=None,
               banner_scope=None, banner_emergency=False,
               banner_checked_at=None, banner_error=None)
+# Written by main() for every run, from the real function.
+_saved = (dtek_poll.fetch_yasno, dtek_poll.save_yasno_capture)
+dtek_poll.fetch_yasno = lambda: {"3.2": {"today": {"status": "NoOutages"}}}
+dtek_poll.save_yasno_capture = lambda raw, verdict, now: None
+dtek_poll.apply_yasno(_probe, {}, NOON)
+dtek_poll.fetch_yasno, dtek_poll.save_yasno_capture = _saved
+dtek_poll.apply_dtek_bot(_probe, {}, NOON)
 _listed = set()
 for _block in pkg.get("command_line") or []:
     for _item in _block.values():

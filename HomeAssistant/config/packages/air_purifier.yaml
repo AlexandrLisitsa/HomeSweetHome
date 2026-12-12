@@ -1,0 +1,67 @@
+# Bedroom Xiaomi Smart Air Purifier 6 (al-one/hass-xiaomi-miot, local LAN).
+# Filter replacement reminder and fault alert -- docs/air-purifier.md.
+#
+# Restart-safe: both triggers require a real prior state (never `unknown` or
+# `unavailable`) and hold past transient reconnects.
+
+automation:
+  - id: air_purifier_filter_low
+    alias: "Air purifier: low filter life"
+    mode: single
+    trigger:
+      - platform: numeric_state
+        id: warn
+        entity_id: sensor.air_purifier_filter_life
+        below: 15
+        for:
+          minutes: 10
+      - platform: numeric_state
+        id: critical
+        entity_id: sensor.air_purifier_filter_life
+        below: 5
+        for:
+          minutes: 10
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none
+             and trigger.from_state.state not in ['unknown', 'unavailable', 'none', ''] }}
+    action:
+      - service: notify.household
+        data:
+          title: >-
+            {{ '🚨 Air purifier filter critical' if trigger.id == 'critical'
+               else '🌀 Air purifier filter low' }}
+          message: >-
+            Bedroom Air Purifier filter life is down to
+            {{ states('sensor.air_purifier_filter_life') | int(0) }}%
+            ({{ states('sensor.air_purifier_filter_used_time') | int(0) }} h used).
+            Replace the HEPA + carbon cartridge soon.
+          data:
+            channel: Air purifier
+            tag: air_purifier_filter
+
+  - id: air_purifier_fault
+    alias: "Air purifier: fault reported"
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.air_purifier_fault
+        from: "no faults"
+        for:
+          minutes: 1
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state is not none
+             and trigger.to_state.state not in ['unknown', 'unavailable', 'none', '', 'no faults'] }}
+    action:
+      - service: notify.household
+        data:
+          title: "⚠️ Air purifier fault"
+          message: >-
+            Bedroom Air Purifier reported a fault: {{ trigger.to_state.state }}.
+            Check the intake fan and rear filter cover.
+          data:
+            channel: Air purifier
+            tag: air_purifier_fault
