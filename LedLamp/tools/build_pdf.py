@@ -22,8 +22,9 @@ from pathlib import Path
 import markdown
 
 PROJECT = Path(__file__).resolve().parent.parent
-ORDER = ["README.md", "docs/mounting-and-cooling.md", "docs/brightness.md",
-         "docs/parts-candidates.md", "docs/wall-switch.md", "docs/option-b-mains-driver.md"]
+ORDER = ["README.md", "docs/mounting-and-cooling.md", "docs/cable-channels.md",
+         "docs/brightness.md", "docs/parts-candidates.md", "docs/wall-switch.md",
+         "docs/option-b-mains-driver.md"]
 CUT_SHEETS = [
     ("docs/cut-01-type-a.md", "01-cut-type-A.pdf", "LedLamp — Cut Sheet 01: Type A"),
     ("docs/cut-02-type-b.md", "02-cut-type-B.pdf", "LedLamp — Cut Sheet 02: Type B"),
@@ -50,6 +51,7 @@ pre { font-size: 7.6pt; line-height: 1.25; background: #f5f7f9; border: 1px soli
 pre code { background: none; padding: 0; }
 figure, .svg { margin: 8px auto 10px; max-width: 100%; }
 .svg svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 230mm; }
+img { display: block; margin: 8px auto 10px; max-width: 100%; height: auto; max-height: 185mm; }
 hr { border: 0; border-top: 1px solid #d9dee4; margin: 12px 0; }
 """
 
@@ -72,13 +74,18 @@ code { font-size: 8.2pt; background: #f3f5f7; padding: 0 3px; border-radius: 3px
 
 def inline_images(html, base):
     def repl(m):
-        src = m.group(1)
+        tag, src = m.group(0), m.group(1)
         path = (base / src).resolve()
-        if path.suffix != ".svg" or not path.exists():
-            return m.group(0)
-        svg = path.read_text(encoding="utf-8")
-        svg = re.sub(r"^<\?xml[^>]*>\s*", "", svg)
-        return '<div class="svg">%s</div>' % svg
+        if not path.exists():
+            return tag
+        suffix = path.suffix.lower()
+        if suffix == ".svg":
+            svg = path.read_text(encoding="utf-8")
+            svg = re.sub(r"^<\?xml[^>]*>\s*", "", svg)
+            return '<div class="svg">%s</div>' % svg
+        if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
+            return tag.replace(f'src="{src}"', f'src="{path.as_uri()}"', 1)
+        return tag
     return re.sub(r'<img[^>]*src="([^"]+)"[^>]*>', repl, html)
 
 

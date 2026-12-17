@@ -6,6 +6,10 @@ Model: [`AqaraRockerHolder/aqara_rocker_holder.scad`](../AqaraRockerHolder/aqara
 
 ## How it works
 
+![Assembly: two-piece bezel + base clamping Aqara D1 WXKG07LM onto the Schneider frame flush to the wall](images/aqara-holder-assembly.png)
+
+![Cross-section: base monolithic hook catching the 4.85 mm Schneider folded flange while bezel compresses the Aqara body](images/aqara-holder-section-schneider.png)
+
 ```text
  wall | steel (1.0) | base (2.0) | Aqara pads (0.2 -> 0.05) + wedge body (7.11 -> 11.46) | bezel lip (1.50)
  -1.0 |<-- z=0..1 ->|<-- z=1..3 ->|<------------------ 2.90 deg tapered ------------------>|
@@ -55,6 +59,12 @@ One unified project [`AqaraRockerHolder-P2S-PETG.3mf`](../AqaraRockerHolder/Aqar
 | 2 | Full holder: `base` (87.6×87.6×10.3) + `bezel` (92.6×93.3×17.1) | ~2 h 22 min (~2 h 30 min total) | 36.0 g |
 | 3 | Batch: `2× base` + `2× bezel` | ~4 h 45 min (~4 h 52 min total) | 72.0 g |
 
+![Plate 1 fit test coupons: Schneider frame snap test (left) and Aqara 5 mm bezel pocket window test (right)](images/aqara-holder-fit-coupons.png)
+
+![Base part: 85.7 x 85.7 mm plate with Schneider + cross clips, claw screw windows, and four perimeter latches](images/aqara-holder-base.png)
+
+![Bezel part: 2.90-deg wedge shroud printed face-down with 1.00 mm rear wall skirt and four 38-deg catch pockets](images/aqara-holder-bezel.png)
+
 Rebuild STLs and the unified `.3mf` from OpenSCAD:
 
 ```powershell
@@ -83,10 +93,10 @@ foreach ($p in 'fit_test_frame','fit_test_switch','base','bezel') {
 | Lateral play between steel flanges (`±X`) or claws (`±Y`) | `sch_guide_x` (`22.90`, `45.80 mm` span) or `yb_nose_y` (`20.80`, `41.60 mm` span) |
 | Aqara body tight or loose inside `bezel` cavity | `rib_h` (`0.27` → `85.56 mm` front ribs) or `cav_clr` (`0.10` → `86.10 mm` main pocket) |
 | Aqara rattles axially (`base` ↔ `bezel` lip) or pinches paddles | `aq_clamp` (`0.15` on `0.20 mm` rear rubber pads) or `aq_body_top` / `aq_body_bot` |
+| Bezel rocks or leaves gap to wall | Adjust `bz_skirt` (`1.00` default for `1.0 mm` steel), `base_wall_gap` `+0.15`, or `pkt_z_bot` (`0.96`) `-0.08` |
+| Rocker paddles rub window edges | `win_overlap` `-0.15` (`win_w` widens from `82.7` toward `83.0`) |
+| `bezel` snaps off too easily / too tightly | `bz_nub_tip_x` (`43.70–43.95`, default `43.80`) or `bz_beam_t` (`1.65–2.00`) |
 
 ## Installed fit note (follow-up reprint)
 
 - Mounted on the living room wall with the Aqara D1 switch active in Home Assistant; the `base` held on the Schneider frame, while the switch / `bezel` fit in `base` felt loose in the first installed print and was temporarily secured with a drop of super glue. Before printing another copy, tighten the `base` ↔ `bezel` latch / perimeter clamping (`bz_nub_tip_x` / `pkt_depth` / `base_w`) and re-verify Plate 1 / Plate 2 tolerances.
-| Bezel rocks or leaves gap to wall | Adjust `bz_skirt` (`1.00` default for `1.0 mm` steel), `base_wall_gap` `+0.15`, or `pkt_z_bot` (`0.96`) `-0.08` |
-| Rocker paddles rub window edges | `win_overlap` `-0.15` (`win_w` widens from `82.7` toward `83.0`) |
-| `bezel` snaps off too easily / too tightly | `bz_nub_tip_x` (`43.70–43.95`, default `43.80`) or `bz_beam_t` (`1.65–2.00`) |
