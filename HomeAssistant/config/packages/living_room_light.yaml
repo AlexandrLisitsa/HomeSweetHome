@@ -1,17 +1,27 @@
 # ---------------------------------------------------------------------------
 # Living room ceiling lamp (light.living_room_ceiling_light, Moes ZLD-RCW)
+# and wall button (Living room light button, Aqara D1 WXKG07LM)
 #
 # Physical wiring: ONLY WW + CW CCT channels are connected to COB LED strips;
 # R/G/B are unwired (sending RGB/XY leaves the strips dark).
 # Thermal cap: 60% default ceiling keeps the LED strip <= 42 C; toggling
 # input_boolean.living_room_light_boost temporarily unlocks up to 100% and
 # auto-resets when the lamp turns off.
+# Wall button: any single/double/hold press toggles Off <-> Night (1% · 2700 K)
+# with a non-extending 10 s lockout after each successful press (dementia-safe).
+# Docs: HomeAssistant/docs/living-room-light.md
 # ---------------------------------------------------------------------------
 
 input_boolean:
   living_room_light_boost:
     name: "Living room light boost (100%)"
     icon: mdi:brightness-7
+
+timer:
+  living_room_light_button_cooldown:
+    name: "Living room light button cooldown"
+    duration: "00:00:10"
+    icon: mdi:timer-lock-outline
 
 input_select:
   living_room_light_preset:
@@ -263,3 +273,47 @@ automation:
           entity_id: light.living_room_ceiling_light
         data:
           color_temp_kelvin: 3200
+
+  - id: living_room_light_button
+    alias: "Living room light: wall button toggle (Night preset, 10 s cooldown)"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: mqtt
+        topic: zigbee2mqtt/Living room light button
+        value_template: >-
+          {{ 'press' if (value_json is mapping
+             and value_json.get('action', '') in [
+               'single_left', 'single_right', 'single_both',
+               'double_left', 'double_right', 'double_both',
+               'hold_left', 'hold_right', 'hold_both'
+             ]) else '' }}
+        payload: "press"
+    conditions:
+      - condition: state
+        entity_id: timer.living_room_light_button_cooldown
+        state: "idle"
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state:
+          - "on"
+          - "off"
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.living_room_light_button_cooldown
+        data:
+          duration: "00:00:10"
+      - if:
+          - condition: state
+            entity_id: light.living_room_ceiling_light
+            state: "on"
+        then:
+          - action: light.turn_off
+            target:
+              entity_id: light.living_room_ceiling_light
+        else:
+          - action: script.living_room_light_apply_preset
+            data:
+              preset: Night
+      - delay: "00:00:01"

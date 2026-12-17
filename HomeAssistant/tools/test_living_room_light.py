@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from ha_automation_sim import KYIV, House, Simulator, Started, find, load_package, render  # noqa: E402
+from ha_automation_sim import KYIV, House, Run, Simulator, Started, check_condition, find, load_package, render, _run_steps  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 22, 0, 0, tzinfo=KYIV)
 
@@ -213,6 +213,68 @@ check("xy attribute update while off does nothing",
       len(Simulator(h, [cct_auto]).fire(
           h.change("light.living_room_ceiling_light", "off", color_mode="xy"))),
       0)
+
+
+print("\n5. Wall button MQTT filter, toggle, and 10 s cooldown")
+cooldown_cfg = (PKG.get("timer") or {}).get("living_room_light_button_cooldown", {})
+check("cooldown timer duration is 10 s and does not restore on reboot",
+      (cooldown_cfg.get("duration"), bool(cooldown_cfg.get("restore", False))),
+      ("00:00:10", False))
+
+btn_auto = find(AUTOS, "id", "living_room_light_button")
+btn_trig = btn_auto["triggers"][0]
+check("button uses mode single on Living room light button MQTT topic",
+      (btn_auto["mode"], btn_trig["trigger"], btn_trig["topic"], btn_trig["payload"]),
+      ("single", "mqtt", "zigbee2mqtt/Living room light button", "press"))
+
+h_tpl = House(NOW)
+for act in (
+    "single_left", "single_right", "single_both",
+    "double_left", "double_right", "double_both",
+    "hold_left", "hold_right", "hold_both",
+):
+    got = render(btn_trig["value_template"], h_tpl, {"value_json": {"action": act, "battery": 100}})
+    check(f"button MQTT action {act!r} triggers press", got, "press")
+
+for name, payload in (
+    ("battery heartbeat (no action)", {"battery": 100, "voltage": 3015}),
+    ("empty action", {"action": ""}),
+    ("null action", {"action": None}),
+    ("release event", {"action": "release_left"}),
+):
+    got = render(btn_trig["value_template"], h_tpl, {"value_json": payload})
+    check(f"button MQTT ignores {name}", got, "")
+
+
+def run_button(light="off", cooldown="idle"):
+    h = sim_house(light=light, brightness=153 if light == "on" else 0, kelvin=3200)
+    h.set("timer.living_room_light_button_cooldown", cooldown)
+    if not all(check_condition(c, h, {}) for c in btn_auto["conditions"]):
+        return None
+    r = Run(btn_auto["id"], {})
+    _run_steps(btn_auto["actions"], h, r)
+    return [(c.service, c.entity_id, c.data) for c in r.calls], r.skipped
+
+
+check("button when lamp off + cooldown idle starts 10 s timer and calls Night preset",
+      run_button(light="off", cooldown="idle"),
+      ([("timer.start", "timer.living_room_light_button_cooldown", {"duration": "00:00:10"}),
+        ("script.living_room_light_apply_preset", None, {"preset": "Night"})],
+       [{"delay": "00:00:01"}]))
+
+check("button when lamp on + cooldown idle starts 10 s timer and turns lamp off",
+      run_button(light="on", cooldown="idle"),
+      ([("timer.start", "timer.living_room_light_button_cooldown", {"duration": "00:00:10"}),
+        ("light.turn_off", "light.living_room_ceiling_light", {})],
+       [{"delay": "00:00:01"}]))
+
+check("button during active 10 s cooldown is ignored (does not extend timer)",
+      run_button(light="on", cooldown="active"),
+      None)
+
+check("button when lamp unavailable is ignored without starting cooldown",
+      run_button(light="unavailable", cooldown="idle"),
+      None)
 
 if FAILED:
     print("test_living_room_light: %d failed (%s)" % (len(FAILED), ", ".join(FAILED)))
