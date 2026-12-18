@@ -36,12 +36,12 @@
       },
       {
         "id": "d480dea0f90045758edf5d6fa45844db",
-        "url": "/bambu_lab/ha-bambulab-cards.js?v=0.8.5",
+        "url": "/bambu_lab/ha-bambulab-cards.js?v=1.0.6",
         "type": "module"
       },
       {
         "id": "8c6f7126400d4d09b1b4925014d9d908",
-        "url": "/local/p2s-printer-console-card.js?v=0.11.2",
+        "url": "/local/p2s-printer-console-card.js?v=0.13.0",
         "type": "module"
       },
       {
