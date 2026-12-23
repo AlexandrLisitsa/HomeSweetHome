@@ -143,7 +143,7 @@
                   "panel_compact": true
                 },
                 {
-                  "entity": "media_player.samsung_7_series_43_ue43nu7090",
+                  "entity": "media_player.living_room_tv_samsung_7_series_43",
                   "overlay": "/local/floorplan/living_tv.png?v=c8f1309f",
                   "name": "TV",
                   "icon": "mdi:television",
@@ -154,7 +154,16 @@
                     90,
                     156,
                     255
-                  ]
+                  ],
+                  "panel": "tv-console-card",
+                  "panel_fill": true,
+                  "tap_panel": true,
+                  "panel_config": {
+                    "entity": "media_player.living_room_tv_samsung_7_series_43",
+                    "prefix": "living_room_tv_samsung_7_series_43",
+                    "name": "Samsung TV · 43\"",
+                    "subtitle": "Living room · UE43NU7090 · Samstream"
+                  }
                 }
               ],
               "devices": [
@@ -974,7 +983,7 @@
                     "value": "sensor.0x70b3d52b600fddcb_power"
                   },
                   {
-                    "entity": "media_player.samsung_7_series_43_ue43nu7090",
+                    "entity": "media_player.living_room_tv_samsung_7_series_43",
                     "room": "living",
                     "path": "M443.3 132.9 L444.3 154.1 L439.6 159.7 L371.7 168.4 L369.2 173.4 L403.4 232.6 L408.2 241.3 L467.8 357.0 L472.3 365.9 L528.3 475.9 L525.7 481.2 L356.8 510.6 L346.9 512.3 L101.7 554.9 L95.9 550.9 L87.1 499.3 L91.3 493.9 L101.9 493.0"
                   }

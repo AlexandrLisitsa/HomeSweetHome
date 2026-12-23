@@ -179,7 +179,7 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.34.0";
+const VERSION = "1.34.1";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1319,7 +1319,9 @@ class FloorplanCard extends HTMLElement {
       const bloom = this._el("span", "bloom", spot);
       bloom.addEventListener("animationend", () => spot.classList.remove("blooming"));
       const open = l.panel ? () => this._openPanel(l) : undefined;
-      const b = this._button(l.entity, false, undefined, open);
+      const onTap = l.tap_panel ? open : undefined;
+      const onHold = l.tap_panel ? undefined : open;
+      const b = this._button(l.entity, false, onTap, onHold);
       spot.appendChild(b.btn);
       if (open) {
         const tune = this._el("button", "pip lamp-tune", b.btn);
@@ -1337,7 +1339,7 @@ class FloorplanCard extends HTMLElement {
       if (open) pct.addEventListener("click", (ev) => { ev.stopPropagation(); open(); });
       const slider = this._slider(i, l.entity, "slider");
       spot.appendChild(slider);
-      const r = this._row(l, true, undefined, open);
+      const r = this._row(l, true, onTap, onHold);
       const rowSlider = this._slider(i, l.entity, "row-slider");
       r.row.appendChild(rowSlider);
       group(l.room).appendChild(r.row);

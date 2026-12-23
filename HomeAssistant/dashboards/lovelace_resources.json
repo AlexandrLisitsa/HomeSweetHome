@@ -26,7 +26,7 @@
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.34.0",
+        "url": "/local/floorplan-card.js?v=1.34.1",
         "type": "module"
       },
       {
@@ -67,6 +67,11 @@
       {
         "id": "a5604aaf31124f3f807c72a2757e1865",
         "url": "/local/motion-console-card.js?v=1.0.2",
+        "type": "module"
+      },
+      {
+        "id": "tvconsolecard100000000000000001",
+        "url": "/local/tv-console-card.js?v=1.1.0",
         "type": "module"
       }
     ]
