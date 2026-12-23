@@ -5,10 +5,10 @@
  * - Hallway PIR sensor + input_boolean.hallway_light_sensor + hardware tuning
  * - Bathroom mmWave sensor + input_boolean.bathroom_light_sensor + tuning/lux
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "motion-console-card";
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 
 const DEFAULTS = {
   tab: "hall",
@@ -349,13 +349,17 @@ class MotionConsoleCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (!this._tip && typeof cardTip === "function") {
-      cardTip(this, this.shadowRoot);
+    if (!this._tipCtl && typeof cardTip === "function") {
+      this._tipCtl = cardTip(this, this.shadowRoot);
       this._tip = true;
+    } else if (this._tipCtl) {
+      this._tipCtl.connect();
     }
   }
 
-  disconnectedCallback() {}
+  disconnectedCallback() {
+    if (this._tipCtl) this._tipCtl.disconnect();
+  }
 
   getCardSize() { return 5; }
 
@@ -396,8 +400,8 @@ class MotionConsoleCard extends HTMLElement {
     const style = document.createElement("style");
     style.textContent = STYLE;
     root.appendChild(style);
-    if (!this._tip && typeof cardTip === "function") {
-      cardTip(this, root);
+    if (!this._tipCtl && !this._tip && typeof cardTip === "function") {
+      this._tipCtl = cardTip(this, root);
       this._tip = true;
     }
 
