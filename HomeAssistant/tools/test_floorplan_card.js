@@ -990,8 +990,8 @@ group = "consoles: ";
   const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
   fire(plug.btn, "pointerdown", { button: 0 });
   fire(plug.btn, "pointerup");
-  eq("a plug's tap still toggles it", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
-    [["toggle " + plug.cfg.entity], false]);
+  eq("a plug's tap does not toggle it directly", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
+    [[], false]);
   check("a plug's tooltip does not promise a console", !/console/.test(plug.btn.dataset.tip));
 }
 
@@ -1174,7 +1174,7 @@ group = "purifier: ";
   fire(sDev.btn, "pointerup", {});
   const dlg = card.shadowRoot.querySelector("dialog.panel");
   const inner = dlg && dlg.querySelector(pur.panel);
-  check("tap opens compact dialog", !!dlg && dlg.classList.contains("compact"));
+  check("tap opens fullscreen tabbed climate modal", !!dlg && dlg.classList.contains("tabbed") && !dlg.classList.contains("compact"));
   eq("modal card receives panel_config", inner && inner.configs, [pur.panel_config]);
   if (inner) fire(inner, "close-panel", {});
   check("close-panel event closes the dialog", !card.shadowRoot.querySelector("dialog.panel"));

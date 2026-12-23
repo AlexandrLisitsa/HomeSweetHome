@@ -26,7 +26,7 @@ from sh3d_camera import load, projector
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDER = ROOT / "build" / "MySweetHome-render.sh3d"
-SRC = ROOT / "renders"
+SRC = Path(os.environ.get("FP_RENDERS", str(ROOT / "renders")))
 OUT = ROOT.parent / "HomeAssistant" / "config" / "www" / "floorplan"
 BUILD = ROOT / "build"
 WALL = 120.0
@@ -51,7 +51,10 @@ def denoise(img, r=2, eps=40.0):
 
 
 xml, cam = load(RENDER)
-base = denoise(Image.open(os.path.join(SRC, "base.png")).convert("RGB"))
+base_raw = Image.open(os.path.join(SRC, "base.png"))
+has_alpha = base_raw.mode == "RGBA"
+base = denoise(base_raw.convert("RGB"))
+base_alpha = base_raw.split()[3] if has_alpha else None
 W, H = base.size
 P = projector(cam, W, H)
 
@@ -140,6 +143,9 @@ def room_mask(poly):
         if z1 > WALL:
             a = dict(a, elevation=str(max(z0, WALL)), height=str(z1 - max(z0, WALL)))
             draw.polygon(hull([P(*c) for c in box_corners(a)]), fill=255)
+    # Fill interior holes caused by subtracting concave L-corner wall edges (e.g. kitchen).
+    arr = ndimage.binary_fill_holes(np.asarray(mask) > 127).astype(np.uint8) * 255
+    mask = Image.fromarray(arr, mode="L")
     return mask.filter(ImageFilter.GaussianBlur(1.5))
 
 
@@ -170,14 +176,34 @@ crop = (max(0, int(min(xs)) - M), max(0, int(min(ys)) - M), min(W, int(max(xs)) 
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(BUILD, exist_ok=True)
 json.dump({"crop": crop, "render_size": [W, H]}, open(BUILD / "layout.json", "w"))
+def clean_cutout_alpha(alpha_img):
+    """Strip semi-transparent shadow-catcher halos outside the apartment silhouette,
+    keeping a crisp anti-aliased 1 px rim along the outer walls."""
+    a = np.asarray(alpha_img, dtype=np.uint8)
+    solid = ndimage.binary_fill_holes(a >= 252)
+    rim = ndimage.binary_dilation(solid, iterations=1)
+    cleaned = np.where(solid, 255, np.where(rim, a, 0)).astype(np.uint8)
+    return Image.fromarray(cleaned, mode="L")
+
+
 b = np.asarray(base, dtype=np.float32)
-base.crop(crop).save(os.path.join(OUT, "base.png"), optimize=True)
+def save_base(img_rgb, alpha, path):
+    if alpha is not None:
+        out = img_rgb.convert("RGBA")
+        out.putalpha(clean_cutout_alpha(alpha))
+        out.crop(crop).save(path, optimize=True)
+    else:
+        img_rgb.crop(crop).save(path, optimize=True)
+
+save_base(base, base_alpha, os.path.join(OUT, "base.png"))
 # The same view at noon, lamps off: the card fades it over the night base by the sun.
 # Same camera, so the same crop; the lamps' overlays add onto either.
 if os.path.exists(os.path.join(SRC, "base_day.png")):
-    day = denoise(Image.open(os.path.join(SRC, "base_day.png")).convert("RGB"))
+    day_raw = Image.open(os.path.join(SRC, "base_day.png"))
+    day_alpha = day_raw.split()[3] if day_raw.mode == "RGBA" else None
+    day = denoise(day_raw.convert("RGB"))
     assert day.size == base.size, f"base_day.png is {day.size}, base.png {base.size}"
-    day.crop(crop).save(os.path.join(OUT, "base_day.png"), optimize=True)
+    save_base(day, day_alpha, os.path.join(OUT, "base_day.png"))
 for rid, mk in masks.items():
     mk.crop(crop).save(os.path.join(BUILD, f"mask_{rid}.png"))
 # A room with a thermometer gets its mask served too, as the alpha of a white image:
@@ -191,20 +217,9 @@ for name, spec in LIGHTS.items():
     m = np.asarray(spec["mask"], dtype=np.float32)[..., None] / 255
     lit = np.asarray(denoise(Image.open(os.path.join(SRC, name + ".png")).convert("RGB")), dtype=np.float32)
     delta = np.clip((lit - b) * spec["gain"], 0, 255) * m
-    if spec.get("cct"):
-        # Derive warm (WW) and cool (CW) additive layers from one neutral render so
-        # sliding Kelvin cross-fades cleanly without SunFlow grain mismatch.
-        warm = np.clip(delta * np.array([1.00, 0.68, 0.32], dtype=np.float32), 0, 255)
-        cool = np.clip(delta * np.array([0.68, 0.82, 1.00], dtype=np.float32), 0, 255)
-        warm[warm < 2] = 0
-        cool[cool < 2] = 0
-        composite += 0.65 * warm + 0.35 * cool
-        Image.fromarray(warm.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
-        Image.fromarray(cool.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + "_cool.png"), optimize=True)
-    else:
-        delta[delta < 2] = 0   # render noise: keeps the black truly black, and the file small
-        composite += delta
-        Image.fromarray(delta.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
+    delta[delta < 2] = 0   # render noise: keeps the black truly black, and the file small
+    composite += delta
+    Image.fromarray(delta.astype(np.uint8)).crop(crop).save(os.path.join(OUT, name + ".png"), optimize=True)
 Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8)).crop(crop).save(os.path.join(BUILD, "preview_all_on.png"))
 
 print("crop", crop, "->", crop[2] - crop[0], "x", crop[3] - crop[1])
