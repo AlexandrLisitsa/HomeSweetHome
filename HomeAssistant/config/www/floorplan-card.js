@@ -179,7 +179,7 @@ const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.0";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.29.0";
+const VERSION = "1.34.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -327,7 +327,7 @@ const HELP = {
     + "E.g. Auto · 4 μg/m³: mint streams for clean air, amber or coral when particles climb.",
   plug: "A switched device; with a meter on it, the power it draws right now.\n"
     + "E.g. an A/C plug at 25–60 W: the A/C's fan alone; from about 150 W, its compressor.\n"
-    + PRESS,
+    + "Tap or hold: opens its dialog (direct click toggle disabled to prevent misclicks).",
   vg_plug: "Voltage-protected plug showing live power draw or restore countdown.\n"
     + "E.g. blue = normal, amber = waiting idle, red = cut, ticking ring = restore.\n"
     + PRESS,
@@ -447,8 +447,9 @@ class FloorplanCard extends HTMLElement {
     if (power && (!Array.isArray(power.loads) || power.loads.some((l) => !l.entity || !l.path))) {
       throw new Error(CARD + ": power needs loads, each with entity and path");
     }
+    const links = Array.isArray(config.links) ? config.links : [];
     this._config = {
-      image: config.image, rooms, lights, devices, badges, presence, printers, power,
+      image: config.image, rooms, lights, devices, badges, presence, printers, power, links,
       dayImage: config.day_image || null, sun: config.sun || null,
     };
     if (this._room !== "all" && !rooms.some((r) => r.id === this._room)) this._room = "all";
@@ -459,7 +460,9 @@ class FloorplanCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (this._panel) this._panel.card.hass = hass;
+    if (this._panel) {
+      for (const c of this._panel.cards) c.hass = hass;
+    }
     if (this._config) this._render();
   }
 
@@ -562,8 +565,17 @@ class FloorplanCard extends HTMLElement {
 
   _coolMix(st) {
     const raw = this._kelvin(st);
-    const k = Math.max(2500, Math.min(6500, raw != null ? raw : 3200));
-    return Math.max(0, Math.min(1, (1 / 2500 - 1 / k) / (1 / 2500 - 1 / 6500)));
+    if (raw != null) {
+      const k = Math.max(2500, Math.min(6500, raw));
+      return Math.max(0, Math.min(1, (1 / 2500 - 1 / k) / (1 / 2500 - 1 / 6500)));
+    }
+    const c = st && st.attributes && st.attributes.rgb_color;
+    if (Array.isArray(c) && c.length === 3) {
+      const warmCool = (c[2] - c[0]) / Math.max(1, Math.max(c[0], c[1], c[2]));
+      return Math.max(0, Math.min(1, 0.5 + warmCool * 0.65));
+    }
+    const k = 3200;
+    return Math.max(0, Math.min(1, (1 / 2000 - 1 / k) / (1 / 2000 - 1 / 6500)));
   }
 
   _lightMaxPct(cfgItem) {
@@ -778,6 +790,25 @@ class FloorplanCard extends HTMLElement {
     return COMFORT.find(([test]) => test(t)) || null;
   }
 
+  /** Smooth day/twilight/night ambient backdrop behind the plan, driven by sun.sun. */
+  _paintAtmosphere() {
+    if (!this._card) return;
+    const d = this._day || 0;
+    const st = this._config.sun && this._stateObj(this._config.sun);
+    const elev = st ? Number(st.attributes.elevation) : NaN;
+    const dusk = !isNaN(elev) ? Math.max(0, 1 - Math.abs(elev) / 14) : 0;
+    const mix = (a, b, t) => Math.round(a + (b - a) * t);
+    const rgb = (c1, c2, t) => `rgb(${mix(c1[0], c2[0], t)}, ${mix(c1[1], c2[1], t)}, ${mix(c1[2], c2[2], t)})`;
+    const dayInner = [36, 48, 66];
+    const nightInner = [16, 22, 34];
+    const duskInner = [60, 42, 42];
+    const baseIn = [mix(nightInner[0], dayInner[0], d), mix(nightInner[1], dayInner[1], d), mix(nightInner[2], dayInner[2], d)];
+    const inner = rgb(baseIn, duskInner, dusk * 0.55);
+    const outer = rgb([9, 12, 18], [20, 26, 36], d);
+    this._card.style.setProperty("--fp-bg-inner", inner);
+    this._card.style.setProperty("--fp-bg-outer", outer);
+  }
+
   /** 0 at night, 1 by day: how much of the noon picture shows, by the sun's elevation. */
   _daylight() {
     if (!this._config.dayImage) return 0;
@@ -924,7 +955,7 @@ class FloorplanCard extends HTMLElement {
       }),
       cfg.badges.map((b) => b.entities.map(s)),
       cfg.rooms.map((r) => s(r.temperature)),
-      cfg.presence.map((p) => s(p.entity)),
+      cfg.presence.map((p) => [s(p.entity), s(p.auto_entity)]),
       cfg.printers.map((p) => [p.entity, p.online, p.stage, p.progress, p.door, p.light, p.error, p.hms,
         p.bed_target, p.nozzle_target].map(s)
         .concat([p.bed, p.nozzle].map((id) => Math.round(this._num(id) || 0)),
@@ -955,9 +986,22 @@ class FloorplanCard extends HTMLElement {
    * A printer's console in a modal over the plan: a <dialog> in the top layer, so no
    * dashboard layout or z-index can cover it. The card lives only while it is open.
    */
+  _canMountPanelTab(tab) {
+    if (!window.customElements) return false;
+    if (Array.isArray(tab.cards) && tab.cards.length) {
+      return tab.cards.some((c) => c.panel && window.customElements.get(c.panel));
+    }
+    return !!tab.panel && !!window.customElements.get(tab.panel);
+  }
+
   _openPanel(p) {
-    const tag = p.panel;
-    if (!tag || !window.customElements || !window.customElements.get(tag)) {
+    const tabs = Array.isArray(p.panel_tabs) && p.panel_tabs.length ? p.panel_tabs : null;
+    const activeTab = tabs ? (tabs.find((t) => t.id === p.panel_tab) || tabs[0]) : null;
+    const tag = activeTab ? activeTab.panel : p.panel;
+    const canMount = activeTab
+      ? tabs.some((t) => this._canMountPanelTab(t))
+      : (!!tag && !!window.customElements && !!window.customElements.get(tag));
+    if (!canMount) {
       if (p.dashboard && window.history && typeof window.history.pushState === "function") {
         window.history.pushState(null, "", p.dashboard);
         window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
@@ -967,29 +1011,90 @@ class FloorplanCard extends HTMLElement {
       return;
     }
     this._closePanel();
-    const cls = "panel" + (p.panel_fill ? " fill" : "") + (p.panel_compact ? " compact" : "");
+    const isFill = !!(activeTab ? activeTab.panel_fill : p.panel_fill);
+    const isCompact = !tabs && !!p.panel_compact;
+    const cls = "panel" + (isFill ? " fill" : "") + (isCompact ? " compact" : "") + (tabs ? " tabbed" : "");
     const dialog = this._el("dialog", cls, this.shadowRoot);
-    dialog.setAttribute("aria-label", p.name || "3D printer");
-    const close = this._el("button", "panel-close", dialog);
+    dialog.setAttribute("aria-label", p.panel_title || p.name || "Console");
+
+    let head = null;
+    const tabBtns = [];
+    if (tabs) {
+      head = this._el("div", "panel-head", dialog);
+      const hLeft = this._el("div", "panel-head-left", head);
+      if (p.panel_icon) {
+        const ico = this._el("ha-icon", "panel-head-icon", hLeft);
+        ico.setAttribute("icon", p.panel_icon);
+      }
+      const title = this._el("span", "panel-head-title", hLeft);
+      title.textContent = p.panel_title || p.name || "";
+      const tabBar = this._el("div", "panel-tabs", head);
+      tabBar.setAttribute("role", "tablist");
+      for (const t of tabs) {
+        const btn = this._el("button", "panel-tab", tabBar);
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.dataset.tab = t.id;
+        btn.textContent = t.label;
+        btn.addEventListener("click", () => mountTab(t));
+        tabBtns.push({ id: t.id, btn });
+      }
+    }
+
+    const close = this._el("button", "panel-close", head || dialog);
+    close.type = "button";
     close.setAttribute("aria-label", "Close");
     this._el("ha-icon", null, close).setAttribute("icon", "mdi:close");
     close.addEventListener("click", () => this._closePanel());
+
     // A phone's click after the opening tap lands on whatever is under the finger by
     // now: the console. Swallow every click for GHOST_MS, before anything inside sees it.
     const opened = Date.now();
     const fresh = () => Date.now() - opened < GHOST_MS;
     dialog.addEventListener("click", (ev) => {
       if (!fresh()) return;
+      if (head && ev.target && typeof head.contains === 'function' && head.contains(ev.target)) return;
       ev.stopPropagation();
       if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
       ev.preventDefault();
     }, true);
+
     const body = this._el("div", "panel-body", dialog);
-    const card = document.createElement(tag);
-    card.addEventListener("close-panel", () => this._closePanel());
-    if (typeof card.setConfig === "function") card.setConfig(p.panel_config || {});
-    if (this._hass) card.hass = this._hass;
-    body.appendChild(card);
+    const panelState = { dialog, card: null, cards: [] };
+
+    const mountTab = (tab) => {
+      body.innerHTML = "";
+      panelState.cards = [];
+      panelState.card = null;
+      dialog.classList.toggle("fill", !!tab.panel_fill);
+      for (const tb of tabBtns) {
+        const active = tb.id === tab.id;
+        tb.btn.classList.toggle("active", active);
+        tb.btn.setAttribute("aria-selected", active ? "true" : "false");
+      }
+      const defs = Array.isArray(tab.cards) && tab.cards.length
+        ? tab.cards
+        : [{ panel: tab.panel, panel_config: tab.panel_config }];
+      const container = defs.length > 1 ? this._el("div", "panel-stack", body) : body;
+      for (const def of defs) {
+        if (!def.panel || !window.customElements || !window.customElements.get(def.panel)) continue;
+        const c = document.createElement(def.panel);
+        c.addEventListener("close-panel", () => this._closePanel());
+        if (typeof c.setConfig === "function") c.setConfig(def.panel_config || {});
+        if (this._hass) c.hass = this._hass;
+        container.appendChild(c);
+        panelState.cards.push(c);
+      }
+      panelState.card = panelState.cards[0] || null;
+      body.scrollTop = 0;
+    };
+
+    if (activeTab) {
+      mountTab(activeTab);
+    } else {
+      mountTab({ id: "main", panel: p.panel, panel_config: p.panel_config, panel_fill: p.panel_fill });
+    }
+
     // A click on the backdrop lands on the dialog itself; one inside lands on the body.
     dialog.addEventListener("click", (ev) => { if (ev.target === dialog && !fresh()) this._closePanel(); });
     // Esc closes a modal dialog by itself; the card still has to go. The event comes a
@@ -998,7 +1103,8 @@ class FloorplanCard extends HTMLElement {
     dialog.addEventListener("close", () => {
       if (this._panel && this._panel.dialog === dialog) this._closePanel();
     });
-    this._panel = { dialog, card };
+    this._panel = panelState;
+    if (this._stage) this._stage.classList.add("panel-open");
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
   }
@@ -1007,6 +1113,7 @@ class FloorplanCard extends HTMLElement {
     const P = this._panel;
     if (!P) return;
     this._panel = null;
+    if (this._stage) this._stage.classList.remove("panel-open");
     if (P.dialog.open && typeof P.dialog.close === "function") P.dialog.close();
     if (P.dialog.parentNode) P.dialog.parentNode.removeChild(P.dialog);
   }
@@ -1017,7 +1124,8 @@ class FloorplanCard extends HTMLElement {
 
   /** Toggle what can be; open the dialog for the rest (an A/C, a TV, a sensor). */
   _tap(entityId) {
-    if (TOGGLES.indexOf(this._domain(entityId)) >= 0) {
+    const dom = this._domain(entityId);
+    if (TOGGLES.indexOf(dom) >= 0 && dom !== "switch") {
       this._call("homeassistant", "toggle", { entity_id: entityId });
     } else {
       this._moreInfo(entityId);
@@ -1044,7 +1152,10 @@ class FloorplanCard extends HTMLElement {
     });
     el.addEventListener("pointerleave", cancel);
     el.addEventListener("pointercancel", cancel);
-    el.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      if (onHold) hold();
+    });
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
@@ -1136,6 +1247,7 @@ class FloorplanCard extends HTMLElement {
     this._el("style", null, root).textContent = STYLE;
 
     const card = this._el("ha-card", null, root);
+    this._card = card;
     // The stage is the window onto the picture; the plane is the picture with
     // everything pinned to it. Zooming moves and scales the plane, so the icons
     // and badges, placed in % of the plane, stay on the pixels they belong to.
@@ -1209,7 +1321,20 @@ class FloorplanCard extends HTMLElement {
       const open = l.panel ? () => this._openPanel(l) : undefined;
       const b = this._button(l.entity, false, undefined, open);
       spot.appendChild(b.btn);
-      const pct = this._el("div", "pct", spot);
+      if (open) {
+        const tune = this._el("button", "pip lamp-tune", b.btn);
+        tune.type = "button";
+        tune.setAttribute("aria-label", (l.name || "Light") + " controls");
+        tune.dataset.tip = (l.name || "Light") + " — Lamp controls\n"
+          + "Opens the lamp console for presets, colour warmth, and brightness boost.\n"
+          + "E.g. pick Night (1 % · 2700 K), drag the 2D Kelvin pad, or unlock 100 % boost.\n"
+          + "Tap to open the compact lamp console.";
+        this._el("ha-icon", null, tune).setAttribute("icon", "mdi:tune");
+        tune.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        tune.addEventListener("click", (ev) => { ev.stopPropagation(); open(); });
+      }
+      const pct = this._el("div", "pct" + (open ? " pct-btn" : ""), spot);
+      if (open) pct.addEventListener("click", (ev) => { ev.stopPropagation(); open(); });
       const slider = this._slider(i, l.entity, "slider");
       spot.appendChild(slider);
       const r = this._row(l, true, undefined, open);
@@ -1241,16 +1366,18 @@ class FloorplanCard extends HTMLElement {
         battery: this._stream(g, P.battery_path, "vestibule", 1),
         loads: P.loads.map((l, i) => Object.assign({ cfg: l }, this._stream(g, l.path, l.room, i + 2))),
       };
-      this._status = this._el("div", "status", stage);
+      this._topBar = this._el("div", "top-bar", stage);
+      this._status = this._el("div", "status", this._topBar);
       this._status.tabIndex = 0;
       this._status.setAttribute("role", "button");
       this._status.addEventListener("click", () => {
         const s = this._status.dataset.kind;
         const entity = s === "printer_error" ? this._printerChip : s === "dtek" ? P.dtek_start : s ? P.runtime : P.down;
         const fault = this._printerFault;
-        if (P.panel && POWER_CHIPS.indexOf(s) >= 0) {
+        if ((P.panel || (Array.isArray(P.panel_tabs) && P.panel_tabs.length)) && POWER_CHIPS.indexOf(s) >= 0) {
           this._openPanel({ panel: P.panel, panel_config: P.panel_config, dashboard: P.dashboard,
-            entity: entity, name: "Shutdowns" });
+            panel_tabs: P.panel_tabs, panel_tab: P.panel_tab, panel_title: P.panel_title,
+            panel_icon: P.panel_icon, entity: entity, name: "Shutdowns" });
         } else if (s === "printer_error" && fault && fault.panel) {
           // The faulty printer's console; without it, its dashboard, else the HMS dialog.
           this._openPanel({ panel: fault.panel, panel_config: fault.panel_config, panel_fill: fault.panel_fill,
@@ -1259,6 +1386,38 @@ class FloorplanCard extends HTMLElement {
           this._moreInfo(entity);
         }
       });
+    }
+
+    if (Array.isArray(cfg.links) && cfg.links.length) {
+      const bar = this._topBar || this._el("div", "top-bar", stage);
+      this._topBar = bar;
+      const nav = this._el("nav", "quick-links", bar);
+      nav.setAttribute("aria-label", "Quick links");
+      for (const link of cfg.links) {
+        if (!link || !link.label || !link.path) continue;
+        const a = this._el("a", "quick-link", nav);
+        a.href = link.path;
+        if (link.icon) {
+          const ico = this._el("ha-icon", null, a);
+          ico.setAttribute("icon", link.icon);
+        }
+        const lbl = this._el("span", null, a);
+        lbl.textContent = link.label;
+        a.dataset.tip = link.label + " — Quick link\n"
+          + "Opens the " + link.label + " dashboard panel from the Home plan.\n"
+          + "E.g. navigate directly without cluttering the sidebar.\n"
+          + "Tap to open " + link.label + ".";
+        a.addEventListener("click", (ev) => {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+          ev.preventDefault();
+          if (window.history && typeof window.history.pushState === "function") {
+            window.history.pushState(null, "", link.path);
+            window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+          } else {
+            window.location.href = link.path;
+          }
+        });
+      }
     }
 
     this._devices = cfg.devices.map((d) => {
@@ -1322,7 +1481,7 @@ class FloorplanCard extends HTMLElement {
       spot.appendChild(b.btn);
       const vgRing = d.voltage_guard ? this._el("div", "vg-ring", b.btn) : null;
       const label = this._el("div", "pct", spot);
-      const r = this._row(d, TOGGLES.indexOf(this._domain(d.entity)) >= 0 && !d.voltage_guard, open);
+      const r = this._row(d, TOGGLES.indexOf(domain) >= 0 && domain !== "switch" && !d.voltage_guard, open);
       r.rowLamp.classList.add("device");
       group(d.room).appendChild(r.row);
       return Object.assign({ cfg: d, spot, btn: b.btn, icon: b.icon, label, flow, flowStops, vgRing }, r);
@@ -1362,14 +1521,16 @@ class FloorplanCard extends HTMLElement {
       spot.dataset.room = p.room || "";
       spot.style.setProperty("--glow", `rgb(${PRESENCE_C.join(", ")})`);
       for (let i = 0; i < 2; i++) this._el("span", "ripple", spot);
-      const b = this._button(p.entity, false);
+      const open = p.panel ? () => this._openPanel(p) : undefined;
+      const b = this._button(p.entity, false, open);
       b.btn.classList.add("device");
       spot.appendChild(b.btn);
-      const r = this._row(p, false);
+      const autoPip = p.auto_entity ? this._el("span", "pip auto-pip", b.btn) : null;
+      const r = this._row(p, false, open);
       r.rowLamp.classList.add("device");
       r.row.style.setProperty("--glow", `rgb(${PRESENCE_C.join(", ")})`);
       group(p.room).appendChild(r.row);
-      return Object.assign({ cfg: p, spot, btn: b.btn, icon: b.icon }, r);
+      return Object.assign({ cfg: p, spot, btn: b.btn, icon: b.icon, autoPip }, r);
     });
 
     // The 3D printer: its chamber light's overlay goes in with the lamps' (under the air and
@@ -1484,8 +1645,9 @@ class FloorplanCard extends HTMLElement {
     const maxPct = this._lightMaxPct(L.cfg);
     // A configured colour wins: the TV's glow is blue whatever the TV reports.
     const [r, g, b] = Array.isArray(L.cfg.color) ? L.cfg.color : this._rgb(st);
-    // By day the same lamp adds less to what the eye sees: half its light at full day.
-    const daylight = 1 - (1 - DAY_LAMP) * this._day;
+    // By day the same lamp adds less to what the eye sees; keep CCT warmth/coolness readable.
+    const dayScale = L.overlayCool ? Math.max(DAY_LAMP, 0.72) : DAY_LAMP;
+    const daylight = 1 - (1 - dayScale) * this._day;
     const alpha = on ? (FLOOR + (1 - FLOOR) * level) * daylight : 0;
     if (L.overlayCool) {
       const cool = on ? this._coolMix(st) : 0;
@@ -1514,7 +1676,7 @@ class FloorplanCard extends HTMLElement {
     L.rowLamp.classList.toggle("on", on);
     const pct = Math.round(level * 100);
     const kelvin = L.overlayCool ? this._kelvin(st) : null;
-    L.pct.textContent = on && dimmable ? pct + "%" : "";
+    L.pct.textContent = on && dimmable ? pct + "%" + (kelvin != null ? " · " + Math.round(kelvin) + " K" : "") : "";
     L.value.textContent = !st || st.state === "unavailable" ? "Unavailable"
       : on ? (dimmable ? pct + "%" + (kelvin != null ? " · " + Math.round(kelvin) + " K" : "") : "On") : "Off";
     L.sw.classList.toggle("on", on);
@@ -1535,6 +1697,7 @@ class FloorplanCard extends HTMLElement {
 
     this._day = this._daylight();
     if (this._dayBase) this._dayBase.style.opacity = String(+this._day.toFixed(3));
+    this._paintAtmosphere();
 
     this._lights.forEach((L, i) => {
       const st = this._stateObj(L.cfg.entity);
@@ -1672,14 +1835,29 @@ class FloorplanCard extends HTMLElement {
       X.rowIcon.setAttribute("icon", icon);
       X.name.textContent = name;
       X.value.textContent = text;
+      const autoSt = X.cfg.auto_entity ? this._stateObj(X.cfg.auto_entity) : null;
+      const autoOn = autoSt ? autoSt.state === "on" : null;
+      const modeText = autoOn === null ? "" : (autoOn ? " · Auto" : " · Manual");
+      X.value.textContent = text + modeText;
       X.spot.classList.toggle("on", seen);
+      X.spot.classList.toggle("manual", autoOn === false);
+      X.row.classList.toggle("manual", autoOn === false);
+      if (X.autoPip) {
+        X.autoPip.textContent = autoOn ? "A" : "M";
+        X.autoPip.classList.toggle("manual", !autoOn);
+      }
       for (const el of [X.spot, X.row]) el.style.setProperty("--level", seen ? "1" : "0");
       for (const el of [X.btn, X.rowLamp]) {
         el.setAttribute("aria-label", name);
         el.classList.toggle("on", seen);
         el.classList.toggle("unavailable", unavailable);
       }
-      X.btn.dataset.tip = X.head.dataset.tip = name + " — " + text + "\n" + HELP.presence;
+      const tapHint = X.cfg.panel
+        ? "Tracks occupancy and drives this room's automated light.\n"
+          + "E.g. A = auto light enabled, M = manual mode (sensor paused).\n"
+          + "Tap: open motion controls. Hold: details."
+        : HELP.presence;
+      X.btn.dataset.tip = X.head.dataset.tip = name + " — " + text + modeText + "\n" + tapHint;
     });
 
     this._printers.forEach((R) => this._paintPrinter(R));
@@ -1788,6 +1966,7 @@ class FloorplanCard extends HTMLElement {
 
     // An outage dims the flat, so what the battery still lights stands out.
     this._stage.classList.toggle("outage", S.down);
+    if (this._card) this._card.classList.toggle("outage", S.down);
     const hhmm = (d) => d.toTimeString().slice(0, 5);
     let status = null;
     if (S.returning) {
@@ -1902,7 +2081,16 @@ const STYLE = `
 }
 /* display: block here, not left to ha-card's own styles: an inline card paints its
    surface behind the text alone, and the light page shows between the lines. */
-ha-card { display: block; overflow: hidden; background: var(--fp-surface); color: var(--fp-text); }
+ha-card {
+  display: block; overflow: hidden;
+  background: var(--fp-surface);
+  background-image: radial-gradient(ellipse 90% 80% at 50% 45%, var(--fp-bg-inner, #1c222e) 0%, var(--fp-bg-outer, #0b0e14) 78%);
+  color: var(--fp-text);
+  transition: background-image 1.2s ease;
+}
+ha-card.outage {
+  background-image: radial-gradient(ellipse 85% 75% at 45% 42%, rgba(92, 34, 30, 0.52) 0%, #090608 78%);
+}
 .stage {
   --ar: 1.4928;
   position: relative;
@@ -1914,7 +2102,9 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
   margin: 0 auto;
   user-select: none;
   -webkit-user-select: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
+.stage.panel-open { transform: scale(1.025); filter: blur(5px) brightness(0.65); }
 .narrow .stage { width: 100%; }
 .plane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 /* Off screen or in a hidden tab: every loop holds where it is. */
@@ -1944,19 +2134,48 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
 /* An outage: the flat dims and the battery's light stands out. */
 .base, .tint { transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease; }
 .stage.outage .base, .stage.outage .tint { filter: brightness(0.6); }
+.top-bar {
+  position: absolute; left: 10px; top: 10px; right: 10px; z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  pointer-events: none;
+}
 .status {
-  position: absolute; left: 10px; top: 10px; z-index: 2;
-  padding: 4px 12px; border-radius: 14px; cursor: pointer;
+  pointer-events: auto;
+  padding: 5px 13px; border-radius: 14px; cursor: pointer;
   color: var(--fp-on-plan); background: var(--fp-pill);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   font: 600 13px/18px var(--paper-font-body1_-_font-family, sans-serif);
-  border: 1px solid var(--status, transparent);
-  box-shadow: 0 0 10px var(--status, transparent);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--status, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38), 0 0 10px var(--status, transparent);
 }
 .status[hidden] { display: none; }
 .status.down { --status: var(--error-color, #db4437); }
 .status.returning, .status.dtek { --status: var(--warning-color, #ffa600); }
 .status.printer_error { --status: var(--error-color, #db4437); }
-.narrow .status { left: 6px; top: 6px; padding: 2px 10px; font-size: 12px; }
+.quick-links {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  pointer-events: none;
+}
+.quick-link {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 12px; border-radius: 14px; cursor: pointer;
+  text-decoration: none;
+  color: var(--fp-on-plan); background: var(--fp-pill);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  font: 600 12.5px/18px var(--paper-font-body1_-_font-family, sans-serif);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.quick-link ha-icon { --mdc-icon-size: 15px; opacity: 0.88; pointer-events: none; }
+.quick-link:hover { border-color: rgba(255, 255, 255, 0.34); background: rgba(30, 36, 48, 0.88); transform: translateY(-1px); }
+.quick-link:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
+.narrow .top-bar { left: 6px; top: 6px; right: 6px; gap: 4px; }
+.narrow .status { padding: 2px 10px; font-size: 12px; }
+.narrow .quick-link { padding: 3px 9px; font-size: 11px; gap: 4px; }
+.narrow .quick-link ha-icon { --mdc-icon-size: 13px; }
 .air {
   position: absolute; inset: 0; width: 100%; height: 100%;
   overflow: visible; pointer-events: none;
@@ -2015,30 +2234,88 @@ ha-card { display: block; overflow: hidden; background: var(--fp-surface); color
    the screen, and scrolls past that (the climate console). A .fill one is a fixed box
    its card fills: --p2s-height sets the printer console's height. */
 dialog.panel {
-  position: fixed; inset: 0; margin: auto;
-  width: min(1280px, 94vw); height: fit-content; max-height: 90dvh;
-  max-width: none; padding: 0; border: 0; border-radius: 16px;
+  position: fixed; inset: 0; margin: 0;
+  width: 100vw; height: 100dvh;
+  max-width: none; max-height: none;
+  padding: 0; border: 0; border-radius: 0;
   overflow: hidden; background: var(--fp-surface); color: var(--fp-text);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  box-shadow: none;
+  opacity: 1; transform: scale(1);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@starting-style {
+  dialog.panel[open] { opacity: 0; transform: scale(0.985); }
 }
 dialog.panel[open] { display: flex; flex-direction: column; }
-dialog.panel.fill { height: min(820px, 90dvh); max-height: none; }
-dialog.panel.compact { width: min(600px, 94vw); background: #0f1214; }
+dialog.panel.fill { height: 100dvh; max-height: none; }
+dialog.panel.compact {
+  inset: 0; margin: auto;
+  width: min(600px, 94vw); height: fit-content; max-height: 92dvh;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
+  background: #0f1214;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+}
 dialog.panel.compact .panel-close { top: 10px; right: 12px; width: 32px; height: 32px; }
-dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
+dialog.panel::backdrop {
+  background: rgba(5, 7, 12, 0.72);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.panel-head {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; padding: 10px 18px;
+  background: rgba(12, 15, 22, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.panel-head-left {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  color: var(--fp-text);
+  font: 600 15px/20px var(--paper-font-body1_-_font-family, sans-serif);
+}
+.panel-head-icon { --mdc-icon-size: 20px; color: rgba(255, 255, 255, 0.78); flex: none; }
+.panel-head-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-tabs {
+  display: flex; align-items: center; gap: 4px; padding: 3px;
+  border-radius: 11px; overflow-x: auto; scrollbar-width: none;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.panel-tabs::-webkit-scrollbar { display: none; }
+.panel-tab {
+  appearance: none; border: 0; border-radius: 8px; padding: 6px 14px;
+  background: transparent; color: rgba(255, 255, 255, 0.66); cursor: pointer;
+  white-space: nowrap; font: 500 13px/18px var(--paper-font-body1_-_font-family, sans-serif);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.panel-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.panel-tab.active { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 600; }
+.panel-tab:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 1px; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.panel-body > * { display: block; }
-.fill .panel-body { --p2s-height: 100%; overflow: hidden; }
+.panel-body > * { display: block; width: 100%; }
+dialog.panel.tabbed:not(.fill) .panel-body { padding: 12px 16px 24px; box-sizing: border-box; }
+.panel-stack { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.panel-stack > * { display: block; width: 100%; }
+.fill .panel-body { --p2s-height: 100%; overflow: hidden; padding: 0; }
 .fill .panel-body > * { height: 100%; }
 .panel-close {
-  position: absolute; top: 8px; right: 20px; z-index: 1; /* clear of a scrollbar */
-  width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  position: absolute; top: 10px; right: 20px; z-index: 2; /* clear of a scrollbar */
+  width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   background: var(--fp-pill); color: var(--fp-on-plan);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
 }
+.panel-head .panel-close { position: static; flex: none; width: 34px; height: 34px; box-shadow: none; }
+.panel-close:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.32); transform: scale(1.06); }
 .panel-close:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
+@media (max-width: 720px) {
+  .panel-head { padding: 8px 12px; gap: 8px; }
+  .panel-tabs { order: 3; width: 100%; }
+  dialog.panel.tabbed:not(.fill) .panel-body { padding: 8px 8px 20px; }
+}
 @media (max-width: 600px) {
-  dialog.panel, dialog.panel.fill { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
   dialog.panel.compact { width: min(560px, calc(100vw - 16px)); height: fit-content; max-height: 92dvh; border-radius: 16px; }
 }
 .spot, .row {
@@ -2062,7 +2339,10 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
     radial-gradient(circle at 38% 30%, rgba(62, 62, 70, 0.9), rgba(16, 16, 19, 0.9) 61%, transparent 63%),
     conic-gradient(var(--glow) calc(var(--level) * 360deg), var(--fp-rim) 0);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 0.6s ease, color 0.3s ease;
+  transition: box-shadow 0.6s ease, color 0.3s ease, transform 0.16s ease;
+}
+@media (hover: hover) {
+  .lamp:hover { transform: scale(1.07); }
 }
 .lamp.on {
   color: var(--glow);
@@ -2098,9 +2378,24 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
   from { transform: scale(1); opacity: 0.9; }
   to   { transform: scale(3.2); opacity: 0; }
 }
+.spot.presence.manual .lamp {
+  box-shadow: 0 0 0 2px #d8a254, 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.pip.auto-pip {
+  width: 15px; height: 15px; right: -5px; top: -5px;
+  font: 700 9px/15px 'IBM Plex Mono', monospace;
+  text-align: center;
+  background: #4ddcbe; color: #06211c;
+  box-shadow: 0 0 0 1.5px rgba(10, 14, 20, 0.85);
+}
+.pip.auto-pip.manual {
+  background: #d8a254; color: #1f1404;
+}
 .narrow:not(.zoomed) .spot.presence .ripple { top: 12px; width: 24px; height: 24px; margin: -12px 0 0 -12px; }
 .narrow:not(.zoomed) .bloom { top: 12px; }
 @media (prefers-reduced-motion: reduce) {
+  .stage, .stage.panel-open, dialog.panel, .lamp, .badge, .panel-close, .panel-tab, .quick-link { transition: none; }
+  .stage.panel-open { transform: none; }
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }
@@ -2132,6 +2427,17 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
   pointer-events: none;
 }
 .pip[hidden] { display: none; }
+.pip.lamp-tune {
+  pointer-events: auto; cursor: pointer; border: 0; padding: 0;
+  width: 19px; height: 19px; right: -6px; top: -6px;
+  background: rgba(20, 24, 34, 0.94); color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.pip.lamp-tune:hover { background: rgba(255, 255, 255, 0.22); transform: scale(1.12); }
+.pip.lamp-tune ha-icon { --mdc-icon-size: 11px; }
+.pct-btn { cursor: pointer; }
+.pct-btn:hover { border-color: rgba(255, 255, 255, 0.36); }
 .pip ha-icon { --mdc-icon-size: 11px; }
 .pip.amber { background: var(--warning-color, #ffa600); color: #1a1a1a; }
 .pip.done { background: rgb(102, 187, 106); color: #10240f; }
@@ -2176,14 +2482,18 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
 .lamp ha-icon { --mdc-icon-size: 22px; pointer-events: none; }
 .pct {
   margin-top: 3px; min-height: 14px; white-space: nowrap;
-  font: 600 11px/14px var(--paper-font-body1_-_font-family, sans-serif);
+  font: 600 11px/14px 'IBM Plex Mono', var(--paper-font-body1_-_font-family, sans-serif);
+  font-variant-numeric: tabular-nums;
   color: var(--fp-on-plan);
 }
 /* A label sits on the same dark pill as a badge, so it reads on the bright noon
    picture as well as the night one; an empty one keeps its line but shows nothing. */
 .pct:not(:empty) {
-  padding: 0 6px; border-radius: 7px;
+  padding: 1px 7px; border-radius: 8px;
   background: var(--fp-pill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 .slider { display: none; }
 .spot.dimmable .slider {
@@ -2211,8 +2521,16 @@ dialog.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
   transform: translate(-50%, -50%);
   padding: 3px 10px; border-radius: 12px;
   background: var(--fp-pill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   color: var(--fp-on-plan); white-space: nowrap; cursor: pointer;
-  font: 600 13px/18px var(--paper-font-body1_-_font-family, sans-serif);
+  font: 600 12.5px/18px 'IBM Plex Mono', var(--paper-font-body1_-_font-family, sans-serif);
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+@media (hover: hover) {
+  .badge:hover { transform: translate(-50%, -50%) scale(1.05); border-color: rgba(255, 255, 255, 0.3); }
 }
 
 /* --- the phone chips and rows ------------------------------------------ */
