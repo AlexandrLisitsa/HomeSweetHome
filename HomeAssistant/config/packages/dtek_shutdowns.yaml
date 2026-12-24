@@ -118,6 +118,7 @@ command_line:
         - street_outages
         - street_houses
         - schedule_in_effect
+        - schedule_source
         - schedule_update
         - now_state
         - today
@@ -196,6 +197,10 @@ command_line:
         # queue (e.g. 1.1..18.1), so the dashboard map inspects any queue with
         # zero extra polls.
         - all_queues
+        - outage_source
+        - bot_checked_at
+        - bot_connected
+        - bot_error
         - fetched_at
         - stale
         - error
@@ -215,6 +220,7 @@ template:
         attributes:
           reason: "{{ state_attr('sensor.dtek_shutdowns', 'outage_reason') }}"
           started: "{{ state_attr('sensor.dtek_shutdowns', 'outage_start') }}"
+          source: "{{ state_attr('sensor.dtek_shutdowns', 'outage_source') }}"
 
       # Whether stabilisation schedules are being applied at all. False since
       # 24.07.2026 and false at the time of writing — a normal state of the
@@ -707,13 +713,18 @@ automation:
     trigger:
       - platform: state
         entity_id: sensor.dtek_shutdowns
-        to: 'ok'
+        to:
+          - 'ok'
+          - 'stale'
     condition:
       - condition: template
         value_template: >-
           {% set f = trigger.from_state %}
-          {{ f is not none and (f.state in ['outage', 'outage_planned', 'outage_emergency']
-             or (f.state in ['stale', 'error'] and f.attributes.get('outage_active') is true))
+          {% set t = trigger.to_state %}
+          {{ f is not none and t is not none
+             and (t.state == 'ok' or t.attributes.get('outage_active') is false)
+             and (f.state in ['outage', 'outage_planned', 'outage_emergency']
+                  or (f.state in ['stale', 'error'] and f.attributes.get('outage_active') is true))
              and 'стабілізаційн' not in (f.attributes.get('outage_reason') or '') | lower }}
     action:
       - variables:
@@ -752,6 +763,7 @@ automation:
           {% set e = state_attr('sensor.dtek_shutdowns', 'outage_end') %}
           {% set d = as_datetime(e) if e else none %}
           {{ state_attr('sensor.dtek_shutdowns', 'outage_active') == true
+             and state_attr('sensor.dtek_shutdowns', 'outage_source') != 'dtek_bot'
              and 'стабілізаційн' not in (state_attr('sensor.dtek_shutdowns', 'outage_reason') or '') | lower
              and d is not none and d < now() }}
     action:
@@ -943,3 +955,40 @@ automation:
         data:
           title: '✅ Alert: Ukrenergo emergency outages lifted'
           message: "{{ message }}"
+
+  # Wake sensor.dtek_shutdowns immediately when MeterBots catches a push from
+  # @DTEKDniprovskiElektromerezhiBot, instead of waiting up to 5 minutes.
+  - id: dtek_bot_webhook_refresh
+    alias: 'DTEK: refresh on Telegram bot push'
+    mode: queued
+    max: 5
+    trigger:
+      - platform: webhook
+        webhook_id: !secret dtek_bot_webhook_id
+        allowed_methods:
+          - POST
+        local_only: true
+    action:
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_shutdowns
+
+  # Bot-reported outages stay active strictly until their stated outage_end,
+  # then clear on the exact boundary (plus 2s margin for clock skew).
+  - id: dtek_bot_outage_expired
+    alias: 'DTEK: clear expired Telegram bot outage'
+    mode: single
+    trigger:
+      - platform: time
+        at: sensor.dtek_outage_ends_at
+    condition:
+      - condition: template
+        value_template: >-
+          {{ state_attr('sensor.dtek_shutdowns', 'outage_source') == 'dtek_bot'
+             and state_attr('sensor.dtek_shutdowns', 'outage_active') == true }}
+    action:
+      - delay:
+          seconds: 2
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.dtek_shutdowns

@@ -75,11 +75,11 @@
  */
 
 const CARD = "powmr-inverter-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "2.15.0";
+const VERSION = "2.15.1";
 
 /*
  * Brand colours stay literal: they identify a leg of the diagram (amber =
@@ -847,7 +847,8 @@ class PowmrInverterConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._hass = null;
     this._config = null;
     this._built = false;
@@ -955,8 +956,9 @@ class PowmrInverterConsoleCard extends HTMLElement {
    * Energy dashboard does not do.
    */
   _loadPrices() {
-    if (!this._hass || typeof this._hass.callWS !== "function" || this._pricesBusy) return;
+    if (this.isConnected === false || !this._hass || typeof this._hass.callWS !== "function" || this._pricesBusy) return;
     if (this._prices && Date.now() - this._pricesAt < 3600000) return;
+    const gen = this._gen;
     this._pricesBusy = true;
     this._pricesAt = Date.now();
     Promise.resolve()
@@ -985,6 +987,7 @@ class PowmrInverterConsoleCard extends HTMLElement {
       })
       .then(() => {
         this._pricesBusy = false;
+        if (gen !== this._gen || this.isConnected === false) return;
         if (this._config && this._hass) this._render();
       });
   }
@@ -1006,11 +1009,12 @@ class PowmrInverterConsoleCard extends HTMLElement {
    */
   _loadSavings() {
     const c = this._config;
-    if (!c || !this._hass || typeof this._hass.callWS !== "function" || this._savingsBusy) return;
+    if (this.isConnected === false || !c || !this._hass || typeof this._hass.callWS !== "function" || this._savingsBusy) return;
     const now = new Date();
     const month0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     if (this._savings && this._savings.month0 === month0
         && Date.now() - this._savingsAt < 3600000) return;
+    const gen = this._gen;
     this._savingsBusy = true;
     this._savingsAt = Date.now();
     const id = c.battery_out;
@@ -1051,6 +1055,7 @@ class PowmrInverterConsoleCard extends HTMLElement {
       })
       .then(() => {
         this._savingsBusy = false;
+        if (gen !== this._gen || this.isConnected === false) return;
         if (this._config && this._hass) this._render();
       });
   }
@@ -1066,14 +1071,23 @@ class PowmrInverterConsoleCard extends HTMLElement {
     // Cheap and idempotent. Done here as well as at module load because a
     // module can be evaluated before <head> exists.
     installFonts();
+    if (this._tipCtl) this._tipCtl.connect();
     // The clock is the only thing that moves without a state change.
     if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
     this._fxWire();
+    if (this._hass) {
+      this._loadPrices();
+      this._loadSavings();
+    }
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewTimer) window.clearTimeout(this._viewTimer);
+    this._viewTimer = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
   }
@@ -1532,7 +1546,10 @@ class PowmrInverterConsoleCard extends HTMLElement {
      * slow reply from being asked for again on the next tick, so this costs a
      * Map lookup a second and a fetch only when there is one to do.
      */
-    if (el.chLine && !this._inflight.size && this._stale()) this._refreshChart();
+    if (el.chLine && !this._inflight.size && this._stale()
+        && this.isConnected !== false && (typeof document === "undefined" || !document.hidden)) {
+      this._refreshChart();
+    }
   }
 
   _build() {
@@ -2809,7 +2826,7 @@ ${ch.dots ? "" : `
 
   _refreshChart() {
     const el = this._el;
-    if (!el.chLine || !this._hass) return;
+    if (!el.chLine || !this._hass || this.isConnected === false) return;
     const spec = this._spec(this._sel);
     const v = this._view;
 
@@ -2854,9 +2871,10 @@ ${ch.dots ? "" : `
     // Clicking the chart's title opens the entity the chart is drawing.
     el.chName.setAttribute("data-more", this._config[spec.cfg]);
 
+    const gen = this._gen;
     Promise.resolve(pending).then((rec) => {
       // A slower fetch for a window the user has already left must not paint.
-      if (this._token !== key) return;
+      if (gen !== this._gen || this.isConnected === false || this._token !== key) return;
       this._drawChart(spec, rec);
     });
   }

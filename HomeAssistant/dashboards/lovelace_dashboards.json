@@ -6,7 +6,7 @@
     "items": [
       {
         "id": "dashboard_climate",
-        "show_in_sidebar": true,
+        "show_in_sidebar": false,
         "icon": "mdi:home-thermometer",
         "title": "Climate ",
         "require_admin": false,
@@ -18,7 +18,7 @@
         "url_path": "dashboard-dtek",
         "title": "Shutdowns",
         "mode": "storage",
-        "show_in_sidebar": true,
+        "show_in_sidebar": false,
         "require_admin": false,
         "icon": "mdi:transmission-tower-off"
       },
@@ -36,7 +36,7 @@
         "url_path": "dashboard-inverter",
         "title": "Power station",
         "mode": "storage",
-        "show_in_sidebar": true,
+        "show_in_sidebar": false,
         "require_admin": false,
         "icon": "mdi:home-battery"
       },
@@ -45,7 +45,7 @@
         "url_path": "dashboard-printer",
         "title": "3D printer",
         "mode": "storage",
-        "show_in_sidebar": true,
+        "show_in_sidebar": false,
         "require_admin": false,
         "icon": "mdi:printer-3d"
       }

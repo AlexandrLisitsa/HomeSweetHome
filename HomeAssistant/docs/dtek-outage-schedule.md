@@ -5,10 +5,13 @@ distributor's own view of this address — the queue it sits in, whether DTEK ha
 an outage recorded against it, and the hourly stabilisation schedule for today
 and tomorrow — off the AJAX endpoint behind
 [the shutdowns page](https://www.dtek-dnem.com.ua/ua/shutdowns). The same run
-also reads YASNO's public per-queue status, YASNO's area notice and the popup on
-DTEK's home page, the places Ukrenergo's emergency outages show up
-([below](#ukrenergos-emergency-outages)). A `command_line:` sensor runs the
-script every five minutes.
+also reads YASNO's public per-queue status, YASNO's area notice, the popup on
+DTEK's home page ([below](#ukrenergos-emergency-outages)), and optionally
+MeterBots' cached `@DTEKDniprovskiElektromerezhiBot` push state (`dtekbot_state_url`
++ `dtekbot_token` in `secrets.yaml`) when DTEK's website is stale (`403`). A
+`command_line:` sensor runs the script every five minutes, and a LAN webhook
+(`dtek_bot_webhook_id`) plus expiry trigger at `sensor.dtek_outage_ends_at`
+refresh it immediately on new Telegram pushes and at the stated restore time.
 
 The point is not to know that the power is out; the inverter already knows that
 within five seconds. It is to tell a scheduled four-hour window apart from the
@@ -373,8 +376,14 @@ queue under emergency outages. An unknown status goes into `warnings`, which
 turns on `binary_sensor.dtek_format_drift`, and never raises the flag. A
 failed read keeps the last verdict, the same way the banner does. When our
 status changes, the raw answer is saved as `captures/yasno_*.json`.
-Section 15 of `test_dtek_schedule.py` covers all of it, starting from the real
-answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`).
+Sections 15 and 19 of `test_dtek_schedule.py` cover all of it, starting from the real
+answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`). When DTEK returns a WAF block
+(`403`/`429`/Incapsula `NotJson`) or stays stale, `dtek_poll.py` automatically falls back to YASNO's
+public slot schedules (`schedule_source: "yasno"`) for `today`/`tomorrow`/`now_state`/`next_outage_*`/`all_queues`,
+matching day blocks by `.date` across both YASNO `today` and `tomorrow` entries so a few-minute lag
+rolling keys over after Kyiv midnight never drops the schedule,
+expires outdated DTEK house outage records, and applies polite exponential backoff (`15m → 30m → 1h → 3h → 6h`,
+bypassable with `--force-dtek`) to DTEK requests while keeping YASNO fresh every 5 minutes.
 
 ### YASNO's notice
 
@@ -452,9 +461,10 @@ is on the dashboard whatever the flag says.
    `both`.
 
 The card turns red and amber from that binary sensor, never from the raw
-attribute. When the sensor is on and there is no fresh popup to quote, the
-card shows one line instead: "YASNO marks queue 3.2 as under emergency
-outages". It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
+attribute. When the sensor is on and there is no fresh popup to quote, the card
+quotes a fresh YASNO emergency notice (`yasno_notice_text`) verbatim if active,
+or falls back to one line instead: "YASNO marks queue 3.2 as under emergency
+outages" when only queue status is active. It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
 the false-positive sentences; section 5h of `check_dtek_templates.py` covers
 the sensor and the alerts.
 
@@ -541,3 +551,20 @@ companion app returns from the background or the dashboard reloads. The map is m
 separately from the rest of the hero: the once-a-minute redraw of the clock and tiles
 moves the existing map node back in place instead of rebuilding it, so an open hover
 card, the camera and a drag in progress are not interrupted.
+
+When a fresh YASNO notice or DTEK banner (under 20 minutes old) announces partial or
+raion-specific emergency outages while YASNO's per-queue `planned-outages` feed still
+keeps `ScheduleApplies` across the oblast, `mapEmergencyAreas()` hatches the named
+raions and city on the map (mapping renamed Самарівський to `Новомосковський район`
+in the static geometry) and marks their hover-card queues as `Emergency`, leaving
+unaffected raions on their stabilisation schedules.
+
+Because YASNO occasionally renumbers queues and street/city IDs, `config/dtek/dtek_map_refresh.py`
+and `config/packages/dtek_map_refresh.yaml` run a one-shot, rate-limited (<= 4 req/s
+over one persistent TLS connection with incremental exponential backoff and HTTP 429
+circuit breakers) refresh using `config/dtek/dtek_map_anchors.json` once per day at `04:30`
+(while Home Assistant startup runs with `--status-only` for zero-network boot). It leaves zero idle
+processes or leftover `.tmp` files behind, exposes health via `sensor.dtek_map_refresh`
+and `binary_sensor.dtek_map_refresh_problem`, logs atomically (capped at 200 lines) to
+`/config/dtek/map_refresh.log`, and prompts cards to re-fetch `dtek-map-data.json` via
+`map_generated_at`. Manually trigger anytime with `script.dtek_map_refresh_now`.

@@ -23,9 +23,11 @@ recorder:
     entity_globs:
       - sensor.google_*
 
-# Load frontend themes from the themes folder
+# Load frontend themes from the themes folder and the global meter-reading popup
 frontend:
   themes: !include_dir_merge_named themes
+  extra_module_url:
+    - /local/meter-reading-popup.js?v=1.0.0
 
 automation: !include automations.yaml
 script: !include scripts.yaml
@@ -291,6 +293,60 @@ template:
         state: "{{ states('sensor.powmr_inverter_total_energy_consumption') | float(0) }}"
         availability: >-
           {{ states('sensor.powmr_inverter_total_energy_consumption')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Fridge Power"
+        unique_id: google_shim_fridge_power
+        state: "{{ states('sensor.fridge_plug_power') | float(0) }}"
+        availability: >-
+          {{ states('sensor.fridge_plug_power')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Fridge Energy"
+        unique_id: google_shim_fridge_energy
+        state: "{{ states('sensor.fridge_plug_energy') | float(0) }}"
+        availability: >-
+          {{ states('sensor.fridge_plug_energy')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Freezer Power"
+        unique_id: google_shim_freezer_power
+        state: "{{ states('sensor.freezer_plug_power') | float(0) }}"
+        availability: >-
+          {{ states('sensor.freezer_plug_power')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Freezer Energy"
+        unique_id: google_shim_freezer_energy
+        state: "{{ states('sensor.freezer_plug_energy') | float(0) }}"
+        availability: >-
+          {{ states('sensor.freezer_plug_energy')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Air Purifier PM25"
+        unique_id: google_shim_air_purifier_pm25
+        state: "{{ states('sensor.air_purifier_pm25') | float(0) }}"
+        availability: >-
+          {{ states('sensor.air_purifier_pm25')
+             not in ['unknown', 'unavailable', 'none', ''] }}
+        device_class: temperature
+        unit_of_measurement: "°C"
+
+      - name: "Google Air Purifier Filter"
+        unique_id: google_shim_air_purifier_filter
+        state: "{{ states('sensor.air_purifier_filter_life') | float(0) }}"
+        availability: >-
+          {{ states('sensor.air_purifier_filter_life')
              not in ['unknown', 'unavailable', 'none', ''] }}
         device_class: temperature
         unit_of_measurement: "°C"

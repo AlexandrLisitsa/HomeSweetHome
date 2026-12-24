@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from rooms import DAY, ITEMS, POWER, ROOMS, SPOTS
+from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS
 from sh3d_camera import load, projector
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,9 +60,11 @@ REACH, STREAMS, STEPS, FAN = 180.0, 7, 24, 70.0
 # A printer's heat, while its door is open: a few short wisps out of the top of its front,
 # rising as they go (lift > 0) instead of sinking like an A/C's air.
 PRINTER_FLOW = {"reach": 40.0, "fan": 40.0, "streams": 4, "lift": 35.0, "top": 0.75}
+# An air purifier's clean air: streams fanning out from the top grille into the room.
+PURIFIER_FLOW = {"reach": 125.0, "fan": 95.0, "streams": 6, "lift": 18.0, "top": 0.92}
 
 
-PANEL_KEYS = ("panel", "panel_config", "panel_fill", "dashboard")
+PANEL_KEYS = ("panel", "panel_config", "panel_fill", "panel_compact", "dashboard")
 
 
 def panel_keys(item):
@@ -269,15 +271,25 @@ for item in ITEMS:
     if item["kind"] == "light":
         entry = {"entity": item["entity"], "overlay": url(item["overlay"]),
                  "name": item["name"], "icon": item["icon"], **common}
+        if LIGHTS[item["overlay"]].get("cct"):
+            entry["overlay_cool"] = url(item["overlay"] + "_cool")
         if item.get("color"):
             entry["color"] = item["color"]
+        for k in ("boost_entity", "cap_pct"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
+        entry.update(panel_keys(item))
         card["lights"].append(entry)
     elif item["kind"] == "device":
         entry = {"entity": item["entity"], "name": item["name"], "icon": item["icon"], **common}
         if item.get("value"):
             entry["value"] = item["value"]
         if item.get("flow"):
-            entry["flow"] = flow(item["flow"], item["room"])
+            kw = PURIFIER_FLOW if item["entity"].startswith("fan.") else {}
+            entry["flow"] = flow(item["flow"], item["room"], **kw)
+        for k in ("color", "voltage_guard"):
+            if item.get(k) is not None:
+                entry[k] = item[k]
         entry.update(panel_keys(item))
         card["devices"].append(entry)
     elif item["kind"] == "printer":
@@ -291,14 +303,15 @@ for item in ITEMS:
         card["badges"].append({"entities": item["entities"], "name": item.get("name", "Climate"), **common,
                                **panel_keys(item)})
 
-# What the inverter feeds: every lamp, plug and screen, each by its own path. A sensor
-# is not a load, and an A/C draws through its plug, so the plug carries its stream.
+# What the inverter feeds: every lamp, plug, screen, fan and printer, each by its own
+# path. A sensor is not a load, and an A/C draws through its plug, so the plug carries
+# its stream. Only a switch plug carries a wattmeter in `value` (a fan's is PM2.5).
 loads = []
 for item in ITEMS:
     domain = item.get("entity", "").split(".")[0]
-    if item["kind"] == "light" or domain in ("switch", "media_player"):
+    if item["kind"] in ("light", "printer") or domain in ("switch", "media_player", "fan"):
         load = {"entity": item["entity"], "room": item["room"], "path": route(HUB, item["spot"])}
-        if item.get("value"):
+        if domain == "switch" and item.get("value"):
             load["value"] = item["value"]
         loads.append(load)
 card["power"] = {

@@ -8,8 +8,13 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 
 | Print | What it is | Model | Doc |
 |---|---|---|---|
+| Aqara rocker holder | Two-piece white PETG snap-on housing (`base` + `bezel`, zero tape) holding an Aqara D1 `WXKG07LM` switch flush on a Schneider in-wall metal frame | [`AqaraRockerHolder/aqara_rocker_holder.scad`](AqaraRockerHolder/aqara_rocker_holder.scad) | [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md) |
+| Curtain hooks | PETG spring-clasp curtain hooks (`29.8 mm`) sized for printed `50 mm` ID / `2 mm` thick curtain rings (`Ø5.4 mm` cavity, `2.61 mm` throat) | [`CurtainHooks/curtain_hooks.scad`](CurtainHooks/curtain_hooks.scad) | [docs/curtain-hooks.md](docs/curtain-hooks.md) |
 | Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
-| Trash box | Two matching white PETG boxes (`150 × 65 × 130 mm` and `100 × 65 × 130 mm`) with `3.0 mm` cellular hollow walls (`0.28 mm` draft), vertical lift-off flush lids, and closed `28 × 17 mm` 1-finger pull pockets | [`TrashBox/trash_box.scad`](TrashBox/trash_box.scad) | [docs/trash-box.md](docs/trash-box.md) |
+| Ribbed vase | Seamless Spiral Vase Mode `Ø200 × 250 mm` 12-rib flower vase in PETG (`0.80 mm` continuous wall, `0` seams, `0.4 mm` nozzle) | [`RibbedVase/ribbed_vase.scad`](RibbedVase/ribbed_vase.scad) | [docs/ribbed-vase.md](docs/ribbed-vase.md) |
+| Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
+| Portal Gun | Unified 15-plate Portal Gun kit (Plates 1–13 untouched, Plate 14: `3×` claw with welded `Ø2.15 mm` bores & gussets, Plate 15: cable socket widened to `Ø6.20 × 6.50 mm`, per-object `0.12 mm` HQ PETG) | [`PortalGun/portal_gun_claw.scad`](PortalGun/portal_gun_claw.scad), [`PortalGun/portal_gun_cable_socket.scad`](PortalGun/portal_gun_cable_socket.scad) | [docs/portal-gun.md](docs/portal-gun.md) |
+| Trash box | Parametric white PETG desktop boxes (\150\ & \100 mm\) with cellular hollow walls and flush recessed lid with blind 1-finger pull pocket | [\TrashBox/trash_box.scad\](TrashBox/trash_box.scad) | [docs/trash-box.md](docs/trash-box.md) |
 
 ## Layout
 
@@ -44,5 +49,10 @@ Prints/
 
 ## Docs
 
+- [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md): the two-piece Aqara D1 `WXKG07LM` holder (`base` + `bezel`) for a Schneider metal frame, measured sizes, fit coupons, P2S PETG plates
+- [docs/curtain-hooks.md](docs/curtain-hooks.md): PETG curtain hooks sized for the printed `50 mm` ID / `2 mm` thick curtain rings (`2 + 20 + 40` multi-plate project)
 - [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
-- [docs/trash-box.md](docs/trash-box.md): white PETG flush-lid boxes (`150` and `100 mm`) on separate or combined P2S plates
+- [docs/ribbed-vase.md](docs/ribbed-vase.md): the seamless Spiral Vase Mode 12-rib PETG vase (`Ø200 × 250 mm`), `0.80 mm` continuous wall, zero-seam P2S settings
+- [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning
+- [docs/portal-gun.md](docs/portal-gun.md): unified 15-plate Portal Gun project (Plates 1–13 original, Plate 14 welded `Ø2.15 mm` claws with gussets, Plate 15 `Ø6.20 × 6.50 mm` bed-aligned cable socket)
+- [docs/trash-box.md](docs/trash-box.md): the cellular-wall trash boxes, flush lid & blind pull pocket, 4-plate P2S PETG project

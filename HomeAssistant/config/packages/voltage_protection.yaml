@@ -1,0 +1,1235 @@
+# ---------------------------------------------------------------------------
+# Voltage protection — undervoltage & overvoltage guard for kitchen cooling
+#
+# Protects two smart-plug-monitored cooling appliances independently using ONLY
+# each plug's own voltage sensor (the inverter can be bypassed physically):
+#   - switch.freezer_plug (non-inverter chest freezer, Scopia):
+#       soft cut <= 200 V (wait until idle <= 5 W), emergency <= 182 V or
+#       >= 253 V, locked-rotor stall guard > 250 W @ <= 205 V for 25 s,
+#       auto-restore after 10 continuous min in 207..245 V, 8 h off reminder.
+#   - switch.fridge_plug (LG GW-B509SLKM Smart Inverter, Volt Control 187-253 V):
+#       soft cut <= 185 V (wait until idle <= 5 W), emergency <= 172 V or
+#       >= 253 V, auto-restore after 10 continuous min in 194..245 V,
+#       4 h off reminder.
+#
+# Coordinates bidirectionally with packages/load_shedding.yaml:
+#   - Never touches plugs already off (e.g., shed on battery).
+#   - Load shedding restoration defers to script.voltage_protection_handoff if
+#     binary_sensor.<id>_voltage_safe is off.
+#   - Stabilization restore checks load shedding config + battery SoC and hands
+#     off via event: load_shedding_set instead of powering on below an active
+#     off step while binary_sensor.house_on_battery is on.
+#
+# Full write-up: HomeAssistant/docs/voltage-protection.md.
+# ---------------------------------------------------------------------------
+
+input_boolean:
+  freezer_voltage_protection:
+    name: "Freezer: voltage protection"
+    icon: mdi:shield-check
+  fridge_voltage_protection:
+    name: "Fridge: voltage protection"
+    icon: mdi:shield-check
+
+input_number:
+  freezer_cut_voltage:
+    name: "Freezer: soft cut voltage"
+    min: 150
+    max: 220
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-alert-outline
+  freezer_emergency_low_voltage:
+    name: "Freezer: emergency low voltage"
+    min: 130
+    max: 205
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-alert
+  freezer_recover_voltage:
+    name: "Freezer: restore voltage min"
+    min: 160
+    max: 225
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:sine-wave
+  freezer_high_voltage:
+    name: "Freezer: high voltage cut"
+    min: 235
+    max: 270
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-triangle
+  freezer_recover_high_voltage:
+    name: "Freezer: restore voltage max"
+    min: 230
+    max: 265
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:sine-wave
+  freezer_idle_power:
+    name: "Freezer: idle power ceiling"
+    min: 1
+    max: 30
+    step: 1
+    unit_of_measurement: "W"
+    mode: box
+    icon: mdi:gauge
+  freezer_stabilize_minutes:
+    name: "Freezer: stabilize wait"
+    min: 1
+    max: 30
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-sand
+  freezer_stall_power:
+    name: "Freezer: stall detect power"
+    min: 100
+    max: 800
+    step: 10
+    unit_of_measurement: "W"
+    mode: box
+    icon: mdi:engine-off-outline
+  freezer_long_off_hours:
+    name: "Freezer: long-off alert"
+    min: 1
+    max: 24
+    step: 1
+    unit_of_measurement: "h"
+    mode: box
+    icon: mdi:clock-alert-outline
+
+  fridge_cut_voltage:
+    name: "Fridge: soft cut voltage"
+    min: 150
+    max: 220
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-alert-outline
+  fridge_emergency_low_voltage:
+    name: "Fridge: emergency low voltage"
+    min: 130
+    max: 205
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-alert
+  fridge_recover_voltage:
+    name: "Fridge: restore voltage min"
+    min: 160
+    max: 225
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:sine-wave
+  fridge_high_voltage:
+    name: "Fridge: high voltage cut"
+    min: 235
+    max: 270
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:flash-triangle
+  fridge_recover_high_voltage:
+    name: "Fridge: restore voltage max"
+    min: 230
+    max: 265
+    step: 1
+    unit_of_measurement: "V"
+    mode: box
+    icon: mdi:sine-wave
+  fridge_idle_power:
+    name: "Fridge: idle power ceiling"
+    min: 1
+    max: 30
+    step: 1
+    unit_of_measurement: "W"
+    mode: box
+    icon: mdi:gauge
+  fridge_stabilize_minutes:
+    name: "Fridge: stabilize wait"
+    min: 1
+    max: 30
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-sand
+  fridge_long_off_hours:
+    name: "Fridge: long-off alert"
+    min: 1
+    max: 24
+    step: 1
+    unit_of_measurement: "h"
+    mode: box
+    icon: mdi:clock-alert-outline
+
+timer:
+  freezer_voltage_stabilize:
+    name: "Freezer: voltage stabilize"
+    duration: "00:10:00"
+    restore: true
+    icon: mdi:timer-sand
+  fridge_voltage_stabilize:
+    name: "Fridge: voltage stabilize"
+    duration: "00:10:00"
+    restore: true
+    icon: mdi:timer-sand
+
+template:
+  # Trigger-based runtime state store surviving HA restarts. Every write goes
+  # through event: voltage_protection_set so scripts and cards share one truth.
+  - trigger:
+      - trigger: event
+        event_type: voltage_protection_set
+    sensor:
+      - name: "Voltage protection"
+        unique_id: voltage_protection_state
+        icon: mdi:flash-alert
+        state: >-
+          {% set d = this.attributes.devices if (this is defined and this.attributes is defined and this.attributes.devices is mapping) else {} %}
+          {% set ed = trigger.event.data if (trigger is defined and trigger.event is defined and trigger.event.data is mapping) else {} %}
+          {% if ed.get('reset', false) and ed.get('id') is none %}
+            {% set d = {} %}
+          {% elif ed.get('id') is not none and ed.get('value') is mapping %}
+            {% set d = dict(d, **{ed.get('id'): ed.get('value')}) %}
+          {% endif %}
+          {% set ns = namespace(modes=[]) %}
+          {% for v in d.values() if v is mapping %}
+            {% set ns.modes = ns.modes + [v.get('mode', 'idle')] %}
+          {% endfor %}
+          {% if 'cut' in ns.modes %}cut
+          {% elif 'waiting_idle' in ns.modes %}waiting_idle
+          {% elif 'stabilizing' in ns.modes %}stabilizing
+          {% elif 'override' in ns.modes %}override
+          {% else %}ok{% endif %}
+        attributes:
+          devices: >-
+            {% set d = this.attributes.devices if (this is defined and this.attributes is defined and this.attributes.devices is mapping) else {} %}
+            {% set ed = trigger.event.data if (trigger is defined and trigger.event is defined and trigger.event.data is mapping) else {} %}
+            {% if ed.get('reset', false) and ed.get('id') is none %}
+              {{ {} }}
+            {% elif ed.get('id') is not none and ed.get('value') is mapping %}
+              {{ dict(d, **{ed.get('id'): ed.get('value')}) }}
+            {% else %}
+              {{ d }}
+            {% endif %}
+          updated_at: "{{ now().isoformat() }}"
+
+  # Debounced voltage and power state binary sensors. Always require | is_number
+  # before numeric comparisons so unavailable/unknown telemetry never looks like 0 V or 0 W.
+  - binary_sensor:
+      - name: "Freezer: voltage low"
+        unique_id: freezer_voltage_low
+        device_class: problem
+        delay_on: "00:00:20"
+        delay_off: "00:00:20"
+        state: >-
+          {% set v = states('sensor.freezer_plug_voltage') %}
+          {% set lim = states('input_number.freezer_cut_voltage') | float(200) %}
+          {{ (v | is_number) and (v | float <= lim) }}
+
+      - name: "Fridge: voltage low"
+        unique_id: fridge_voltage_low
+        device_class: problem
+        delay_on: "00:00:20"
+        delay_off: "00:00:20"
+        state: >-
+          {% set v = states('sensor.fridge_plug_voltage') %}
+          {% set lim = states('input_number.fridge_cut_voltage') | float(185) %}
+          {{ (v | is_number) and (v | float <= lim) }}
+
+      - name: "Freezer: voltage emergency"
+        unique_id: freezer_voltage_emergency
+        device_class: problem
+        delay_on: "00:00:03"
+        delay_off: "00:00:10"
+        state: >-
+          {% set v = states('sensor.freezer_plug_voltage') %}
+          {% set lo = states('input_number.freezer_emergency_low_voltage') | float(182) %}
+          {% set hi = states('input_number.freezer_high_voltage') | float(253) %}
+          {{ (v | is_number) and ((v | float <= lo) or (v | float >= hi)) }}
+
+      - name: "Fridge: voltage emergency"
+        unique_id: fridge_voltage_emergency
+        device_class: problem
+        delay_on: "00:00:03"
+        delay_off: "00:00:10"
+        state: >-
+          {% set v = states('sensor.fridge_plug_voltage') %}
+          {% set lo = states('input_number.fridge_emergency_low_voltage') | float(172) %}
+          {% set hi = states('input_number.fridge_high_voltage') | float(253) %}
+          {{ (v | is_number) and ((v | float <= lo) or (v | float >= hi)) }}
+
+      - name: "Freezer: compressor stalled"
+        unique_id: freezer_compressor_stalled
+        device_class: problem
+        delay_on: "00:00:25"
+        delay_off: "00:00:05"
+        state: >-
+          {% set sw = states('switch.freezer_plug') %}
+          {% set p = states('sensor.freezer_plug_power') %}
+          {% set v = states('sensor.freezer_plug_voltage') %}
+          {% set cut_v = states('input_number.freezer_cut_voltage') | float(200) %}
+          {% set stall_w = states('input_number.freezer_stall_power') | float(250) %}
+          {{ sw == 'on' and (p | is_number) and (v | is_number)
+             and (p | float > stall_w) and (v | float <= (cut_v + 5)) }}
+
+      - name: "Freezer: idle"
+        unique_id: freezer_idle
+        delay_on: "00:00:15"
+        delay_off: "00:00:03"
+        state: >-
+          {% set sw = states('switch.freezer_plug') %}
+          {% set p = states('sensor.freezer_plug_power') %}
+          {% set lim = states('input_number.freezer_idle_power') | float(5) %}
+          {% if sw == 'off' %}
+            true
+          {% elif sw == 'on' and (p | is_number) %}
+            {{ p | float <= lim }}
+          {% else %}
+            false
+          {% endif %}
+
+      - name: "Fridge: idle"
+        unique_id: fridge_idle
+        delay_on: "00:00:15"
+        delay_off: "00:00:03"
+        state: >-
+          {% set sw = states('switch.fridge_plug') %}
+          {% set p = states('sensor.fridge_plug_power') %}
+          {% set lim = states('input_number.fridge_idle_power') | float(5) %}
+          {% if sw == 'off' %}
+            true
+          {% elif sw == 'on' and (p | is_number) %}
+            {{ p | float <= lim }}
+          {% else %}
+            false
+          {% endif %}
+
+      # Do not block availability on unavailable voltage: load_shed_restore_one checks
+      # is_state(..., 'off'), which must be true while telemetry is missing and guard is enabled.
+      - name: "Freezer: voltage safe"
+        unique_id: freezer_voltage_safe
+        device_class: power
+        state: >-
+          {% if is_state('input_boolean.freezer_voltage_protection', 'off') %}
+            true
+          {% else %}
+            {% set v = states('sensor.freezer_plug_voltage') %}
+            {% set lo = states('input_number.freezer_recover_voltage') | float(207) %}
+            {% set hi = states('input_number.freezer_recover_high_voltage') | float(245) %}
+            {{ (v | is_number) and (lo <= (v | float) <= hi) }}
+          {% endif %}
+
+      - name: "Fridge: voltage safe"
+        unique_id: fridge_voltage_safe
+        device_class: power
+        state: >-
+          {% if is_state('input_boolean.fridge_voltage_protection', 'off') %}
+            true
+          {% else %}
+            {% set v = states('sensor.fridge_plug_voltage') %}
+            {% set lo = states('input_number.fridge_recover_voltage') | float(194) %}
+            {% set hi = states('input_number.fridge_recover_high_voltage') | float(245) %}
+            {{ (v | is_number) and (lo <= (v | float) <= hi) }}
+          {% endif %}
+
+script:
+  voltage_protection_seed_defaults:
+    alias: "Voltage protection: seed recommended defaults"
+    mode: single
+    sequence:
+      - service: input_boolean.turn_on
+        target:
+          entity_id:
+            - input_boolean.freezer_voltage_protection
+            - input_boolean.fridge_voltage_protection
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_cut_voltage
+        data:
+          value: 200
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_emergency_low_voltage
+        data:
+          value: 182
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_recover_voltage
+        data:
+          value: 207
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_high_voltage
+        data:
+          value: 253
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_recover_high_voltage
+        data:
+          value: 245
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_idle_power
+        data:
+          value: 5
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_stabilize_minutes
+        data:
+          value: 10
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_stall_power
+        data:
+          value: 250
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.freezer_long_off_hours
+        data:
+          value: 8
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_cut_voltage
+        data:
+          value: 185
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_emergency_low_voltage
+        data:
+          value: 172
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_recover_voltage
+        data:
+          value: 194
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_high_voltage
+        data:
+          value: 253
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_recover_high_voltage
+        data:
+          value: 245
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_idle_power
+        data:
+          value: 5
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_stabilize_minutes
+        data:
+          value: 10
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.fridge_long_off_hours
+        data:
+          value: 4
+      - service: script.voltage_protection_evaluate
+
+  voltage_protection_force_on:
+    alias: "Voltage protection: force turn ON (override)"
+    mode: queued
+    max: 10
+    fields:
+      id:
+        description: "Appliance key: freezer or fridge"
+        required: true
+    sequence:
+      - condition: template
+        value_template: "{{ id in ['freezer', 'fridge'] }}"
+      - variables:
+          name: "{{ 'Freezer' if id == 'freezer' else 'Fridge' }}"
+          plug: "{{ 'switch.' ~ id ~ '_plug' }}"
+          voltage_entity: "{{ 'sensor.' ~ id ~ '_plug_voltage' }}"
+          timer_entity: "{{ 'timer.' ~ id ~ '_voltage_stabilize' }}"
+          notify_tag: "{{ 'voltage-prot-' ~ id }}"
+          v_raw: "{{ states(voltage_entity) }}"
+          v_text: "{{ (v_raw | float | round(0) | int ~ ' V') if (v_raw | is_number) else 'unavailable' }}"
+          now_iso: "{{ now().isoformat() }}"
+      # Write override BEFORE switch.turn_on so state_changed listeners never race stale state.
+      - event: voltage_protection_set
+        event_data:
+          id: "{{ id }}"
+          value:
+            mode: override
+            reason: manual_force_on
+            since: "{{ now_iso }}"
+            cut_at: null
+            stabilize_started_at: null
+            stabilize_ends_at: null
+            cut_voltage: "{{ v_raw | float if (v_raw | is_number) else none }}"
+            override: true
+            override_at: "{{ now_iso }}"
+            warned_long_off: false
+      - if:
+          - condition: template
+            value_template: "{{ states(timer_entity) != 'idle' }}"
+        then:
+          - service: timer.cancel
+            target:
+              entity_id: "{{ timer_entity }}"
+      - service: switch.turn_on
+        target:
+          entity_id: "{{ plug }}"
+      - service: persistent_notification.dismiss
+        data:
+          notification_id: "vp_{{ id }}"
+      - service: notify.household
+        continue_on_error: true
+        data:
+          title: "{{ name }} forced ON"
+          message: "{{ name }} forced ON manually (plug voltage {{ v_text }}). Auto voltage cut paused until voltage recovers cleanly or re-armed."
+          data:
+            channel: "Voltage protection"
+            tag: "{{ notify_tag }}"
+            importance: default
+
+  voltage_protection_reset_override:
+    alias: "Voltage protection: clear override and re-arm"
+    mode: queued
+    max: 10
+    fields:
+      id:
+        description: "Appliance key: freezer or fridge"
+        required: true
+    sequence:
+      - condition: template
+        value_template: "{{ id in ['freezer', 'fridge'] }}"
+      - variables:
+          now_iso: "{{ now().isoformat() }}"
+      - event: voltage_protection_set
+        event_data:
+          id: "{{ id }}"
+          value:
+            mode: idle
+            reason: ""
+            since: "{{ now_iso }}"
+            cut_at: null
+            stabilize_started_at: null
+            stabilize_ends_at: null
+            cut_voltage: null
+            override: false
+            override_at: null
+            warned_long_off: false
+      - service: script.voltage_protection_evaluate_one
+        data:
+          id: "{{ id }}"
+
+  voltage_protection_handoff:
+    alias: "Voltage protection: adopt plug held off by load shedding"
+    mode: queued
+    max: 10
+    fields:
+      entity:
+        description: "Plug entity id (switch.freezer_plug or switch.fridge_plug)"
+      id:
+        description: "Appliance key (freezer or fridge)"
+    sequence:
+      - variables:
+          resolved_id: >-
+            {% set i = id | default('') | string %}
+            {% set e = entity | default('') | string %}
+            {% if i in ['freezer', 'fridge'] %}{{ i }}
+            {% elif e == 'switch.freezer_plug' %}freezer
+            {% elif e == 'switch.fridge_plug' %}fridge
+            {% else %}{{ '' }}{% endif %}
+      - condition: template
+        value_template: "{{ resolved_id in ['freezer', 'fridge'] }}"
+      - variables:
+          voltage_entity: "{{ 'sensor.' ~ resolved_id ~ '_plug_voltage' }}"
+          timer_entity: "{{ 'timer.' ~ resolved_id ~ '_voltage_stabilize' }}"
+          v_raw: "{{ states(voltage_entity) }}"
+          now_iso: "{{ now().isoformat() }}"
+      - event: voltage_protection_set
+        event_data:
+          id: "{{ resolved_id }}"
+          value:
+            mode: cut
+            reason: ls_handoff
+            since: "{{ now_iso }}"
+            cut_at: "{{ now_iso }}"
+            stabilize_started_at: null
+            stabilize_ends_at: null
+            cut_voltage: "{{ v_raw | float if (v_raw | is_number) else none }}"
+            override: false
+            override_at: null
+            warned_long_off: false
+      - if:
+          - condition: template
+            value_template: "{{ states(timer_entity) != 'idle' }}"
+        then:
+          - service: timer.cancel
+            target:
+              entity_id: "{{ timer_entity }}"
+      - service: script.voltage_protection_evaluate_one
+        data:
+          id: "{{ resolved_id }}"
+
+  voltage_protection_evaluate_one:
+    alias: "Voltage protection: evaluate one appliance"
+    mode: queued
+    max: 10
+    fields:
+      id:
+        description: "Appliance key: freezer or fridge"
+        required: true
+      trigger_reason:
+        description: "Optional context such as timer_finished"
+    sequence:
+      - condition: template
+        value_template: "{{ id in ['freezer', 'fridge'] }}"
+      - variables:
+          cfg: >-
+            {% set common = {
+              'name': 'Freezer' if id == 'freezer' else 'Fridge',
+              'plug': 'switch.' ~ id ~ '_plug',
+              'power': 'sensor.' ~ id ~ '_plug_power',
+              'voltage': 'sensor.' ~ id ~ '_plug_voltage',
+              'enable': 'input_boolean.' ~ id ~ '_voltage_protection',
+              'voltage_low': 'binary_sensor.' ~ id ~ '_voltage_low',
+              'voltage_emg': 'binary_sensor.' ~ id ~ '_voltage_emergency',
+              'stall': 'binary_sensor.freezer_compressor_stalled' if id == 'freezer' else '',
+              'idle': 'binary_sensor.' ~ id ~ '_idle',
+              'safe': 'binary_sensor.' ~ id ~ '_voltage_safe',
+              'timer': 'timer.' ~ id ~ '_voltage_stabilize',
+              'cut_v': 'input_number.' ~ id ~ '_cut_voltage',
+              'emg_low_v': 'input_number.' ~ id ~ '_emergency_low_voltage',
+              'rec_v': 'input_number.' ~ id ~ '_recover_voltage',
+              'hi_v': 'input_number.' ~ id ~ '_high_voltage',
+              'rec_hi_v': 'input_number.' ~ id ~ '_recover_high_voltage',
+              'stab_min': 'input_number.' ~ id ~ '_stabilize_minutes',
+              'long_off_h': 'input_number.' ~ id ~ '_long_off_hours',
+              'notify_tag': 'voltage-prot-' ~ id,
+              'action_force': 'VP_FORCE_ON_' ~ id
+            } %}
+            {{ common }}
+          rec: >-
+            {% set d = state_attr('sensor.voltage_protection', 'devices') %}
+            {{ (d if d is mapping else {}).get(id, {}) }}
+          mode: "{{ rec.get('mode', 'idle') if rec is mapping else 'idle' }}"
+          enabled: "{{ is_state(cfg.enable, 'on') }}"
+          plug_state: "{{ states(cfg.plug) }}"
+          plug_on: "{{ plug_state == 'on' }}"
+          plug_off: "{{ plug_state == 'off' }}"
+          v_raw: "{{ states(cfg.voltage) }}"
+          v_num: "{{ v_raw | is_number }}"
+          v: "{{ v_raw | float(0) if v_num else none }}"
+          v_text: "{{ (v_raw | float | round(0) | int ~ ' V') if v_num else 'unavailable' }}"
+          is_low: "{{ is_state(cfg.voltage_low, 'on') }}"
+          is_emg: "{{ is_state(cfg.voltage_emg, 'on') }}"
+          is_stall: "{{ cfg.stall != '' and is_state(cfg.stall, 'on') }}"
+          is_idle: "{{ is_state(cfg.idle, 'on') }}"
+          is_safe: "{{ is_state(cfg.safe, 'on') }}"
+          timer_state: "{{ states(cfg.timer) }}"
+          stab_min: "{{ states(cfg.stab_min) | float(10) | int }}"
+          rec_lo: "{{ states(cfg.rec_v) | float(207 if id == 'freezer' else 194) }}"
+          rec_hi: "{{ states(cfg.rec_hi_v) | float(245) }}"
+          hi_v: "{{ states(cfg.hi_v) | float(253) }}"
+          long_off_h: "{{ states(cfg.long_off_h) | float(8 if id == 'freezer' else 4) }}"
+          now_iso: "{{ now().isoformat() }}"
+      - choose:
+          # 0. Guard disabled: clear any pending wait/cut/stabilizing/override cleanly.
+          - conditions:
+              - condition: template
+                value_template: "{{ not enabled }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ timer_state != 'idle' }}"
+                then:
+                  - service: timer.cancel
+                    target:
+                      entity_id: "{{ cfg.timer }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ mode != 'idle' or (rec.get('reason', '') if rec is mapping else '') != '' }}"
+                then:
+                  - event: voltage_protection_set
+                    event_data:
+                      id: "{{ id }}"
+                      value:
+                        mode: idle
+                        reason: ""
+                        since: "{{ now_iso }}"
+                        cut_at: null
+                        stabilize_started_at: null
+                        stabilize_ends_at: null
+                        cut_voltage: null
+                        override: false
+                        override_at: null
+                        warned_long_off: false
+                  - service: persistent_notification.dismiss
+                    data:
+                      notification_id: "vp_{{ id }}"
+
+          # 1. Plug already off externally while idle/waiting/override: never touch it; return to idle.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_off and mode in ['idle', 'waiting_idle', 'override'] }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ timer_state != 'idle' }}"
+                then:
+                  - service: timer.cancel
+                    target:
+                      entity_id: "{{ cfg.timer }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ mode != 'idle' }}"
+                then:
+                  - event: voltage_protection_set
+                    event_data:
+                      id: "{{ id }}"
+                      value:
+                        mode: idle
+                        reason: ""
+                        since: "{{ now_iso }}"
+                        cut_at: null
+                        stabilize_started_at: null
+                        stabilize_ends_at: null
+                        cut_voltage: null
+                        override: false
+                        override_at: null
+                        warned_long_off: false
+                  - service: persistent_notification.dismiss
+                    data:
+                      notification_id: "vp_{{ id }}"
+
+          # 2. Plug turned on externally (physical button / external control) while cut or stabilizing.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_on and mode in ['cut', 'stabilizing'] }}"
+            sequence:
+              - event: voltage_protection_set
+                event_data:
+                  id: "{{ id }}"
+                  value:
+                    mode: "{{ 'idle' if is_safe else 'override' }}"
+                    reason: "{{ '' if is_safe else 'manual_override' }}"
+                    since: "{{ now_iso }}"
+                    cut_at: null
+                    stabilize_started_at: null
+                    stabilize_ends_at: null
+                    cut_voltage: "{{ none if is_safe else v }}"
+                    override: "{{ not is_safe }}"
+                    override_at: "{{ none if is_safe else now_iso }}"
+                    warned_long_off: false
+              - if:
+                  - condition: template
+                    value_template: "{{ timer_state != 'idle' }}"
+                then:
+                  - service: timer.cancel
+                    target:
+                      entity_id: "{{ cfg.timer }}"
+              - service: persistent_notification.dismiss
+                data:
+                  notification_id: "vp_{{ id }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ not is_safe }}"
+                then:
+                  - service: notify.household
+                    continue_on_error: true
+                    data:
+                      title: "{{ cfg.name }} turned on manually"
+                      message: "{{ cfg.name }} switched ON externally at {{ v_text }} while voltage protection was waiting for {{ rec_lo | int }}-{{ rec_hi | int }} V. Auto-cut paused until voltage recovers cleanly or re-armed."
+                      data:
+                        channel: "Voltage protection"
+                        tag: "{{ cfg.notify_tag }}"
+                        importance: default
+
+          # 3. Override active while plug is on: re-arm automatically once voltage returns to safe band.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_on and mode == 'override' }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ is_safe and not is_low and not is_emg and not is_stall }}"
+                then:
+                  - event: voltage_protection_set
+                    event_data:
+                      id: "{{ id }}"
+                      value:
+                        mode: idle
+                        reason: ""
+                        since: "{{ now_iso }}"
+                        cut_at: null
+                        stabilize_started_at: null
+                        stabilize_ends_at: null
+                        cut_voltage: null
+                        override: false
+                        override_at: null
+                        warned_long_off: false
+                  - service: persistent_notification.dismiss
+                    data:
+                      notification_id: "vp_{{ id }}"
+                  - service: notify.household
+                    continue_on_error: true
+                    data:
+                      title: "{{ cfg.name }} voltage protection re-armed"
+                      message: "{{ cfg.name }} override cleared automatically — voltage recovered to {{ v_text }}."
+                      data:
+                        channel: "Voltage protection"
+                        tag: "{{ cfg.notify_tag }}"
+                        importance: default
+
+          # 4. Emergency immediate cut (extreme low, overvoltage, or locked-rotor stall) while on.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_on and mode in ['idle', 'waiting_idle'] and (is_emg or is_stall) }}"
+            sequence:
+              - variables:
+                  cut_reason: >-
+                    {% if is_stall %}compressor_stall
+                    {% elif v_num and (v | float >= hi_v) %}high_voltage
+                    {% else %}emergency_low{% endif %}
+                  reason_text: >-
+                    {% if cut_reason == 'compressor_stall' %}compressor stall detected under sag
+                    {% elif cut_reason == 'high_voltage' %}high voltage >= {{ hi_v | int }} V
+                    {% else %}emergency low voltage{% endif %}
+              - if:
+                  - condition: template
+                    value_template: "{{ timer_state != 'idle' }}"
+                then:
+                  - service: timer.cancel
+                    target:
+                      entity_id: "{{ cfg.timer }}"
+              - event: voltage_protection_set
+                event_data:
+                  id: "{{ id }}"
+                  value:
+                    mode: cut
+                    reason: "{{ cut_reason }}"
+                    since: "{{ now_iso }}"
+                    cut_at: "{{ now_iso }}"
+                    stabilize_started_at: null
+                    stabilize_ends_at: null
+                    cut_voltage: "{{ v }}"
+                    override: false
+                    override_at: null
+                    warned_long_off: false
+              - service: switch.turn_off
+                target:
+                  entity_id: "{{ cfg.plug }}"
+              - service: persistent_notification.create
+                data:
+                  notification_id: "vp_{{ id }}"
+                  title: "{{ cfg.name }} cut: {{ reason_text }}"
+                  message: "Turned OFF at {{ v_text }} ({{ reason_text }}). Auto-restores after {{ stab_min }} min inside {{ rec_lo | int }}-{{ rec_hi | int }} V."
+              - service: notify.household
+                continue_on_error: true
+                data:
+                  title: "{{ cfg.name }} emergency OFF"
+                  message: "{{ cfg.name }} cut immediately at {{ v_text }} ({{ reason_text }}). Restores after {{ stab_min }} min at {{ rec_lo | int }}-{{ rec_hi | int }} V."
+                  data:
+                    channel: "Voltage protection"
+                    tag: "{{ cfg.notify_tag }}"
+                    importance: high
+                    actions:
+                      - action: "{{ cfg.action_force }}"
+                        title: "Force turn ON"
+
+          # 5. Soft low voltage while plug is ON: cut when idle, else hold in waiting_idle.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_on and mode in ['idle', 'waiting_idle'] and is_low }}"
+            sequence:
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ is_idle }}"
+                    sequence:
+                      - event: voltage_protection_set
+                        event_data:
+                          id: "{{ id }}"
+                          value:
+                            mode: cut
+                            reason: soft_low
+                            since: "{{ now_iso }}"
+                            cut_at: "{{ now_iso }}"
+                            stabilize_started_at: null
+                            stabilize_ends_at: null
+                            cut_voltage: "{{ v }}"
+                            override: false
+                            override_at: null
+                            warned_long_off: false
+                      - service: switch.turn_off
+                        target:
+                          entity_id: "{{ cfg.plug }}"
+                      - service: persistent_notification.create
+                        data:
+                          notification_id: "vp_{{ id }}"
+                          title: "{{ cfg.name }} off: low voltage"
+                          message: "Turned OFF at {{ v_text }} after compressor went idle. Auto-restores after {{ stab_min }} min inside {{ rec_lo | int }}-{{ rec_hi | int }} V."
+                      - service: notify.household
+                        continue_on_error: true
+                        data:
+                          title: "{{ cfg.name }} paused (low voltage)"
+                          message: "{{ cfg.name }} turned OFF at {{ v_text }} (compressor idle). Restores after {{ stab_min }} min at {{ rec_lo | int }}-{{ rec_hi | int }} V."
+                          data:
+                            channel: "Voltage protection"
+                            tag: "{{ cfg.notify_tag }}"
+                            importance: high
+                            actions:
+                              - action: "{{ cfg.action_force }}"
+                                title: "Force turn ON"
+                default:
+                  - if:
+                      - condition: template
+                        value_template: "{{ mode != 'waiting_idle' }}"
+                    then:
+                      - event: voltage_protection_set
+                        event_data:
+                          id: "{{ id }}"
+                          value:
+                            mode: waiting_idle
+                            reason: soft_low
+                            since: "{{ now_iso }}"
+                            cut_at: null
+                            stabilize_started_at: null
+                            stabilize_ends_at: null
+                            cut_voltage: "{{ v }}"
+                            override: false
+                            override_at: null
+                            warned_long_off: false
+
+          # 6. Voltage recovered above soft-cut band before compressor finished: cancel waiting_idle.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_on and mode == 'waiting_idle' and not is_low and not is_emg and not is_stall }}"
+            sequence:
+              - event: voltage_protection_set
+                event_data:
+                  id: "{{ id }}"
+                  value:
+                    mode: idle
+                    reason: ""
+                    since: "{{ now_iso }}"
+                    cut_at: null
+                    stabilize_started_at: null
+                    stabilize_ends_at: null
+                    cut_voltage: null
+                    override: false
+                    override_at: null
+                    warned_long_off: false
+
+          # 7. Cut and waiting for safe band: start stabilization timer when safe, else check long-off alert.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_off and mode == 'cut' }}"
+            sequence:
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ is_safe }}"
+                    sequence:
+                      - variables:
+                          existing_cut_at: "{{ rec.get('cut_at') or now_iso }}"
+                          stab_ends: "{{ (now() + timedelta(minutes=stab_min)).isoformat() }}"
+                          dur_hms: "{{ '%02d:%02d:00' | format(stab_min // 60, stab_min % 60) }}"
+                      - event: voltage_protection_set
+                        event_data:
+                          id: "{{ id }}"
+                          value:
+                            mode: stabilizing
+                            reason: "{{ rec.get('reason', 'soft_low') }}"
+                            since: "{{ now_iso }}"
+                            cut_at: "{{ existing_cut_at }}"
+                            stabilize_started_at: "{{ now_iso }}"
+                            stabilize_ends_at: "{{ stab_ends }}"
+                            cut_voltage: "{{ rec.get('cut_voltage') }}"
+                            override: false
+                            override_at: null
+                            warned_long_off: "{{ rec.get('warned_long_off', false) }}"
+                      - service: timer.start
+                        target:
+                          entity_id: "{{ cfg.timer }}"
+                        data:
+                          duration: "{{ dur_hms }}"
+                default:
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {% set cut_at = rec.get('cut_at') %}
+                          {% set warned = rec.get('warned_long_off', false) %}
+                          {{ not warned and cut_at is not none
+                             and (as_timestamp(now()) - as_timestamp(cut_at, as_timestamp(now()))) >= (long_off_h * 3600) }}
+                    then:
+                      - event: voltage_protection_set
+                        event_data:
+                          id: "{{ id }}"
+                          value:
+                            mode: cut
+                            reason: "{{ rec.get('reason', 'soft_low') }}"
+                            since: "{{ rec.get('since', now_iso) }}"
+                            cut_at: "{{ rec.get('cut_at') }}"
+                            stabilize_started_at: null
+                            stabilize_ends_at: null
+                            cut_voltage: "{{ rec.get('cut_voltage') }}"
+                            override: false
+                            override_at: null
+                            warned_long_off: true
+                      - service: notify.household
+                        continue_on_error: true
+                        data:
+                          title: "{{ cfg.name }} off for {{ long_off_h | int }} h"
+                          message: "{{ cfg.name }} has stayed OFF for {{ long_off_h | int }} h waiting for {{ rec_lo | int }}-{{ rec_hi | int }} V (now {{ v_text }})."
+                          data:
+                            channel: "Voltage protection"
+                            tag: "{{ cfg.notify_tag }}"
+                            importance: high
+                            actions:
+                              - action: "{{ cfg.action_force }}"
+                                title: "Force turn ON"
+
+          # 8. Stabilizing countdown running: reset only on real out-of-band voltage (not unavailable);
+          # when timer finishes safely, either hand off to load shedding on low battery or restore plug.
+          - conditions:
+              - condition: template
+                value_template: "{{ plug_off and mode == 'stabilizing' }}"
+            sequence:
+              - variables:
+                  real_out_of_band: "{{ v_num and ((v | float) < rec_lo or (v | float) > rec_hi) }}"
+                  ends_iso: "{{ rec.get('stabilize_ends_at') }}"
+                  ends_elapsed: "{{ ends_iso is not none and as_timestamp(now()) >= as_timestamp(ends_iso, 9999999999) }}"
+                  stab_done: "{{ is_safe and ((trigger_reason | default('') == 'timer_finished') or timer_state == 'idle' or ends_elapsed) }}"
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ real_out_of_band }}"
+                    sequence:
+                      - event: voltage_protection_set
+                        event_data:
+                          id: "{{ id }}"
+                          value:
+                            mode: cut
+                            reason: "{{ rec.get('reason', 'soft_low') }}"
+                            since: "{{ now_iso }}"
+                            cut_at: "{{ rec.get('cut_at') or now_iso }}"
+                            stabilize_started_at: null
+                            stabilize_ends_at: null
+                            cut_voltage: "{{ rec.get('cut_voltage') }}"
+                            override: false
+                            override_at: null
+                            warned_long_off: "{{ rec.get('warned_long_off', false) }}"
+                      - if:
+                          - condition: template
+                            value_template: "{{ timer_state != 'idle' }}"
+                        then:
+                          - service: timer.cancel
+                            target:
+                              entity_id: "{{ cfg.timer }}"
+
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ stab_done }}"
+                    sequence:
+                      - variables:
+                          now_soc: "{{ states('sensor.jkbms_gateway_bms_state_of_charge') | float(100) }}"
+                          ls_match: >-
+                            {% set ns = namespace(found=none, step=none) %}
+                            {% if is_state('input_boolean.load_shedding_enabled', 'on')
+                                  and is_state('binary_sensor.house_on_battery', 'on') %}
+                              {% for d in (state_attr('sensor.load_shedding_config', 'devices') or []) if d is mapping and d.get('enabled', true) %}
+                                {% set gplug = d.get('guard', {}).get('plug', '') if d.get('guard') is mapping else '' %}
+                                {% if d.get('entity') == cfg.plug or gplug == cfg.plug %}
+                                  {% set reached = (d.get('steps', []) | selectattr('soc', 'ge', now_soc) | sort(attribute='soc') | list) %}
+                                  {% if reached | count > 0 %}
+                                    {% set st = reached | first %}
+                                    {% set act = st.get('action', '') | string %}
+                                    {% set dat = st.get('data', {}) if st.get('data') is mapping else {} %}
+                                    {% set is_off_step = act.endswith('.turn_off') or (act == 'climate.set_hvac_mode' and dat.get('hvac_mode', '') == 'off') %}
+                                    {% if is_off_step %}
+                                      {% set ns.found = d %}
+                                      {% set ns.step = st %}
+                                    {% endif %}
+                                  {% endif %}
+                                {% endif %}
+                              {% endfor %}
+                            {% endif %}
+                            {{ {'dev': ns.found, 'step': ns.step} }}
+                          ls_dev: "{{ ls_match.dev }}"
+                          ls_step: "{{ ls_match.step }}"
+                      - choose:
+                          - conditions:
+                              - condition: template
+                                value_template: "{{ ls_dev is mapping and ls_step is mapping }}"
+                            sequence:
+                              - event: voltage_protection_set
+                                event_data:
+                                  id: "{{ id }}"
+                                  value:
+                                    mode: idle
+                                    reason: ls_handoff
+                                    since: "{{ now_iso }}"
+                                    cut_at: null
+                                    stabilize_started_at: null
+                                    stabilize_ends_at: null
+                                    cut_voltage: null
+                                    override: false
+                                    override_at: null
+                                    warned_long_off: false
+                              - variables:
+                                  ls_act: "{{ ls_step.get('action', '') | string }}"
+                                  ls_dat: "{{ ls_step.get('data', {}) if ls_step.get('data') is mapping else {} }}"
+                                  ls_ent: "{{ ls_dev.get('entity') }}"
+                                  ls_ent_state: "{{ states(ls_ent) }}"
+                                  ls_snap: >-
+                                    {% if ls_ent == cfg.plug or ls_ent_state in ['unavailable', 'unknown'] %}
+                                      {{ {'state': 'on'} }}
+                                    {% else %}
+                                      {{ {'state': ls_ent_state} }}
+                                    {% endif %}
+                                  ls_applied: >-
+                                    {% if ls_act == 'switch.turn_off' %}
+                                      {{ {'state': 'off'} }}
+                                    {% else %}
+                                      {{ ls_dat }}
+                                    {% endif %}
+                                  ls_plug: "{{ cfg.plug if ls_ent != cfg.plug else none }}"
+                              - event: load_shedding_set
+                                event_data:
+                                  id: "{{ ls_dev.get('id') }}"
+                                  value:
+                                    entity: "{{ ls_ent }}"
+                                    name: "{{ ls_dev.get('name', cfg.name) }}"
+                                    since: "{{ now_iso }}"
+                                    soc: "{{ now_soc | round(0) }}"
+                                    step_soc: "{{ ls_step.get('soc') | float }}"
+                                    snapshot: "{{ ls_snap }}"
+                                    applied: "{{ ls_applied }}"
+                                    plug: "{{ ls_plug }}"
+                                    plug_cut: "{{ ls_ent != cfg.plug }}"
+                                    override_soc: null
+                              - service: persistent_notification.dismiss
+                                data:
+                                  notification_id: "vp_{{ id }}"
+                              - service: notify.household
+                                continue_on_error: true
+                                data:
+                                  title: "{{ cfg.name }} voltage safe (kept off)"
+                                  message: "{{ cfg.name }} voltage recovered ({{ v_text }}), left OFF — handed off to Load Shedding (battery {{ now_soc | round(0) | int }}% <= {{ ls_step.get('soc') | int }}%)."
+                                  data:
+                                    channel: "Voltage protection"
+                                    tag: "{{ cfg.notify_tag }}"
+                                    importance: default
+                        default:
+                          - event: voltage_protection_set
+                            event_data:
+                              id: "{{ id }}"
+                              value:
+                                mode: idle
+                                reason: ""
+                                since: "{{ now_iso }}"
+                                cut_at: null
+                                stabilize_started_at: null
+                                stabilize_ends_at: null
+                                cut_voltage: null
+                                override: false
+                                override_at: null
+                                warned_long_off: false
+                          - service: switch.turn_on
+                            target:
+                              entity_id: "{{ cfg.plug }}"
+                          - service: persistent_notification.dismiss
+                            data:
+                              notification_id: "vp_{{ id }}"
+                          - service: notify.household
+                            continue_on_error: true
+                            data:
+                              title: "{{ cfg.name }} restored"
+                              message: "{{ cfg.name }} turned ON — plug voltage stayed in {{ rec_lo | int }}-{{ rec_hi | int }} V for {{ stab_min }} min (now {{ v_text }})."
+                              data:
+                                channel: "Voltage protection"
+                                tag: "{{ cfg.notify_tag }}"
+                                importance: default
+
+  voltage_protection_evaluate:
+    alias: "Voltage protection: evaluate both appliances"
+    mode: queued
+    max: 10
+    sequence:
+      - service: script.voltage_protection_evaluate_one
+        data:
+          id: freezer
+      - service: script.voltage_protection_evaluate_one
+        data:
+          id: fridge
+
+automation:
+  - id: voltage_protection_evaluate
+    alias: "Voltage protection: evaluate on telemetry & timer"
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.freezer_voltage_low
+          - binary_sensor.fridge_voltage_low
+          - binary_sensor.freezer_voltage_emergency
+          - binary_sensor.fridge_voltage_emergency
+          - binary_sensor.freezer_compressor_stalled
+          - binary_sensor.freezer_idle
+          - binary_sensor.fridge_idle
+          - binary_sensor.freezer_voltage_safe
+          - binary_sensor.fridge_voltage_safe
+          - switch.freezer_plug
+          - switch.fridge_plug
+          - input_boolean.freezer_voltage_protection
+          - input_boolean.fridge_voltage_protection
+          - sensor.freezer_plug_voltage
+          - sensor.fridge_plug_voltage
+      - trigger: state
+        entity_id:
+          - timer.freezer_voltage_stabilize
+          - timer.fridge_voltage_stabilize
+        from: "active"
+        to: "idle"
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - variables:
+          te: "{{ trigger.entity_id | default('') if trigger is defined else '' }}"
+          is_timer_done: "{{ te in ['timer.freezer_voltage_stabilize', 'timer.fridge_voltage_stabilize'] }}"
+          targets: >-
+            {% if 'freezer' in te %}['freezer']
+            {% elif 'fridge' in te %}['fridge']
+            {% else %}['freezer', 'fridge']{% endif %}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - service: script.voltage_protection_evaluate_one
+              data:
+                id: "{{ repeat.item }}"
+                trigger_reason: "{{ 'timer_finished' if is_timer_done else '' }}"
+
+  - id: voltage_protection_action_from_phone
+    alias: "Voltage protection: handle phone notification action"
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: event
+        event_type: mobile_app_notification_action
+    conditions:
+      - condition: template
+        value_template: "{{ (trigger.event.data.action | default('')) in ['VP_FORCE_ON_freezer', 'VP_FORCE_ON_fridge'] }}"
+    actions:
+      - service: script.voltage_protection_force_on
+        data:
+          id: "{{ 'freezer' if trigger.event.data.action == 'VP_FORCE_ON_freezer' else 'fridge' }}"
