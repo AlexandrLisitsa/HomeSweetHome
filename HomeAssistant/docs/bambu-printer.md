@@ -65,6 +65,7 @@ The ones this repo uses:
 | `binary_sensor.p2s_print_error` | the print error; attributes `code`, `error` |
 | `sensor.p2s_ams_1_tray_1` … `_4`, `sensor.p2s_external_spool` | filament per slot; `type`, `color`, `color_name`, `empty`, `in_extruder` and `remain` (RFID %, else -1) in the attributes |
 | `sensor.p2s_ams_status`, `sensor.p2s_filament_change_status` | AMS and overall filament-change state (including external spool) |
+| `sensor.p2s_ams_1_drying_blocked_by` | reason AMS drying cannot start (`ha-bambulab` v3.0.2+; `none` when ready) |
 | `sensor.p2s_cooling_fan_speed`, `_heatbreak_fan_speed`, `_aux_fan_speed`, `_secondary_aux_fan_speed`, `_chamber_fan_speed` | fans, %; see *Fans* below |
 | `sensor.p2s_airduct_mode` | `cooling` or `heating`; the printer picks it from the filament (PETG and up get `heating`) |
 
@@ -91,6 +92,21 @@ Since `ha-bambulab` v3.0.1, `sensor.p2s_print_progress` resets to `0` during
 `prepare`/`slicing` (preventing stale 100 % readings from the previous job) and
 custom filament preset names are learned automatically from print metadata
 (including over TCP 6000 on P2S).
+
+Starting in `ha-bambulab` v3.0.2:
+- Fan speeds read preferentially from `airduct.parts` rather than legacy MQTT
+  fields, so percentages are more accurate; entity IDs on P2S are unchanged
+  (display names align with upstream's left/right auxiliary and exhaust naming,
+  matching the right-side `aux` / left-side `secondary_aux` mapping above).
+- `sensor.p2s_ams_1_drying_blocked_by` reports why AMS drying cannot start
+  (e.g. `task_occupied`, `insufficient_power`, `filament_at_ams_outlet`).
+- External storage capacity sensors (`external_storage_total/used/free`) are
+  now created on P2S when a USB stick is fitted and the printer reports
+  `tl_external_*_kb` counters.
+- G-code download entities are disabled once on upgrade so large G-code files
+  are no longer cached under `/media/ha-bambulab` unless re-enabled.
+- Cached 3MF lookup falls back to matching the 3MF `Title` when no filename
+  matches (helpful for reprints started from the printer).
 
 `IRBridge/tools/check_ha_entities.py` treats `sensor.p2s_`, `binary_sensor.p2s_`
 and `image.p2s_` as external, like the other config-entry devices.
@@ -228,7 +244,10 @@ Mono, since cards load no fonts from the internet. Tests:
   - **External spool.** It hangs on an arm left of the AMS, with its own
     plate and tube.
   - **AMS climate.** A tag with humidity, temperature and drying, one tap
-    each; the lid glows while drying.
+    each; the lid glows while drying. When drying is off and
+    `sensor.p2s_ams_1_drying_blocked_by` reports a blocking reason (`ha-bambulab`
+    v3.0.2+), the drying cell shows **Blocked** in amber with the reason in the
+    tooltip and opens that sensor on tap.
   - **Layout.** The AMS section is hidden and the printer gets the whole
     left column. Narrower, or in one column (phones), the picture is too small
     to read, so the AMS section stays as below.

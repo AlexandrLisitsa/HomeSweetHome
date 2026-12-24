@@ -81,7 +81,7 @@
  */
 
 const CARD = "p2s-printer-console-card";
-const VERSION = "0.13.1";
+const VERSION = "0.14.0";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const STATUSES = ["idle", "prepare", "running", "pause", "finish", "failed", "offline"];
@@ -93,6 +93,18 @@ const LOW_G = 100; // a slot under this many grams is drawn amber
 const MIN_SPOOL = 0.06;
 const TRANSLUCENT_COLOR = "#DFE8EC";
 const HMS_RANK = { fatal: 0, serious: 1, common: 2, info: 3 };
+const DRYING_BLOCKED = {
+  task_occupied: "A print or other task is running",
+  insufficient_power: "Not enough power",
+  ams_busy: "AMS is busy",
+  filament_at_ams_outlet: "Filament is in the AMS outlet",
+  initiating_drying: "Drying is starting",
+  not_supported_in_2d_mode: "Not available in 2D mode",
+  upgrading: "Firmware update in progress",
+  insufficient_power_need_plugin_power: "Not enough power: plug-in power needed",
+  closing_drying: "Drying is stopping",
+  filament_at_ams_outlet_manual_unload: "Filament is in the AMS outlet: unload it by hand",
+};
 
 /* The Playground's optional layers (IDEAS above), in the order the toggles show them. */
 const IDEAS = ["fans", "fan_tag", "airflow", "thermal", "machine", "health"];
@@ -189,6 +201,7 @@ const DEFAULTS = {
   ams_temperature: "sensor.p2s_ams_1_temperature",
   ams_drying: "binary_sensor.p2s_ams_1_drying",
   ams_drying_left: "sensor.p2s_ams_1_remaining_drying_time",
+  ams_drying_blocked: "sensor.p2s_ams_1_drying_blocked_by",
   hms: "binary_sensor.p2s_hms_errors",
   print_error: "binary_sensor.p2s_print_error",
   // Grams left per slot, A1-A4 then external (packages/bambu_printer.yaml).
@@ -1689,6 +1702,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
       amsTemp: num(this._s(c.ams_temperature)),
       drying: this._s(c.ams_drying) === "on",
       dryLeft: num(this._s(c.ams_drying_left)),
+      dryBlocked: this._str(c.ams_drying_blocked),
       light: this._s(c.light),
       door: this._s(c.door),
       hms: this._hms(),
@@ -1834,7 +1848,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
     const c = this._config;
     const ids = [c.status, c.stage, c.progress, c.remaining, c.elapsed, c.end_time, c.task, c.layer, c.layers,
       c.weight, c.speed, c.cover, c.pick_image, c.snapshot, c.light, c.door, c.nozzle, c.nozzle_target, c.bed, c.bed_target,
-      c.chamber, c.external, c.ams_humidity, c.ams_temperature, c.ams_drying, c.ams_drying_left,
+      c.chamber, c.external, c.ams_humidity, c.ams_temperature, c.ams_drying, c.ams_drying_left, c.ams_drying_blocked,
       c.hms, c.print_error, c.last_timelapse, c.debug_status_entity, c.spool_size].concat(c.trays, c.remains);
     // The ideas' sensors only when one is on: production must not redraw on a fan change.
     if (c.ideas.length || c.debug_fans_entity) {
@@ -2514,11 +2528,16 @@ class P2sPrinterConsoleCard extends HTMLElement {
     const idx = this._ideas().machine && m.mach.humIdx !== null ? Math.round(m.mach.humIdx) : null;
     const hum = offline || m.humidity === null ? "—" : Math.round(m.humidity) + (idx === null ? " %" : "% L" + idx);
     const at = offline || m.amsTemp === null ? "—" : m.amsTemp.toFixed(1) + " °C";
-    const dry = offline ? "—" : m.drying ? fmtLeft(m.dryLeft) + " left" : "Off";
+    const blocked = !offline && !m.drying && m.dryBlocked && m.dryBlocked !== "none" && m.dryBlocked !== "drying_in_progress"
+      ? (DRYING_BLOCKED[m.dryBlocked] || m.dryBlocked.replace(/_/g, " "))
+      : null;
+    const dry = offline ? "—" : m.drying ? fmtLeft(m.dryLeft) + " left" : blocked ? "Blocked" : "Off";
+    const dryHead = m.drying ? "DRYING · " + dry : blocked ? "BLOCKED" : "OFF";
+    const dryHelp = blocked ? "Blocked: " + blocked + ".\n" + HELP.drying : HELP.drying;
     return {
       hum: { v: hum, a: { "data-more": c.ams_humidity, "data-tip": tip("AMS humidity", hum, HELP.humidity) } },
       tmp: { v: at, a: { "data-more": c.ams_temperature, "data-tip": tip("AMS temperature", at, HELP.ams_temp) } },
-      dry: { v: dry, a: { "data-more": c.ams_drying, "data-tip": tip("AMS drying", m.drying ? "DRYING · " + dry : "OFF", HELP.drying) } },
+      dry: { v: dry, blocked, a: { "data-more": blocked ? c.ams_drying_blocked : c.ams_drying, "data-tip": tip("AMS drying", dryHead, dryHelp) } },
     };
   }
 
@@ -2709,7 +2728,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
     ["hum", "tmp", "dry"].forEach((k) => { text(r["xav-" + k], cl[k].v); setAttrs(r["xa-" + k], cl[k].a); });
     // the tag's row is narrow: "2h 30m", the tooltip keeps "2 h 30 min left"
     if (m.drying && !offline) text(r["xav-dry"], fmtLeft(m.dryLeft).replace(" h ", "h ").replace(" min", "m"));
-    setAttrs(r["xav-dry"], { fill: m.drying && !offline ? "#FFB547" : "#ECEEF1" });
+    setAttrs(r["xav-dry"], { fill: (m.drying || cl.dry.blocked) && !offline ? "#FFB547" : "#ECEEF1" });
     setAttrs(r["x-dry"], { opacity: m.drying && !offline ? 1 : 0 });
 
     // the touchscreen
