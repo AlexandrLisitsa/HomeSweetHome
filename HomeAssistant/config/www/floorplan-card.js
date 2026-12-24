@@ -176,10 +176,10 @@
  */
 
 const CARD = "floorplan-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "1.34.1";
+const VERSION = "1.34.3";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -383,7 +383,7 @@ class FloorplanCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._fingerprint = null;
     this._dragging = null;
     this._narrow = false;
@@ -467,6 +467,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
     if (!this._resize && window.ResizeObserver) {
       this._resize = new ResizeObserver((entries) => {
         const width = entries[0].contentRect.width;
@@ -493,6 +494,7 @@ class FloorplanCard extends HTMLElement {
   disconnectedCallback() {
     this._syncVgTimer(false);
     this._closePanel();
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._resize) this._resize.disconnect();
     if (this._seen) this._seen.disconnect();
     if (typeof document.removeEventListener === "function") {
@@ -1081,8 +1083,8 @@ class FloorplanCard extends HTMLElement {
         const c = document.createElement(def.panel);
         c.addEventListener("close-panel", () => this._closePanel());
         if (typeof c.setConfig === "function") c.setConfig(def.panel_config || {});
-        if (this._hass) c.hass = this._hass;
         container.appendChild(c);
+        if (this._hass) c.hass = this._hass;
         panelState.cards.push(c);
       }
       panelState.card = panelState.cards[0] || null;

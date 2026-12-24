@@ -1,7 +1,7 @@
 /**
  * card-tip.js -- the tooltip every custom card in this folder shares.
  *
- *     import { cardTip } from "./card-tip.js?v=1.0.0";
+ *     import { cardTip } from "./card-tip.js?v=1.0.1";
  *     ...
  *     this.attachShadow({ mode: "open" });
  *     cardTip(this, this.shadowRoot);
@@ -46,7 +46,7 @@
  * and keyboard only: a touch has no hover.
  */
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 
 const ID = "card-tip";
 const OPEN_MS = 250;
@@ -267,8 +267,19 @@ function place(b, target) {
   b._arrow.style.left = Math.round(Math.max(ARROW_INSET, Math.min(w - ARROW_INSET, cx - left))) + "px";
 }
 
+let activeClose = null;
+let escBound = false;
+
 export function cardTip(host, root) {
-  if (typeof document === "undefined" || !document.body || typeof MutationObserver === "undefined") return;
+  if (typeof document === "undefined" || !document.body || typeof MutationObserver === "undefined") {
+    return { connect() {}, disconnect() {} };
+  }
+  if (!escBound) {
+    escBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && activeClose) activeClose();
+    });
+  }
   let x = 0, y = 0, by = "", target = null, open = false, openT = 0, closeT = 0;
   const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => fn();
 
@@ -288,6 +299,7 @@ export function cardTip(host, root) {
     clearTimeout(closeT);
     open = false;
     target = null;
+    if (activeClose === close) activeClose = null;
     const b = document.getElementById(ID);
     if (b && b._owner === host) {
       b.classList.remove("open");
@@ -297,6 +309,7 @@ export function cardTip(host, root) {
   };
   const show = () => {
     clearTimeout(closeT);
+    if (host.isConnected === false) { close(); return; }
     const t = current();
     if (!t) { close(); return; }
     const b = box();
@@ -311,11 +324,17 @@ export function cardTip(host, root) {
     b.style.minWidth = Math.ceil(b.offsetWidth || 0) + "px";
     if (!open) frame(() => { if (open) b.classList.add("open"); });
     open = true;
+    activeClose = close;
   };
-  const later = () => { clearTimeout(closeT); closeT = setTimeout(close, CLOSE_MS); };
+  const later = () => {
+    clearTimeout(closeT);
+    if (host.isConnected === false) { close(); return; }
+    closeT = setTimeout(close, CLOSE_MS);
+  };
 
   host.addEventListener("pointermove", (e) => {
     if (e.pointerType && e.pointerType !== "mouse") return;
+    if (host.isConnected === false) { close(); return; }
     x = e.clientX;
     y = e.clientY;
     by = "pointer";
@@ -331,9 +350,20 @@ export function cardTip(host, root) {
   });
   host.addEventListener("pointerleave", () => { if (by === "pointer") { clearTimeout(openT); later(); } });
   host.addEventListener("pointerdown", close);
-  host.addEventListener("focusin", () => { by = "focus"; if (current()) show(); });
+  host.addEventListener("focusin", () => {
+    if (host.isConnected === false) { close(); return; }
+    by = "focus";
+    if (current()) show();
+  });
   host.addEventListener("focusout", () => { if (by === "focus") later(); });
-  document.addEventListener("keydown", (e) => { if (open && e.key === "Escape") close(); });
-  new MutationObserver(() => { if (open) show(); })
-    .observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-tip"] });
+  const obsOpts = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-tip"] };
+  const mo = new MutationObserver(() => {
+    if (host.isConnected === false) { close(); return; }
+    if (open) show();
+  });
+  mo.observe(root, obsOpts);
+  return {
+    connect() { mo.observe(root, obsOpts); },
+    disconnect() { close(); mo.disconnect(); },
+  };
 }

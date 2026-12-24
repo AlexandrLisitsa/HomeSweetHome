@@ -11,7 +11,7 @@
  * - Memoizes rendered app tiles and settings DOM so frequent HA state updates
  *   never recreate <img> elements or cause icon blinking.
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "tv-console-card";
 const VERSION = "1.1.0";

@@ -451,6 +451,16 @@ async function main() {
     t.set({ "binary_sensor.p2s_ams_1_drying": S("on"), "sensor.p2s_ams_1_remaining_drying_time": S("2.5") });
     eq("photo: drying", [t.r("xav-dry").textContent, t.r("x-dry").getAttribute("opacity")], ["2h 30m", "1"]);
     eq("photo: drying tooltip in full", /2 h 30 min left/.test(t.r("xa-dry").getAttribute("data-tip")), true);
+    // drying_in_progress while drying stays normal
+    t.set({ "sensor.p2s_ams_1_drying_blocked_by": S("drying_in_progress") });
+    eq("photo: drying not blocked while active", t.r("xav-dry").textContent, "2h 30m");
+    // blocked while off shows Blocked in amber with reason tooltip and opens the blocked sensor
+    t.set({ "binary_sensor.p2s_ams_1_drying": S("off"), "sensor.p2s_ams_1_drying_blocked_by": S("task_occupied") });
+    eq("photo: drying blocked", [t.r("xav-dry").textContent, t.r("xav-dry").getAttribute("fill"), t.r("x-dry").getAttribute("opacity")], ["Blocked", "#FFB547", "0"]);
+    eq("photo: drying blocked tooltip", /BLOCKED[\s\S]*A print or other task is running/.test(t.r("xa-dry").getAttribute("data-tip")), true);
+    eq("photo: drying blocked opens sensor", t.r("xa-dry").getAttribute("data-more"), "sensor.p2s_ams_1_drying_blocked_by");
+    t.set({ "sensor.p2s_ams_1_drying_blocked_by": S("none") });
+    eq("photo: drying unblocked", [t.r("xav-dry").textContent, t.r("xav-dry").getAttribute("fill"), t.r("xa-dry").getAttribute("data-more")], ["Off", "#ECEEF1", "binary_sensor.p2s_ams_1_drying"]);
     // a low slot, and a loaded external spool
     t.set({ "input_number.p2s_filament_a1": S("60"), "input_number.p2s_filament_ext": S("500"),
       "sensor.p2s_external_spool": S("PETG", { active: false, color: "#FF0000FF", empty: false, name: "PETG HF", type: "PETG" }) });

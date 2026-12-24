@@ -44,9 +44,9 @@
  */
 
 const CARD = "dtek-shutdowns-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
-const VERSION = "2.20.5";
+const VERSION = "2.20.6";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1221,7 +1221,8 @@ class DtekShutdownsCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     installFonts();
     this._fingerprint = null;
     this._timer = null;
@@ -1564,9 +1565,10 @@ class DtekShutdownsCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
     // The "now" ring and the countdown move on their own. Nothing else does,
     // so 30s is enough to keep the minute in the fingerprint honest.
-    if (!this._timer) this._timer = window.setInterval(() => this._render(), 30000);
+    if (!this._timer) this._timer = window.setInterval(() => { if (!this._paused) this._render(); }, 30000);
     if (!this._seen && window.IntersectionObserver) {
       this._seen = new window.IntersectionObserver((entries) => {
         this._offscreen = !entries[entries.length - 1].isIntersecting;
@@ -1582,11 +1584,16 @@ class DtekShutdownsCard extends HTMLElement {
     if (typeof window.addEventListener === "function") {
       window.addEventListener("scroll", this._onDocScroll, { capture: true, passive: true });
     }
+    if (this._hass && this._config) this._render();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewSaveT) window.clearTimeout(this._viewSaveT);
+    this._viewSaveT = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._seen) this._seen.disconnect();
     if (typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisibility);
@@ -1678,11 +1685,13 @@ class DtekShutdownsCard extends HTMLElement {
     }
     MAP_CACHE.busy = true;
     const sep = url.indexOf("?") >= 0 ? "&" : "?";
+    const gen = this._gen;
     fetch(url + sep + "v=" + encodeURIComponent(ver))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
       .then((data) => {
         MAP_CACHE.data = data;
         MAP_CACHE.busy = false;
+        if (gen !== this._gen || this.isConnected === false) return;
         this._fingerprint = null;
         this._render();
       })
@@ -1750,7 +1759,7 @@ class DtekShutdownsCard extends HTMLElement {
     const blocks = this._config.blocks;
     if (blocks.indexOf("week") < 0 && blocks.indexOf("days") < 0) return false;
     if (!this._lightObj()) return false;
-    if (this._paused || this._lightBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
+    if (this._paused || this.isConnected === false || this._lightBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
     const l = this._light;
     return !l || l.day !== now.toDateString() || l.hour !== now.getHours()
       || (l.failed && now.getTime() - l.at > HISTORY_TTL);
@@ -1763,6 +1772,7 @@ class DtekShutdownsCard extends HTMLElement {
    */
   async _loadLight(now) {
     this._lightBusy = true;
+    const gen = this._gen;
     const id = this._config.light_entity;
     let days = {};
     let spans = {};
@@ -1785,11 +1795,12 @@ class DtekShutdownsCard extends HTMLElement {
     } catch (err) {
       failed = true;
     }
+    this._lightBusy = false;
+    if (gen !== this._gen || this.isConnected === false) return;
     this._light = {
       day: now.toDateString(), hour: now.getHours(), at: Date.now(),
       days, spans, hourFracs, firstDay, failed,
     };
-    this._lightBusy = false;
     this._render();
   }
 
@@ -1895,7 +1906,7 @@ class DtekShutdownsCard extends HTMLElement {
    */
   _wantHistory(now) {
     if (this._config.blocks.indexOf("timeline") < 0) return false;
-    if (this._paused || this._histBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
+    if (this._paused || this.isConnected === false || this._histBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
     const h = this._hist;
     const key = this._timelineEntities().map((id) => this._state(id)).join("|");
     return !h || h.day !== now.toDateString() || h.key !== key || now.getTime() - h.at > HISTORY_TTL;
@@ -1904,6 +1915,7 @@ class DtekShutdownsCard extends HTMLElement {
   /** One recorder request for the four entities since midnight; redraws when it answers. */
   async _loadHistory(now) {
     this._histBusy = true;
+    const gen = this._gen;
     const ids = this._timelineEntities();
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const key = ids.map((id) => this._state(id)).join("|");
@@ -1926,8 +1938,9 @@ class DtekShutdownsCard extends HTMLElement {
       note = "History is unavailable" + (err && err.message ? " (" + err.message + ")" : "")
         + ", so only the schedule is drawn.";
     }
-    this._hist = { day: now.toDateString(), key, at: Date.now(), spans, note };
     this._histBusy = false;
+    if (gen !== this._gen || this.isConnected === false) return;
+    this._hist = { day: now.toDateString(), key, at: Date.now(), spans, note };
     this._render();
   }
 

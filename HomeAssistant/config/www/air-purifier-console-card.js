@@ -11,11 +11,11 @@
  *   type: custom:air-purifier-console-card
  *   dashboard: /dashboard-climate/purifier
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 
 const BG = "#0f1214";
 const PANEL = "#1a1e21";
@@ -1091,7 +1091,7 @@ class AirPurifierConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._config = Object.assign({}, DEFAULTS);
     this._hass = null;
     this._built = false;
@@ -1125,8 +1125,13 @@ class AirPurifierConsoleCard extends HTMLElement {
     this._render();
   }
 
+  connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
+  }
+
   disconnectedCallback() {
     this._clearResetArm();
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   _clearResetArm() {
