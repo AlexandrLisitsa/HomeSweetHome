@@ -7,6 +7,7 @@ import argparse
 import copy
 import datetime
 import json
+import math
 import os
 import re
 import struct
@@ -21,7 +22,11 @@ BAMBU_APP_VERSION = "BambuStudio-02.09.01.70"
 BAMBU_CLIENT_VERSION = "02.09.01.70"
 BED_CENTER = 128.0
 PLATE_STRIDE = 307.2
-PLATE_COLS = 2
+
+
+def plate_grid_cols(plate_count: int) -> int:
+    """Match Bambu Studio's multi-plate grid column count: ceil(sqrt(N))."""
+    return max(1, math.ceil(math.sqrt(max(1, plate_count))))
 
 # Single-value-per-filament list keys (length N in Metadata/project_settings.config).
 FILAMENT_1X_KEYS: tuple[str, ...] = (
@@ -435,9 +440,10 @@ def build_object_model_xml(
     ])
 
 
-def build_3dmodel_xml(title: str, objs_meta: list[dict[str, Any]]) -> str:
+def build_3dmodel_xml(title: str, objs_meta: list[dict[str, Any]], plate_count: int) -> str:
     """Serialize root 3D/3dmodel.model referencing every object and its plate grid transform."""
     today = datetime.date.today().isoformat()
+    plate_cols = plate_grid_cols(plate_count)
     res_lines: list[str] = []
     build_lines: list[str] = []
     for o in objs_meta:
@@ -449,8 +455,8 @@ def build_3dmodel_xml(title: str, objs_meta: list[dict[str, Any]]) -> str:
             "   </components>",
             "  </object>",
         ])
-        col = (o["plate_idx"] - 1) % PLATE_COLS
-        row = (o["plate_idx"] - 1) // PLATE_COLS
+        col = (o["plate_idx"] - 1) % plate_cols
+        row = (o["plate_idx"] - 1) // plate_cols
         plate_x = col * PLATE_STRIDE
         plate_y = -row * PLATE_STRIDE
         build_lines.append(
@@ -677,7 +683,7 @@ def write_3mf(
         zf.writestr("3D/_rels/3dmodel.model.rels", model_rels)
         for path_in_zip, xml_str in object_xmls.items():
             zf.writestr(path_in_zip, xml_str)
-        zf.writestr("3D/3dmodel.model", build_3dmodel_xml(title, objs_meta))
+        zf.writestr("3D/3dmodel.model", build_3dmodel_xml(title, objs_meta, len(plates_meta)))
         zf.writestr("Metadata/model_settings.config", build_model_settings_xml(objs_meta, plates_meta))
         zf.writestr(
             "Metadata/project_settings.config",
