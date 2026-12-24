@@ -10,6 +10,7 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 |---|---|---|---|
 | Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
 | Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
+| Zigbee dongle case | Vertical slide-in PLA cabinet-wall holster for the SONOFF `ZBDongle-P` (3M VHB tape mount, open USB bottom slot, vented & solid variants + fit coupons) | [`ZigbeeDongleCase/zigbee_dongle_case.scad`](ZigbeeDongleCase/zigbee_dongle_case.scad) | [docs/zigbee-dongle-case.md](docs/zigbee-dongle-case.md) |
 
 ## Layout
 
@@ -46,3 +47,4 @@ Prints/
 
 - [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
 - [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning
+- [docs/zigbee-dongle-case.md](docs/zigbee-dongle-case.md): the SONOFF `ZBDongle-P` cabinet-wall holster, fit coupons, P2S PLA plates, mounting & tuning
