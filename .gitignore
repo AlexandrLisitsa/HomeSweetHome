@@ -52,9 +52,13 @@ HomeAssistant/docs/audit.md
 # small dashboard images in HomeAssistant/config/www/floorplan/ are enough.
 FloorPlan/model/*.sh3d
 FloorPlan/renders/
+FloorPlan/renders_blender/
 
 # Sweet Home 3D 7.5 portable (767 MB), unpacked by hand; see FloorPlan/README.md.
 FloorPlan/SweetHome3D/
+
+# Blender 4.2 LTS portable, used by FloorPlan/tools/render_blender.py.
+FloorPlan/Blender/
 
 # MeterCam (developed on its own branch): device config, photos and models.
 MeterCam/config.json

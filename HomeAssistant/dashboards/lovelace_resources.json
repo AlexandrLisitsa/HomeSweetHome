@@ -26,7 +26,7 @@
       },
       {
         "id": "4c76537565e04bc1a363b1dd33dce966",
-        "url": "/local/floorplan-card.js?v=1.29.0",
+        "url": "/local/floorplan-card.js?v=1.34.0",
         "type": "module"
       },
       {
@@ -36,12 +36,12 @@
       },
       {
         "id": "d480dea0f90045758edf5d6fa45844db",
-        "url": "/bambu_lab/ha-bambulab-cards.js?v=0.8.5",
+        "url": "/bambu_lab/ha-bambulab-cards.js?v=1.0.6",
         "type": "module"
       },
       {
         "id": "8c6f7126400d4d09b1b4925014d9d908",
-        "url": "/local/p2s-printer-console-card.js?v=0.11.2",
+        "url": "/local/p2s-printer-console-card.js?v=0.14.0",
         "type": "module"
       },
       {
@@ -62,6 +62,11 @@
       {
         "id": "42b43c7045d74a4a88c59d86978fea12",
         "url": "/local/living-light-console-card.js?v=1.0.0",
+        "type": "module"
+      },
+      {
+        "id": "a5604aaf31124f3f807c72a2757e1865",
+        "url": "/local/motion-console-card.js?v=1.0.2",
         "type": "module"
       }
     ]
