@@ -45,7 +45,11 @@ def check(label, ok, detail=""):
 
 
 def is_load(item):
-    return item["kind"] == "light" or item.get("entity", "").split(".")[0] in ("switch", "media_player")
+    return item["kind"] in ("light", "printer") or item.get("entity", "").split(".")[0] in ("switch", "media_player", "fan")
+
+
+def load_value(item):
+    return item.get("value") if item.get("entity", "").split(".")[0] == "switch" else None
 
 
 print("rooms.py")
@@ -70,7 +74,9 @@ for key in ("hub", "grid_in", "battery"):
 print("images")
 doc = json.loads(DASHBOARD.read_text(encoding="utf-8"))
 card = next(c for c in doc["data"]["config"]["views"][0]["cards"] if c.get("type") == "custom:floorplan-card")
-urls = [card["image"], card.get("day_image", "")] + [l["overlay"] for l in card["lights"]] + [p["overlay"] for p in card.get("printers", [])] + [r["tint"] for r in card["rooms"] if "tint" in r]
+urls = ([card["image"], card.get("day_image", "")] + [l["overlay"] for l in card["lights"]]
+        + [l["overlay_cool"] for l in card["lights"] if "overlay_cool" in l]
+        + [p["overlay"] for p in card.get("printers", [])] + [r["tint"] for r in card["rooms"] if "tint" in r])
 for url in urls:
     m = re.fullmatch(r"/local/floorplan/([\w-]+\.png)\?v=([0-9a-f]{8})", url)
     if not m:
@@ -88,6 +94,10 @@ who = lambda e: (e["entity"], e.get("name"), e.get("icon"), e["room"])
 check("lights", [who(l) for l in card["lights"]] == [who(i) for i in by_kind("light")])
 check("light overlays", [re.sub(r"\.png\?.*", "", l["overlay"].rsplit("/", 1)[1]) for l in card["lights"]]
       == [i["overlay"] for i in by_kind("light")])
+check("light cool overlays", [re.sub(r"\.png\?.*", "", l["overlay_cool"].rsplit("/", 1)[1]) if "overlay_cool" in l else None for l in card["lights"]]
+      == [i["overlay"] + "_cool" if LIGHTS[i["overlay"]].get("cct") else None for i in by_kind("light")])
+check("light caps", [(l.get("boost_entity"), l.get("cap_pct")) for l in card["lights"]]
+      == [(i.get("boost_entity"), i.get("cap_pct")) for i in by_kind("light")])
 check("devices", [(who(d), d.get("value")) for d in card["devices"]]
       == [(who(i), i.get("value")) for i in by_kind("device")])
 check("A/C airflow", [bool(d.get("flow")) for d in card["devices"]] == [bool(i.get("flow")) for i in by_kind("device")])
@@ -99,6 +109,8 @@ check("printers", [(who(p), {k: p.get(k) for k in i["printer"]}, bool(p.get("flo
       == [(who(i), i["printer"], True) for i in by_kind("printer")]
       and len(card.get("printers", [])) == len(by_kind("printer")))
 PANEL = ("panel", "panel_config", "panel_fill", "panel_compact", "dashboard")
+check("light panels", [[l.get(k) for k in PANEL] for l in card["lights"]]
+      == [[i.get(k) for k in PANEL] for i in by_kind("light")])
 check("printer panels", [[p.get(k) for k in PANEL] for p in card.get("printers", [])]
       == [[i.get(k) for k in PANEL] for i in by_kind("printer")])
 check("power panel", [card.get("power", {}).get(k) for k in PANEL] == [POWER.get(k) for k in PANEL])
@@ -118,7 +130,7 @@ want = {k: v for k, v in POWER.items() if k not in ("hub", "grid_in", "battery")
 check("power entities", {k: power.get(k) for k in want} == want,
       str({k: power.get(k) for k in want if power.get(k) != want[k]}))
 check("power loads", [(l["entity"], l.get("value"), l["room"]) for l in power.get("loads", [])]
-      == [(i["entity"], i.get("value"), i["room"]) for i in ITEMS if is_load(i)])
+      == [(i["entity"], load_value(i), i["room"]) for i in ITEMS if is_load(i)])
 check("power paths", all(str(p).startswith("M") for p in
                          [power.get("grid_path"), power.get("battery_path")] + [l["path"] for l in power.get("loads", [])]))
 

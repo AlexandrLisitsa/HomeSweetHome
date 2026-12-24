@@ -29,6 +29,7 @@ LIGHTS = {
     "kitchen_ceiling": {"room": "kitchen",  "gain": 1.17},  # the ceiling lamps: their shapes
     "hallway":         {"room": "hallway",  "gain": 0.83},  # are specks in the render copy, and
     "bathroom":        {"room": "bathroom", "gain": 0.83},  # no longer block ~20% of their light
+    "living_ceiling":  {"room": "living",   "gain": 1.40, "cct": True},
     "living_tv":       {"room": "living",   "gain": 1.0},   # the screen's glow
     "p2s_chamber":     {"room": "bedroom",  "gain": 1.0},   # the P2S's chamber LED
 }
@@ -58,6 +59,7 @@ SPOTS = {
     "bedroom_purifier":  (520.0, 595.0, 152.0),
     "living_ac":         (725.0, 870.0, 150.0),
     "living_ac_plug":    (680.0, 935.0, 110.0),
+    "living_ceiling":    (520.0, 995.0, 150.0),
     "living_tv":         (713.0, 1110.0, 133.0),
     "living_climate":    (403.5, 1030.0, 130.0),
     # South of the entrance door: left of it, seen from the hallway.
@@ -68,8 +70,8 @@ SPOTS = {
 }
 
 # The power path: the inverter every socket runs through, what feeds it, and what it says
-# about the grid. `hub` and `battery` are SPOTS keys; every light, plug and TV in ITEMS
-# gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
+# about the grid. `hub` and `battery` are SPOTS keys; every light, plug, TV, fan and
+# printer in ITEMS gets a stream from the hub. An A/C draws through its plug, so the plug's stream is its.
 POWER = {
     "hub": "inverter",
     "hub_entity": "sensor.powmr_inverter_ac_output_power",
@@ -151,7 +153,7 @@ ITEMS = [
      "flow": "Air purifier",
      "panel": "air-purifier-console-card", "panel_config": {"dashboard": "/dashboard-climate/purifier"},
      "panel_compact": True, "dashboard": "/dashboard-climate/purifier"},
-    # The 3D printer: no plug, so no power wire. Off is p2s_online off.
+    # The 3D printer: unmetered power wire while online; off is p2s_online off.
     {"kind": "printer", "room": "bedroom", "spot": "bedroom_printer", "entity": "sensor.p2s_print_status",
      "name": "3D printer", "icon": "mdi:printer-3d-nozzle", "overlay": "p2s_chamber", "flow": "3D printer P2S",
      "panel": "p2s-printer-console-card", "panel_fill": True, "dashboard": "/dashboard-printer",
@@ -170,7 +172,19 @@ ITEMS = [
          "hms": "binary_sensor.p2s_hms_errors",
          "camera": "camera.p2s_camera",
      }},
-    # Living room. Its ceiling lamp is not in HA, so it is only furniture in the model.
+    # Living room
+    {"kind": "light", "room": "living", "spot": "living_ceiling", "overlay": "living_ceiling",
+     "entity": "light.living_room_ceiling_light", "name": "Ceiling", "icon": "mdi:ceiling-light",
+     "boost_entity": "input_boolean.living_room_light_boost", "cap_pct": 60,
+     "panel": "living-light-console-card",
+     "panel_config": {
+         "entity": "light.living_room_ceiling_light",
+         "boost_entity": "input_boolean.living_room_light_boost",
+         "preset_entity": "input_select.living_room_light_preset",
+         "preset_script": "living_room_light_apply_preset",
+         "cap_pct": 60,
+     },
+     "panel_compact": True},
     {"kind": "device", "room": "living", "spot": "living_ac",
      "entity": "climate.daewoo_a_c", "name": "A/C", "icon": "mdi:air-conditioner",
      "flow": "Living room A/C",

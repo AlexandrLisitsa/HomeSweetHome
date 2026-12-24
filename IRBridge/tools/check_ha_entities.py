@@ -162,6 +162,7 @@ EXTERNAL = {
     "input_boolean.hallway_light_sensor",
     "input_boolean.bathroom_light_sensor",
     "input_boolean.kitchen_light_force_on",
+    "light.living_room_ceiling_light",         # Moes ZLD-RCW living room ceiling COB lamp, zigbee2mqtt
     "select.grid_real_tariff",                 # utility_meter config entry, UI
     "sensor.ir_blaster_battery_level",         # the phone, via mobile_app
 }

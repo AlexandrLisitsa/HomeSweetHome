@@ -1,33 +1,58 @@
 # FloorPlan
 
-The apartment as a Sweet Home 3D model, rendered from above, and turned into the
-**Home** dashboard in Home Assistant: a picture of the flat where each lamp lights
-its own room when it switches on, and a tap on its icon switches it.
+The apartment as a Sweet Home 3D model, exported to OBJ and rendered from above
+with **Blender Cycles**, then turned into the **Home** dashboard in Home
+Assistant: a picture of the flat where each lamp lights its own room when it
+switches on, and a tap on its icon switches it.
 
 | Thing | Where |
 | --- | --- |
 | Model | `model/MySweetHome.sh3d` — the master; open and edit this one. **Not in the public repo** (it is the home's layout); gitignored — bring your own |
-| Renders | `renders/` — the raw photos, rebuilt from the model by `render.sh`; gitignored |
+| Renders | `renders_blender/` — Blender Cycles raw PNGs (and legacy `renders/` from `render.sh`); gitignored |
 | Dashboard images | `HomeAssistant/config/www/floorplan/` (written by `build_overlays.py`) |
 | Dashboard | `HomeAssistant/dashboards/lovelace.dashboard_home.json`, url `dashboard-home` |
 | Card | `HomeAssistant/config/www/floorplan-card.js` — `custom:floorplan-card` |
-| Generated | `build/` — render copy, crop, previews; gitignored, rebuilt by the tools |
-| Sweet Home 3D | `SweetHome3D/` — the portable app the tools use; gitignored, [unpacked by hand](#sweet-home-3d) |
+| Generated | `build/` — render copy, exported OBJ (`build/obj/`), crop, previews; gitignored, rebuilt by the tools |
+| Sweet Home 3D | `SweetHome3D/` — portable app used to edit the model and export OBJ; gitignored, [unpacked by hand](#sweet-home-3d) |
+| Blender | `Blender/` — Blender 4.2 LTS portable used to render via Cycles; gitignored, [setup below](#blender) |
 
-Needs Python with `numpy`, `Pillow` and `scipy`, and a JDK 11 for `render.sh`
-(`/c/Program Files/Java/jdk-11`; `JDK=<dir>` overrides). No Blender, no HACS.
+Needs Python with `numpy`, `Pillow` and `scipy`, **Blender 4.2 LTS** for
+rendering (`render_blender.py`), and a JDK 11 for `ExportObj.java` (and the
+legacy `render.sh`, `/c/Program Files/Java/jdk-11`; `JDK=<dir>` overrides). No
+HACS.
 
 The model and its full-size renders are kept out of the public repo because they
 show the apartment's layout. The tools work on any Sweet Home 3D model: put yours
 at `model/MySweetHome.sh3d`, and the small images the dashboard actually serves
 are committed under `HomeAssistant/config/www/floorplan/`.
 
+### Blender
+
+Dashboard images are rendered with **Blender 4.2 LTS portable** unpacked into
+`FloorPlan/Blender/` (gitignored), using Cycles CPU with OpenImageDenoise and
+`AgX` color management. Download `blender-4.2.x-windows-x64.zip` from
+<https://download.blender.org/release/Blender4.2/> and extract its contents into
+`FloorPlan/Blender/` so `FloorPlan/Blender/blender.exe` exists.
+
+Sweet Home 3D remains the authoring tool for the `.sh3d` layout and furniture;
+`ExportObj.java` exports the cut render copy to Wavefront OBJ + MTL + textures,
+and `render_blender.py` renders `base`, `base_day` and every lamp shot with:
+
+- exact camera alignment matching `sh3d_camera.py` (no dashboard coordinate changes)
+- transparent RGBA background with a soft shadow catcher beneath the flat, so the
+  apartment floats over the card's live `sun.sun` ambient backdrop
+- matte dark charcoal (`#1c1f26`) caps on cut walls at 120 cm
+- warm oak laminate on the **kitchen floor only** (living room and bedroom
+  floors keep their original Sweet Home 3D materials)
+- duplicate overlapping SH3D wall definitions hidden automatically to prevent
+  Cycles Z-fighting
+
 ### Sweet Home 3D
 
 The tools use **Sweet Home 3D 7.5 portable** unpacked into `FloorPlan/SweetHome3D/`
-(767 MB, gitignored): `render.sh` renders against its `lib/` jars, `catalog.py`
-searches its catalogs, and it is the app to open the model with
-(`SweetHome3D/SweetHome3D-windows-x64.exe`). Being portable, it keeps its
+(767 MB, gitignored): `ExportObj.java` and the legacy `render.sh` use its `lib/`
+jars, `catalog.py` searches its catalogs, and it is the app to open the model
+with (`SweetHome3D/SweetHome3D-windows-x64.exe`). Being portable, it keeps its
 preferences and imported furniture libraries in its own `data/`, not in the user
 profile, so the folder is the whole install. `SH3D=<dir>` points both tools at
 another copy.
@@ -56,7 +81,7 @@ more with every degree: a warm wash from 26 °C, at its fullest by 34 °C, a coo
 one from 20 °C, at its fullest by 14 °C. Even at its fullest it stays a soft
 wash, never a red alarm; a comfortable room stays untinted.
 
-The 3D printer (the P2S on the right side of the 80 × 55 × 90 cm grey bedroom cabinet) is one icon that reads
+The 3D printer (the P2S on the black cabinet in the bedroom) is one icon that reads
 all its entities. Switched off (`binary_sensor.p2s_online` off) it is a grey, faded
 icon saying *Off* and nothing else moves. On, its colour says what it does: green
 *Ready*; amber and breathing while it heats, the ring filling towards the target; blue
@@ -67,10 +92,11 @@ as the `p2s_plate_cool` alert); red *Error* on a failed job or an HMS error, wit
 chip on the plan unless an outage outranks it. Its chamber light has a rendered overlay
 like a lamp's. An open door puts a door pip on the icon (amber while it prints or
 heats), and while the printer is warm its heat drifts out of the front, the A/C's
-airflow drawn in amber (`flow` names the piece). Beside it on the left of the cabinet sits the Xiaomi Smart Air Purifier 6 (`fan.air_purifier`): when running, rising airflow streamlines and a subtle halo glow in its air-quality colour (mint through coral) paced by motor RPM. Tap opens the printer console (`panel`, the
-card of `/dashboard-printer`), an A/C tab of `/dashboard-climate`, or the dedicated compact purifier modal (`air-purifier-console-card`, with all 21 entities, an AQI band gauge, 2-step filter reset and a jump to `/dashboard-climate/purifier`) over the plan; hold always opens the HA dialog;
-on a phone the printer row has a switch for the chamber light. Neither the printer nor the purifier has a smart plug, so no
-power wire runs to them.
+airflow drawn in amber (`flow` names the piece). Tap opens its console (`panel`, the
+card of `/dashboard-printer`) in a modal over the plan, hold its status; each A/C's tap
+likewise opens its tab of the Climate console (`climate-console-card`);
+on a phone its row has a switch for the chamber light. It has no smart plug, so no
+power wire runs to it.
 
 Everything in the flat runs through the inverter, and the plan shows how: a
 stream from the grid's entry to it and one between it and the pack (backwards
@@ -104,7 +130,9 @@ Run from the repository root. Each one reads the room list in `tools/rooms.py`.
 | `tools/rooms.py` | the one list: the rooms the dashboard knows, where each lamp and control sits, its colour and brightness gain, and the power entities |
 | `tools/catalog.py <what>` | searches every furniture catalog installed with Sweet Home 3D, to find a model before placing it |
 | `tools/make_render_copy.py` | writes `build/MySweetHome-render.sh3d`: walls and tall furniture cut, doors and windows hidden, night |
-| `tools/render.sh [room...]` | renders the dashboard photos into `renders/` with Sweet Home 3D's own renderer (`tools/Render.java`), no UI |
+| `tools/ExportObj.java` | exports `build/MySweetHome-render.sh3d` to named Wavefront OBJ/MTL + textures under `build/obj/` for Blender (strips locale thousands commas) |
+| `tools/render_blender.py` | renders `base`, `base_day` and all lamp shots into `renders_blender/` with Blender Cycles (CPU + OpenImageDenoise, transparent alpha, matte `#1c1f26` wall caps, oak laminate on kitchen floor only) |
+| `tools/render.sh [room...]` | legacy fallback: renders the dashboard photos into `renders/` with Sweet Home 3D's own SunFlow renderer (`tools/Render.java`), no UI |
 | `tools/check_camera.py` | checks the render copy's camera is the one `base.png` was actually taken with |
 | `tools/build_overlays.py` | turns the renders into a base image plus one light-only overlay per lamp, masked to its room |
 | `tools/make_dashboard.py` | writes the Home dashboard's card config from `rooms.py` |
@@ -148,22 +176,31 @@ picture and the sun entity.
    `build/MySweetHome-render.sh3d`: walls cut to 120 cm, doors and windows hidden,
    22:00, 2400 × 1800, and the pieces that would float over the cut walls dealt
    with (see the traps below). The model itself is only read.
-3. **Render:** `sh FloorPlan/tools/render.sh` — Sweet Home 3D's own photo renderer
-   at its best quality (`tools/Render.java`, against the jars in `SweetHome3D/lib`;
-   see [Sweet Home 3D](#sweet-home-3d)), with the camera, time and size saved in the render
-   copy, into `renders/`. About 25 minutes for all of them at 2400 × 1800. It takes one photo with
-   every lamp off (`base.png`), the same at noon (`base_day.png`: a shot named
-   `name@<epoch ms>` takes its own camera time), then one per `LIGHTS` key with only
-   that lamp on at power 0.5; the lamps each photo switches on are listed in `render.sh`.
+3. **Export and render in Blender Cycles:** export `build/MySweetHome-render.sh3d`
+   to `build/obj/scene.obj` with `tools/ExportObj.java`, then render all shots
+   into `renders_blender/`:
+
+   ```sh
+   javac -nowarn -cp "$SH3D_CP" -d FloorPlan/build/render-classes FloorPlan/tools/ExportObj.java
+   java -Xmx2g -Djava.library.path="$SH3D/lib/java3d-1.6/windows/amd64" \
+       -cp "$SH3D_CP;FloorPlan/build/render-classes" ExportObj \
+       FloorPlan/build/MySweetHome-render.sh3d FloorPlan/build/obj/scene.obj
+   FloorPlan/Blender/blender.exe --background --python FloorPlan/tools/render_blender.py -- \
+       --samples 32 --res 2400x1800 --out "$PWD/FloorPlan/renders_blender"
+   ```
+
+   Pass `--shots base,kitchen_led` to re-render a subset. The legacy SunFlow
+   script (`sh FloorPlan/tools/render.sh`) still works as a fallback if Blender
+   is not installed.
 4. `python FloorPlan/tools/check_camera.py` — must say `OK`. If it doesn't, the
    photos were taken from a different camera than the file holds.
-5. `python FloorPlan/tools/build_overlays.py` — denoises every photo (a guided
-   filter: render grain smoothed on flat surfaces, edges kept), then writes the
-   dashboard images and a mask per room. A room with a climate badge also gets its
-   mask served, as `tint_<room>.png` (white, the mask as alpha), for the card's
-   temperature tint. The noon photo gets the same denoise and crop as
-   `base_day.png`. Brightness per lamp is its `gain` in `rooms.py`; changing it
-   needs no re-render.
+5. `FP_RENDERS=FloorPlan/renders_blender python FloorPlan/tools/build_overlays.py`
+   — denoises every photo (a guided filter: render grain smoothed on flat
+   surfaces, edges kept), preserves the RGBA alpha channel on `base.png` and
+   `base_day.png`, then writes the dashboard images and a mask per room. A room
+   with a climate badge also gets its mask served, as `tint_<room>.png` (white,
+   the mask as alpha), for the card's temperature tint. Brightness per lamp is
+   its `gain` in `rooms.py`; changing it needs no re-render.
 6. `python FloorPlan/tools/make_dashboard.py` — writes the card config into
    `HomeAssistant/dashboards/lovelace.dashboard_home.json`: every item at its spot,
    every room's zoom box, and image URLs with a hash of the file as `?v=`, so a
@@ -185,10 +222,11 @@ picture and the sun entity.
    the top of the file), then bump its `VERSION` and re-register it:
    `python HomeAssistant/tools/ha_dashboard.py --card floorplan-card.js`.
 
-Adding a lamp is: the lamp in the model, a shot in `render.sh`, a `LIGHTS` entry,
-a spot and an item in `rooms.py`, then the loop from step 2. A device without a
-light is only the spot and the item; so is a presence sensor (`"kind": "presence"`,
-a `binary_sensor`), which ripples on the plan while it sees someone. A printer (`"kind": "printer"`)
+Adding a lamp is: the lamp in the model, a matching entry in `render_blender.py`
+(and `render.sh` for legacy fallback), a `LIGHTS` entry, a spot and an item in
+`rooms.py`, then the loop from step 2. A device without a light is only the spot
+and the item; so is a presence sensor (`"kind": "presence"`, a `binary_sensor`),
+which ripples on the plan while it sees someone. A printer (`"kind": "printer"`)
 is a spot, the item with its entities, and a shot for its chamber light.
 
 ## Docs
