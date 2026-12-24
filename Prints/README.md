@@ -10,6 +10,7 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 |---|---|---|---|
 | Aqara rocker holder | Two-piece white PETG snap-on housing (`base` + `bezel`, zero tape) holding an Aqara D1 `WXKG07LM` switch flush on a Schneider in-wall metal frame | [`AqaraRockerHolder/aqara_rocker_holder.scad`](AqaraRockerHolder/aqara_rocker_holder.scad) | [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md) |
 | Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
+| Ribbed vase | Seamless Spiral Vase Mode `Ø200 × 250 mm` 12-rib flower vase in PETG (`0.80 mm` continuous wall, `0` seams, `0.4 mm` nozzle) | [`RibbedVase/ribbed_vase.scad`](RibbedVase/ribbed_vase.scad) | [docs/ribbed-vase.md](docs/ribbed-vase.md) |
 | Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
 
 ## Layout
@@ -47,4 +48,5 @@ Prints/
 
 - [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md): the two-piece Aqara D1 `WXKG07LM` holder (`base` + `bezel`) for a Schneider metal frame, measured sizes, fit coupons, P2S PETG plates
 - [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
+- [docs/ribbed-vase.md](docs/ribbed-vase.md): the seamless Spiral Vase Mode 12-rib PETG vase (`Ø200 × 250 mm`), `0.80 mm` continuous wall, zero-seam P2S settings
 - [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning
