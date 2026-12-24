@@ -1,15 +1,19 @@
 <#
 .SYNOPSIS
-  Render one part of an OpenSCAD file to STL + 3MF and four PNG views, so the
-  part can be checked by eye (or by Claude) before slicing.
+  Render one part of an OpenSCAD file to STL, update the unified multi-plate
+  Bambu Studio 3MF (or write a standalone 3MF via bambu_3mf.py), and render
+  four PNG views (iso, top, front, side) in out\.
 
 .EXAMPLE
-  .\tools\scad_render.ps1 RibbonBox\ribbon_box.scad -Part plate_pla
+  .\tools\scad_render.ps1 RibbonBox\ribbon_box.scad -Part plate_base
   .\tools\scad_render.ps1 RibbonBox\ribbon_box.scad -Part assembly   # an assembly gives coloured preview PNGs only
 
 .NOTES
-  Needs an OpenSCAD 2025+ snapshot (Manifold backend) and BOSL2 under
-  $env:OPENSCADPATH (default %USERPROFILE%\Documents\OpenSCAD\libraries).
+  Needs an OpenSCAD 2025+ snapshot (Manifold backend), BOSL2 under
+  $env:OPENSCADPATH (default %USERPROFILE%\Documents\OpenSCAD\libraries), and
+  Python 3 for bambu_3mf.py (reads <model_dir>\bambu.json so every .3mf
+  embeds optimal Bambu Studio P2S settings; multi-plate configs automatically
+  rebuild one unified project .3mf unless -Standalone3mf is passed).
   Set $env:OPENSCAD to override the exe.
   Output goes to out\ next to the .scad file (git-ignored). Changes nothing live.
   Exits non-zero on any OpenSCAD error or warning.
@@ -18,7 +22,8 @@ param(
   [Parameter(Mandatory = $true, Position = 0)][string]$Scad,
   [string]$Part,
   [int]$Size = 900,
-  [switch]$NoImages
+  [switch]$NoImages,
+  [switch]$Standalone3mf
 )
 $ErrorActionPreference = 'Stop'
 
@@ -58,13 +63,13 @@ $common = @('--hardwarnings')
 if ($Part) { $common += @('-D', "part=\`"$Part\`"") }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$isAssembly = (-not $Part -and (Select-String -Path $src -Pattern '^\s*part\s*=\s*"assembly"' -Quiet)) -or $Part -eq 'assembly'
+$isAssembly = (-not $Part -and (Select-String -Path $src -Pattern '^\s*part\s*=\s*"assembly"' -Quiet)) -or ($Part -like 'assembly*')
 if (-not $isAssembly) {
   $stl = Join-Path $outDir "$name.stl"
   $mf = Join-Path $outDir "$name.3mf"
   $summary = Join-Path $outDir "$name.summary.json"
   Invoke-OpenScad ($common + @('--export-format', 'binstl', '-o', $stl, '--summary', 'all', '--summary-file', $summary, $src))
-  Invoke-OpenScad ($common + @('-o', $mf, $src))
+  $bambuCfg = Join-Path (Split-Path $src) 'bambu.json'
   $s = Get-Content $summary -Raw | ConvertFrom-Json
   $bb = $s.geometry.bounding_box
   if ($bb) {
@@ -73,7 +78,39 @@ if (-not $isAssembly) {
   }
   if ($s.geometry.volume) { Write-Host ('volume {0:N0} mm3' -f $s.geometry.volume) }
   Write-Host "stl   $stl"
-  Write-Host "3mf   $mf"
+
+  $useProject = $false
+  if ((-not $Standalone3mf) -and (Test-Path $bambuCfg)) {
+    $cfg = Get-Content $bambuCfg -Raw | ConvertFrom-Json
+    if ($cfg.project_plates -and ($cfg.project_plates.Count -gt 0)) {
+      $useProject = $true
+      $neededParts = @()
+      foreach ($entry in $cfg.project_plates) {
+        if ($entry -is [string]) { $neededParts += $entry }
+        elseif ($entry.items) { foreach ($it in $entry.items) { $neededParts += $it.part } }
+      }
+      $missing = @($neededParts | Select-Object -Unique | Where-Object {
+        -not (Test-Path (Join-Path $outDir "$($cfg.model_stem)-$_.stl"))
+      })
+      $projName = if ($cfg.project_out) { $cfg.project_out } else { "$($cfg.model_stem).3mf" }
+      $projMf = Join-Path $outDir $projName
+      if ($missing.Count -eq 0) {
+        & python (Join-Path $PSScriptRoot 'bambu_3mf.py') --project $bambuCfg --out $projMf --out-dir $outDir
+        if ($LASTEXITCODE -ne 0) { throw "bambu_3mf.py failed (exit $LASTEXITCODE)" }
+        Write-Host "3mf   $projMf"
+      } else {
+        Write-Host "3mf   pending ($($missing -join ', ') STL(s) needed for $projName)"
+      }
+    }
+  }
+  if (-not $useProject) {
+    $bambuArgs = @((Join-Path $PSScriptRoot 'bambu_3mf.py'), '--stl', $stl, '--out', $mf)
+    if (Test-Path $bambuCfg) { $bambuArgs += @('--config', $bambuCfg) }
+    if ($Part) { $bambuArgs += @('--part', $Part) }
+    & python @bambuArgs
+    if ($LASTEXITCODE -ne 0) { throw "bambu_3mf.py failed (exit $LASTEXITCODE)" }
+    Write-Host "3mf   $mf"
+  }
 }
 
 if (-not $NoImages) {

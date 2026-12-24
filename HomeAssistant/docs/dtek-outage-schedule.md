@@ -5,10 +5,13 @@ distributor's own view of this address — the queue it sits in, whether DTEK ha
 an outage recorded against it, and the hourly stabilisation schedule for today
 and tomorrow — off the AJAX endpoint behind
 [the shutdowns page](https://www.dtek-dnem.com.ua/ua/shutdowns). The same run
-also reads YASNO's public per-queue status, YASNO's area notice and the popup on
-DTEK's home page, the places Ukrenergo's emergency outages show up
-([below](#ukrenergos-emergency-outages)). A `command_line:` sensor runs the
-script every five minutes.
+also reads YASNO's public per-queue status, YASNO's area notice, the popup on
+DTEK's home page ([below](#ukrenergos-emergency-outages)), and optionally
+MeterBots' cached `@DTEKDniprovskiElektromerezhiBot` push state (`dtekbot_state_url`
++ `dtekbot_token` in `secrets.yaml`) when DTEK's website is stale (`403`). A
+`command_line:` sensor runs the script every five minutes, and a LAN webhook
+(`dtek_bot_webhook_id`) plus expiry trigger at `sensor.dtek_outage_ends_at`
+refresh it immediately on new Telegram pushes and at the stated restore time.
 
 The point is not to know that the power is out; the inverter already knows that
 within five seconds. It is to tell a scheduled four-hour window apart from the
@@ -51,6 +54,16 @@ check. The third is an answer that is not JSON at all, as on 04.11.2026
 stale with an error that names what came back (`DTEK answered 200 text/html, …
 not JSON: <page title>`). The body is kept as `captures/nonjson_*.txt` (last
 10). `dtek_poll.py`'s docstring is the protocol manual.
+
+During Ukrenergo emergency outages (first seen 26.11.2026), DTEK also switches
+affected streets in `getHomeNum` to an outage-only list: `data` drops every
+unaffected building and leaves `sub_type_reason` empty (`[]`) on the ones
+still listed, or comes back as `{}` / `[]`. When our house is missing from an
+outage-only answer, `fetch_entry()` (`outage_only_street()`) treats it as no
+outage with `queues: []` instead of going stale, so `schedule_in_effect` stays
+false even if `fact` still carries a schedule. Misspelt house numbers on a
+normal full-roster street (any inactive entry or populated queue) still raise
+`no house …`.
 
 ## DTEK decides what gets drawn, and says so
 
@@ -102,8 +115,10 @@ timeline, week]` and `[source]`.
   to the next change in the middle. While DTEK's live notice is up (an
   emergency outage has no schedule behind it), its span is drawn over the hours
   as a hatched red arc, to the minute, and the countdown runs to the notice's
-  end time ("until back", or "overdue" once it has passed). Three stat tiles
-  under it.
+  end time ("until back", or "overdue" once it has passed). Stat tiles under
+  it, the first **Light today**: hours of mains since midnight, measured at the
+  electricity meter (`light_entity`, default `sensor.grid_light_today`, see
+  [electricity-meter.md](electricity-meter.md)).
 - `timeline`: the section the feature exists for. Today, 00:00–24:00, on four
   rows against the clock's hours: grid down (the inverter's measurement), DTEK's
   live notice (`binary_sensor.dtek_outage_now`), the schedule
@@ -129,6 +144,32 @@ timeline, week]` and `[source]`.
   unpublished tomorrow keeps the recurring row. When DTEK withholds the table,
   the reason takes its place, followed by just today and tomorrow when a
   schedule is applied, because `plan_off` only withdraws the weekly table.
+  Each row's dark-hours total has the day's measured light under it, in green.
+  Below the weekly card sits **Light, measured at the meter**, with a
+  **Daily / Hourly** granularity toggle sharing the exact same day X-axis
+  (`7d` / `14d` / `30d` / `All`, drag-to-pan, scroll/pinch-to-zoom, double-click
+  to return to today, and `Today / Min / Max / Mean` summary stats, shown
+  whether DTEK publishes a table or not). In **Daily** mode it draws a `0–24 h`
+  bar chart with a lightweight hover preview (delta vs average, `00:00–24:00`
+  strip, light windows, and day/night tariff split `07:00–23:00` /
+  `23:00–07:00`). In **Hourly** mode each day column renders 24 discrete
+  horizontal hour strips (`00:00–23:00`) stacked vertically along Y with shaded
+  `23:00–07:00` night-tariff bands, a `now` line on Today, and 2D hour/day
+  hover showing exact minutes on in that hour, its containing window or outage,
+  cross-midnight continuity, and hourly reliability (`At HH:00: power on X / N
+  days`). Clicking any day in either mode opens a large centered 24-hour modal
+  with four KPI cards, an interactive timeline, a fixed-height segment inspector,
+  a chronological intervals list, and previous/next day navigation (plus
+  keyboard `Escape` / arrow keys). Card blocks render into persistent slots
+  updated in place so periodic sensor refreshes preserve scroll position and
+  keep open modals undisturbed. Past days come from one
+  `recorder/statistics_during_period` request (`min`, `max`, `mean` hourly
+  statistics, skipping `00:00` on daily totals so `history_stats`'s midnight
+  reset carry-over never bleeds yesterday's total onto the next day, while
+  using the hourly `min`/`max`/`mean` ramp to reconstruct exact intervals),
+  re-read once an hour while on screen; today combines completed hours with the
+  live sensor. Without a light sensor (`light_entity: null`, or a house with
+  no meter) none of it is drawn.
 - `days`: today and tomorrow alone, as the week block draws them. Kept so an
   older config still renders; the dashboard no longer uses it.
 - `source`: where the data came from.
@@ -335,8 +376,14 @@ queue under emergency outages. An unknown status goes into `warnings`, which
 turns on `binary_sensor.dtek_format_drift`, and never raises the flag. A
 failed read keeps the last verdict, the same way the banner does. When our
 status changes, the raw answer is saved as `captures/yasno_*.json`.
-Section 15 of `test_dtek_schedule.py` covers all of it, starting from the real
-answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`).
+Sections 15 and 19 of `test_dtek_schedule.py` cover all of it, starting from the real
+answer of 04.11.2026 (`tools/fixtures/yasno_planned_20261104.json`). When DTEK returns a WAF block
+(`403`/`429`/Incapsula `NotJson`) or stays stale, `dtek_poll.py` automatically falls back to YASNO's
+public slot schedules (`schedule_source: "yasno"`) for `today`/`tomorrow`/`now_state`/`next_outage_*`/`all_queues`,
+matching day blocks by `.date` across both YASNO `today` and `tomorrow` entries so a few-minute lag
+rolling keys over after Kyiv midnight never drops the schedule,
+expires outdated DTEK house outage records, and applies polite exponential backoff (`15m → 30m → 1h → 3h → 6h`,
+bypassable with `--force-dtek`) to DTEK requests while keeping YASNO fresh every 5 minutes.
 
 ### YASNO's notice
 
@@ -380,8 +427,8 @@ is on the dashboard whatever the flag says.
 1. **One sentence at a time** (`banner_emergency()`). A sentence counts only
    if it has all four:
    - the outage words (`екстрен… відключен…`, one н or two);
-   - a now-in-force verb: запроваджено, застосовано, діють, тривають,
-     введено, оголошено…;
+   - a now-in-force verb: запроваджено, впроваджено, застосовано, діють,
+     тривають, введено, оголошено…;
    - none of the not-now words: скасовано, завершено, припинено, не діють,
      більше не, вчора, минул…, запобігання, уникнути, можливі, загроза,
      ризик;
@@ -414,9 +461,10 @@ is on the dashboard whatever the flag says.
    `both`.
 
 The card turns red and amber from that binary sensor, never from the raw
-attribute. When the sensor is on and there is no fresh popup to quote, the
-card shows one line instead: "YASNO marks queue 3.2 as under emergency
-outages". It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
+attribute. When the sensor is on and there is no fresh popup to quote, the card
+quotes a fresh YASNO emergency notice (`yasno_notice_text`) verbatim if active,
+or falls back to one line instead: "YASNO marks queue 3.2 as under emergency
+outages" when only queue status is active. It never brings back a kept popup as today's. Section 14 of `test_dtek_schedule.py` replays the real popup and
 the false-positive sentences; section 5h of `check_dtek_templates.py` covers
 the sensor and the alerts.
 
@@ -471,3 +519,52 @@ Anything with a new window goes on `DTEK emergency starts`. Each message has the
 tag `dtek_schedule`, so a schedule revised three times in one evening leaves one
 notification on the phone. Section 5g of `check_dtek_templates.py` replays
 26.10, and section 13 of `test_dtek_schedule.py` pins the list itself.
+
+## Interactive regional map and multi-queue selector
+
+`config/dtek/dtek_poll.py` also publishes `all_queues` inside `sensor.dtek_shutdowns`
+— a compact per-queue map (`t` today, `m` tomorrow, `y` YASNO status, optional `w`
+recurring week) merged across DTEK's region-wide `fact` / `preset` (filtered to exclude
+CEK sub-queues `>= 1000`) and YASNO's `planned-outages` endpoint. Queue counts are
+never hardcoded (e.g. 12 or 18+ queues sort numerically by `(major, minor)`).
+
+The static vector geometry lives in `config/www/dtek-map-data.json` (`version: 2`),
+generated locally by `tools/build_dtek_map.py` (with resumable caches in
+`.state/dtek-map-cache/`) using 86 official hromadas, 7 raions, all 8 OSM administrative
+districts of Dnipro, GeoNames places, and YASNO `addresses/v2` samples clustered into
+clipped Voronoi microzones inside each Dnipro district. The hero card embeds a 3-column
+Cockpit selector (`Region` / `Dnipro` camera presets, cursor-centered wheel zoom that
+never scrolls the page while the pointer is over the map, automatic/manual LOD across hromadas → districts →
+microzones, `Queue` / `All live` color modes, clickable regions, and queue pills):
+clicking any region or queue switches the hero, clock, timeline comparison, and week
+schedule to that queue while hiding home-only inverter and meter readings until you
+return via `← My queue`.
+
+Hovering a region opens a 344px card with sampled house counts and shares, a status
+bar, the top five queues with their next switch, and sampled streets. Touch has no
+hover, so on a phone the first tap opens that card and a second tap on the same region
+inspects its queue; a tap on open map ground, outside the map, or a page scroll closes it.
+
+The chosen queue, camera, layer and color mode are kept in `localStorage`
+(`dtek-shutdowns-card:view:<entity>`), so they survive HA rebuilding the card when the
+companion app returns from the background or the dashboard reloads. The map is mounted
+separately from the rest of the hero: the once-a-minute redraw of the clock and tiles
+moves the existing map node back in place instead of rebuilding it, so an open hover
+card, the camera and a drag in progress are not interrupted.
+
+When a fresh YASNO notice or DTEK banner (under 20 minutes old) announces partial or
+raion-specific emergency outages while YASNO's per-queue `planned-outages` feed still
+keeps `ScheduleApplies` across the oblast, `mapEmergencyAreas()` hatches the named
+raions and city on the map (mapping renamed Самарівський to `Новомосковський район`
+in the static geometry) and marks their hover-card queues as `Emergency`, leaving
+unaffected raions on their stabilisation schedules.
+
+Because YASNO occasionally renumbers queues and street/city IDs, `config/dtek/dtek_map_refresh.py`
+and `config/packages/dtek_map_refresh.yaml` run a one-shot, rate-limited (<= 4 req/s
+over one persistent TLS connection with incremental exponential backoff and HTTP 429
+circuit breakers) refresh using `config/dtek/dtek_map_anchors.json` once per day at `04:30`
+(while Home Assistant startup runs with `--status-only` for zero-network boot). It leaves zero idle
+processes or leftover `.tmp` files behind, exposes health via `sensor.dtek_map_refresh`
+and `binary_sensor.dtek_map_refresh_problem`, logs atomically (capped at 200 lines) to
+`/config/dtek/map_refresh.log`, and prompts cards to re-fetch `dtek-map-data.json` via
+`map_generated_at`. Manually trigger anytime with `script.dtek_map_refresh_now`.

@@ -17,15 +17,15 @@ is an ordinary Yii2 site with a plain login form and no captcha.
 
 ## The pages
 
-As read on 2026-10-12:
+As updated for the 2026-12 cabinet layout (while keeping legacy fallback):
 
 | Step | Request | What is checked |
 | --- | --- | --- |
 | 1 | `GET /` | the login form's `_csrf` |
 | 2 | `POST /` with `_csrf`, `LoginForm[email]`, `LoginForm[passw]` | the answer carries the logout form, so the login took. If not, the site's own error is quoted |
-| 3 | `GET /user/indication` | the reading form, with exactly one meter, whose row says `<WATERWEB_METER> - <place> (<internal id>)` and whose hidden `User[number][]` is that same id. Also the last reading (`dd-mm-yyyy - N`) and what is filed under «Нові показники» |
-| 4 | `POST /user/indication` with `_csrf`, `User[date]` (from the form), `User[indicat][]` (the reading), `User[number][]` | nothing on the answer itself |
-| 5 | `GET /user/indication` again | the new reading is **listed** under «Нові показники» with today's date. Only then is the answer `ok` |
+| 3 | `GET /user/indication` | the reading form, with exactly one meter, whose row says `<WATERWEB_METER>` and `(№<internal id>)` and whose input is `User[indicat][<internal id>]` (or legacy `<WATERWEB_METER> - <place> (<internal id>)` with hidden `User[number][]`). Also the last reading (`Останні показники: N (dd.mm.yyyy)`, or legacy `dd-mm-yyyy - N`) and any newly filed readings |
+| 4 | `POST /user/indication` with `_csrf`, `User[date]` (from the form), `User[indicat][<internal id>]` (or legacy `User[indicat][]` + `User[number][]`) | nothing on the answer itself |
+| 5 | `GET /user/indication` again | the new reading is **listed** among filed readings or as `Останні показники` with today's date. Only then is the answer `ok` |
 | 6 | `POST /site/logout` | best effort |
 
 The reading is whole m³, the dial's black drums. Home Assistant sends a whole
@@ -78,4 +78,4 @@ docker exec meterbots python -m service.waterweb status
 | `the cabinet does not list … after the submit` | the post was not taken; the site's words are quoted. File it by hand |
 
 By hand: the cabinet itself, the Viber bot, or the phone line 056 719 93 86.
-The deadline is the 28th of the month. This household files on the 1st–4th.
+The deadline is the 28th of the month. This household files on the 25th–28th.

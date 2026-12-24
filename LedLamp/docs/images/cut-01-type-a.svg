@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="820" height="470" viewBox="0 0 820 470" xmlns="http://www.w3.org/2000/svg">
+<style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;}</style>
+<rect width="820" height="470" fill="#f6f8fa"/>
+<text x="410" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2126">SHEET 1 OF 4 · CUTTING TYPE A RAYS (8 pcs · Full 5-Fin, 29.8 × 100.3 mm)</text>
+<text x="410" y="36" text-anchor="middle" font-size="9.5" fill="#4a525c">Prerequisite: NONE — start here! Set 2 blocks (#5–#6) aside untouched for Sheet 03.</text>
+<rect x="14" y="48" width="792" height="54" rx="6" fill="#fff" stroke="#cfd6de"/>
+<text x="26" y="64" font-size="9.5" font-weight="700" fill="#1d2126">Your 6 stock 10 × 10 cm heatsink blocks (16 fins each):</text>
+<rect x="26" y="70" width="121" height="25" rx="4" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="86.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1b4f78">Block #1</text>
+<text x="86.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#1b4f78">USE · 10×10 cm</text>
+<rect x="155" y="70" width="121" height="25" rx="4" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="215.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1b4f78">Block #2</text>
+<text x="215.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#1b4f78">USE · 10×10 cm</text>
+<rect x="284" y="70" width="121" height="25" rx="4" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="344.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1b4f78">Block #3</text>
+<text x="344.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#1b4f78">USE · 10×10 cm</text>
+<rect x="413" y="70" width="121" height="25" rx="4" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="473.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1b4f78">Block #4</text>
+<text x="473.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#1b4f78">USE · 10×10 cm</text>
+<rect x="542" y="70" width="121" height="25" rx="4" fill="#eef1f4" stroke="#b0b8c2" stroke-width="1.4"/>
+<text x="602.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#525b66">Block #5</text>
+<text x="602.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#525b66">SAVE FOR PDF 03</text>
+<rect x="671" y="70" width="121" height="25" rx="4" fill="#eef1f4" stroke="#b0b8c2" stroke-width="1.4"/>
+<text x="731.5" y="81.5" text-anchor="middle" font-size="9" font-weight="700" fill="#525b66">Block #6</text>
+<text x="731.5" y="91.5" text-anchor="middle" font-size="7.6" fill="#525b66">SAVE FOR PDF 03</text>
+<rect x="14" y="112" width="520" height="344" rx="6" fill="#fff" stroke="#cfd6de"/>
+<path d="M14 118 a6 6 0 0 1 6 -6 h508 a6 6 0 0 1 6 6 v20 h-520 z" fill="#2b7bb9"/>
+<text x="26" y="130" font-size="10.2" font-weight="700" fill="#fff">Step-by-step on EACH of Blocks #1–#4 (100.1 × 100.3 mm, fins UP)</text>
+<rect x="48.0" y="222.2" width="108.0" height="9.8" fill="#b8d6ec" stroke="#1b4f78" stroke-width="0.9" fill-opacity="1.0"/>
+<rect x="158.4" y="222.2" width="139.7" height="9.8" fill="#fdebd3" stroke="#8f5011" stroke-width="0.9" fill-opacity="0.85"/>
+<rect x="300.4" y="222.2" width="108.0" height="9.8" fill="#b8d6ec" stroke="#1b4f78" stroke-width="0.9" fill-opacity="1.0"/>
+<rect x="48.00" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="50.61" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">1</text>
+<rect x="71.68" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="74.29" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">2</text>
+<rect x="95.35" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="97.96" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">3</text>
+<rect x="119.03" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="121.64" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">4</text>
+<rect x="142.70" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="145.31" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">5</text>
+<rect x="166.38" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="168.99" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">6</text>
+<rect x="190.06" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="192.67" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">7</text>
+<rect x="213.73" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="216.34" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">8</text>
+<rect x="237.41" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="240.02" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">9</text>
+<rect x="261.08" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="263.69" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">10</text>
+<rect x="284.76" y="166.5" width="5.22" height="56.1" fill="#e09f5a" stroke="#8f5011" stroke-width="0.5" fill-opacity="0.85"/>
+<text x="287.37" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#8f5011">11</text>
+<rect x="308.44" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="311.05" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">12</text>
+<rect x="332.11" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="334.72" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">13</text>
+<rect x="355.79" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="358.40" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">14</text>
+<rect x="379.46" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="382.07" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">15</text>
+<rect x="403.14" y="166.5" width="5.22" height="56.1" fill="#2b7bb9" stroke="#1b4f78" stroke-width="0.5" fill-opacity="1.0"/>
+<text x="405.75" y="163.0" text-anchor="middle" font-size="8" font-weight="600" fill="#1b4f78">16</text>
+<line x1="157.2" y1="152.5" x2="157.2" y2="240.0" stroke="#d92d20" stroke-width="2" stroke-dasharray="4 3"/>
+<line x1="299.2" y1="152.5" x2="299.2" y2="240.0" stroke="#d92d20" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="157.2" y="148" text-anchor="middle" font-size="8.5" font-weight="700" fill="#d92d20">CUT 1 · valley 5|6 (~30 mm)</text>
+<text x="299.2" y="148" text-anchor="middle" font-size="8.5" font-weight="700" fill="#d92d20">CUT 2 · valley 11|12 (~70 mm)</text>
+<path d="M103 238 V256 M99 251 L103 257 L107 251" fill="none" stroke="#2b7bb9" stroke-width="2"/>
+<path d="M228 238 V256 M224 251 L228 257 L232 251" fill="none" stroke="#d9822b" stroke-width="2"/>
+<path d="M353 238 V256 M349 251 L353 257 L357 251" fill="none" stroke="#2b7bb9" stroke-width="2"/>
+<rect x="36" y="262" width="134" height="72" rx="5" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.5"/>
+<text x="103" y="281" text-anchor="middle" font-size="10" font-weight="700" fill="#1b4f78">1st Piece → CUP A</text>
+<text x="103" y="297" text-anchor="middle" font-size="9" font-weight="600" fill="#2b7bb9">5 fins · 29.8 × 100.3 mm</text>
+<text x="103" y="312" text-anchor="middle" font-size="8" fill="#4a525c">1 factory edge + 1 sawn edge</text>
+<text x="103" y="325" text-anchor="middle" font-size="8" font-weight="700" fill="#1b4f78">File bottom cut burr flat</text>
+<rect x="178" y="262" width="126" height="72" rx="5" fill="#fef5ea" stroke="#d9822b" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="241" y="281" text-anchor="middle" font-size="9.5" font-weight="700" fill="#8f5011">Center Remainder</text>
+<text x="241" y="297" text-anchor="middle" font-size="8.8" font-weight="600" fill="#d9822b">6 fins · 38.3 × 100.3 mm</text>
+<text x="241" y="313" text-anchor="middle" font-size="8.2" font-weight="700" fill="#d92d20">SAVE! Do not throw away</text>
+<text x="241" y="325" text-anchor="middle" font-size="8.2" font-weight="700" fill="#8f5011">→ Use in Sheet 02 (Type B)</text>
+<rect x="312" y="262" width="134" height="72" rx="5" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.5"/>
+<text x="379" y="281" text-anchor="middle" font-size="10" font-weight="700" fill="#1b4f78">2nd Piece → CUP A</text>
+<text x="379" y="297" text-anchor="middle" font-size="9" font-weight="600" fill="#2b7bb9">5 fins · 29.8 × 100.3 mm</text>
+<text x="379" y="312" text-anchor="middle" font-size="8" fill="#4a525c">1 factory edge + 1 sawn edge</text>
+<text x="379" y="325" text-anchor="middle" font-size="8" font-weight="700" fill="#1b4f78">File bottom cut burr flat</text>
+<rect x="454" y="262" width="68" height="72" rx="5" fill="#eef4f8" stroke="#cfd6de"/>
+<text x="488" y="286" text-anchor="middle" font-size="11" font-weight="700" fill="#2b7bb9">× 4</text>
+<text x="488" y="301" text-anchor="middle" font-size="8.5" fill="#4a525c">blocks</text>
+<text x="488" y="318" text-anchor="middle" font-size="9" font-weight="700" fill="#1b4f78">= 8× A</text>
+<rect x="28" y="348" width="494" height="94" rx="5" fill="#fff9e6" stroke="#e2c36b"/>
+<text x="40" y="366" font-size="9.5" font-weight="700" fill="#6b4e00">Workbench check (24–32 TPI blade · clamp fins UP on scrap wood):</text>
+<text x="40" y="382" font-size="8.7" fill="#4a3d14">1. Count 5 fins from left (cut in valley 5|6), then 5 fins from right (cut in valley 11|12).</text>
+<text x="40" y="397" font-size="8.7" fill="#4a3d14">2. Keep blade shallow (~15°); saw ONLY the 2.73 mm aluminum base. Zero fins cut.</text>
+<text x="40" y="412" font-size="8.7" fill="#4a3d14">3. Repeat on all 4 blocks (#1–#4) → 8 Type A rays in Cup A + 4 leftover 6-fin centers for Sheet 02.</text>
+<text x="40" y="427" font-size="8.7" font-weight="700" fill="#1b4f78">Next: Open 02-cut-type-B.pdf to finish the 4 leftover center strips.</text>
+
+<rect x="546" y="112" width="260" height="344" rx="6" fill="#fff" stroke="#cfd6de"/>
+<path d="M546 118 a6 6 0 0 1 6 -6 h248 a6 6 0 0 1 6 6 v20 h-260 z" fill="#1b4f78"/>
+<text x="676" y="130" text-anchor="middle" font-size="10.2" font-weight="700" fill="#fff">Where Type A goes on lamp pan</text>
+<g transform="translate(676,252) scale(0.42)">
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="4"/>
+  <circle r="232" fill="#f9fbfd" stroke="#c8d0d8" stroke-width="2" stroke-dasharray="6 5"/>
+  <g transform="rotate(-90.0)"><rect x="130.0" y="-19.16" width="100.3" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-270.0)"><rect x="124.0" y="-19.16" width="100.3" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-0.0)"><rect x="128.0" y="-19.16" width="100.3" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-180.0)"><rect x="128.0" y="-19.16" width="100.3" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-250.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-290.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-20.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(20.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-160.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-200.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-222.5)"><rect x="82.5" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <g transform="rotate(-317.5)"><rect x="82.5" y="-14.88" width="100.3" height="29.76" rx="3" fill="#2b7bb9" fill-opacity="0.94" stroke="#1b4f78" stroke-width="2.4"/></g>
+  <rect x="-24.75" y="-62.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/>
+  <rect x="-24.75" y="33.12" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/>
+  <g transform="rotate(-0.0)"><rect x="19.5" y="-19.16" width="49.5" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-180.0)"><rect x="19.5" y="-19.16" width="49.5" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-21.0)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-159.0)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(19.5)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-199.5)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-71.5)"><rect x="147.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-108.5)"><rect x="147.0" y="-14.88" width="49.5" height="29.76" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-56.0)"><rect x="168.0" y="-19.16" width="49.5" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+  <g transform="rotate(-124.0)"><rect x="168.0" y="-19.16" width="49.5" height="38.33" rx="3" fill="#e1e6ec" fill-opacity="0.8" stroke="#c4ccd4" stroke-width="1.2"/></g>
+
+  <rect x="-111.2" y="-126.1" width="222.4" height="60.2" rx="4" fill="none" stroke="#6c757d" stroke-width="2.2" stroke-dasharray="8 5"/>
+  <rect x="-48.9" y="68.2" width="97.8" height="47.6" rx="4" fill="none" stroke="#6c757d" stroke-width="2.2" stroke-dasharray="8 5"/>
+  <circle cx="0" cy="0" r="10" fill="#fff" stroke="#1d2126" stroke-width="2.5"/>
+  <circle cx="-141.4" cy="-141.4" r="8" fill="#525b66"/><circle cx="141.4" cy="-141.4" r="8" fill="#525b66"/>
+  <circle cx="-141.4" cy="141.4" r="8" fill="#525b66"/><circle cx="141.4" cy="141.4" r="8" fill="#525b66"/>
+  <text x="-61.3" y="176.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="61.3" y="176.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="168.3" y="-53.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="168.3" y="69.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="-168.3" y="-53.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="-168.3" y="69.3" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="-97.8" y="97.6" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+  <text x="97.8" y="97.6" text-anchor="middle" font-size="23" font-weight="700" fill="#fff">A</text>
+</g>
+<rect x="558" y="370" width="236" height="74" rx="5" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="676" y="390" text-anchor="middle" font-size="10" font-weight="700" fill="#1b4f78">8 pcs · 29.8 × 100.3 mm (5-fin)</text>
+<text x="676" y="406" text-anchor="middle" font-size="8.7" font-weight="400" fill="#1d2126">Placed on E/W flanks (±20°, 160°, 200°),</text>
+<text x="676" y="420" text-anchor="middle" font-size="8.7" font-weight="400" fill="#1d2126">South flanks (250°, 290°) &amp; SE/SW diagonals</text>
+<text x="676" y="434" text-anchor="middle" font-size="8.7" font-weight="400" fill="#1d2126">(222.5°, 317.5°).</text>
+</svg>

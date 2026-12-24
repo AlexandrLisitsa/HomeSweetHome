@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="840" height="470" viewBox="0 0 840 470" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}</style>
+<defs>
+  <pattern id="grid20" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0 H0 V36" fill="none" stroke="#e6eaee" stroke-width="0.8"/></pattern>
+  <pattern id="finsRad" width="12" height="4.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.2" x2="12" y2="2.2" stroke="#454c54" stroke-width="1"/></pattern>
+</defs>
+
+<text x="210" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Top of pan: 24-ray "Sunburst" + 1-pc snap carrier (0.72:1)</text>
+<text x="630" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2126">Inside the pan (COB strips + buses only)</text>
+
+<!-- ==================== LEFT PANEL: 24-RAY SUNBURST + 1-PIECE X-TRUSS CARRIER ==================== -->
+<g transform="translate(210,225) scale(0.72)">
+  <!-- 500 mm pan & 464 mm flat back -->
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
+  <circle r="232" fill="url(#grid20)" stroke="#c7cfd7" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+  <!-- 24 matte-black radial sunburst rays (16-fin tiles split 5+6+5, svg_angle = -assy_angle):
+       12 full (100.3 mm): 4x 6-fin (38.3 mm) + 8x 5-fin (29.8 mm)
+       12 short (49.5 mm): 4x 6-fin (38.3 mm) + 8x 5-fin (29.8 mm) -->
+  <g stroke="#111315" stroke-width="1.2" fill="#22262b">
+    <!-- 12 FULL RAYS (100.3 mm) -->
+    <g transform="rotate(-90)"><rect x="130" y="-19.15" width="100.3" height="38.3"/><rect x="131.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(90)"><rect x="124" y="-19.15" width="100.3" height="38.3"/><rect x="125.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(110)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(70)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="128" y="-19.15" width="100.3" height="38.3"/><rect x="129.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-20)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(20)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="128" y="-19.15" width="100.3" height="38.3"/><rect x="129.5" y="-17.65" width="97.3" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-160)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(160)"><rect x="129" y="-14.9" width="100.3" height="29.8"/><rect x="130.5" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(137.5)"><rect x="82.5" y="-14.9" width="100.3" height="29.8"/><rect x="84" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(42.5)"><rect x="82.5" y="-14.9" width="100.3" height="29.8"/><rect x="84" y="-13.4" width="97.3" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+
+    <!-- 12 SHORT RAYS (49.5 mm; Inner N/S horizontal for +-23 mm offset wire hole) -->
+    <g><rect x="-24.75" y="-62.9" width="49.5" height="29.8"/><rect x="-23.25" y="-61.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g><rect x="-24.75" y="33.1"  width="49.5" height="29.8"/><rect x="-23.25" y="34.6"  width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(0)"><rect x="19.5" y="-19.15" width="49.5" height="38.3"/><rect x="21" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(180)"><rect x="19.5" y="-19.15" width="49.5" height="38.3"/><rect x="21" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-21)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-159)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(19.5)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(160.5)"><rect x="74" y="-14.9" width="49.5" height="29.8"/><rect x="75.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-71.5)"><rect x="147" y="-14.9" width="49.5" height="29.8"/><rect x="148.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-108.5)"><rect x="147" y="-14.9" width="49.5" height="29.8"/><rect x="148.5" y="-13.4" width="46.5" height="26.8" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-56)"><rect x="168" y="-19.15" width="49.5" height="38.3"/><rect x="169.5" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+    <g transform="rotate(-124)"><rect x="168" y="-19.15" width="49.5" height="38.3"/><rect x="169.5" y="-17.65" width="46.5" height="35.3" fill="url(#finsRad)" stroke="none"/></g>
+  </g>
+
+  <!-- 4 slim PETG screw-sleeve standoffs (Ø 16 mm ends, Ø 12 mm shaft) at R = 200 mm -->
+  <g>
+    <circle cx="-141.4" cy="-141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="141.4" cy="-141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="-141.4" cy="141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="141.4" cy="141.4" r="8" fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4"/>
+    <circle cx="-141.4" cy="-141.4" r="2.7" fill="#fff"/>
+    <circle cx="141.4" cy="-141.4" r="2.7" fill="#fff"/>
+    <circle cx="-141.4" cy="141.4" r="2.7" fill="#fff"/>
+    <circle cx="141.4" cy="141.4" r="2.7" fill="#fff"/>
+  </g>
+
+  <!-- Monolithic 1-piece PETG X-truss carrier (PSU y_svg=-96, Moes y_svg=+92) -->
+  <!-- X-truss arms -->
+  <g stroke="#3d7ea6" stroke-linecap="round">
+    <line x1="-6" y1="-8" x2="-54" y2="-68.6" stroke-width="12"/>
+    <line x1="6"  y1="-8" x2="54"  y2="-68.6" stroke-width="12"/>
+    <line x1="-5" y1="8"  x2="-28" y2="69.9"  stroke-width="10"/>
+    <line x1="5"  y1="8"  x2="28"  y2="69.9"  stroke-width="10"/>
+  </g>
+  <!-- PSU bay outer frame at y_svg = -126.1..-65.9 -->
+  <rect x="-111.2" y="-126.1" width="222.4" height="60.2" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
+  <!-- Moes bay outer frame at y_svg = +68.2..+115.8 -->
+  <rect x="-48.9" y="68.2" width="97.8" height="47.6" rx="4" fill="#3d7ea6" fill-opacity=".90" stroke="#1b435d" stroke-width="2"/>
+
+  <!-- Eurolamp PS-150W at y_svg = -96 -->
+  <rect x="-107" y="-122.15" width="214" height="52.3" rx="2" fill="#6d7176" stroke="#fff" stroke-width="1.2"/>
+  <!-- 2x printed PETG snap U-clips at x = +-79 -->
+  <rect x="-85" y="-128.6" width="12" height="65.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <rect x="73"  y="-128.6" width="12" height="65.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <text x="0" y="-92" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">Eurolamp PS-150W</text>
+
+  <!-- Moes ZLD-RCW at y_svg = +92 -->
+  <rect x="-45" y="72" width="90" height="40" rx="2" fill="#f5f7f9" stroke="#2c5d7c" stroke-width="1.5"/>
+  <!-- 1x printed PETG snap U-clip at x = 0 -->
+  <rect x="-6" y="65.9" width="12" height="52.2" rx="2" fill="#2c5d7c" stroke="#fff" stroke-width="1.1"/>
+  <text x="0" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">Moes</text>
+
+  <!-- Central recessed M5 hub cup at (0, 0) (OD 20 mm / Ø 25 mm 45° cone / Ø 13.6 mm bore) -->
+  <circle cx="0" cy="0" r="15" fill="#3d7ea6" stroke="#fff" stroke-width="1.4"/>
+  <circle cx="0" cy="0" r="12.5" fill="#2c5d7c" stroke="#cfd8e0" stroke-width="1"/>
+  <circle cx="0" cy="0" r="6.8" fill="#1b435d" stroke="#fff" stroke-width="0.9"/>
+  <circle cx="0" cy="0" r="3.1" fill="#fff"/>
+
+  <!-- 12 integrated PETG snap-in cable saddles (230V on NW, 24V on E+bypass, LED on SW->center) -->
+  <g fill="#f5c451" stroke="#1b435d" stroke-width="0.9">
+    <rect x="14.5" y="-6" width="10" height="12" rx="1.5"/>
+    <rect x="-24.5" y="-1.5" width="10" height="11" rx="1.5"/>
+    <rect x="94.5" y="-67" width="11" height="10" rx="1.5"/>
+    <rect x="-105.5" y="-67" width="11" height="10" rx="1.5"/>
+    <circle cx="18.5" cy="-23.8" r="5"/><circle cx="45.4" cy="-57.7" r="5"/>
+    <circle cx="-18.5" cy="-23.8" r="5"/><circle cx="-45.4" cy="-57.7" r="5"/>
+    <circle cx="12.4" cy="27.8" r="5"/><circle cx="22.9" cy="56.3" r="5"/>
+    <circle cx="-12.4" cy="27.8" r="5"/><circle cx="-22.9" cy="56.3" r="5"/>
+  </g>
+  <!-- Offset center hole safe window (39 x 66 mm) -->
+  <rect x="-19.5" y="-33" width="39" height="66" rx="4" fill="none" stroke="#2d8a4e" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <!-- Integrated 3-gang WAGO 221-412 ceiling dock + dovetail keeper (print XY = -56, +37) -->
+  <g stroke="#3d7ea6" stroke-linecap="round">
+    <line x1="-54" y1="60.5" x2="-44" y2="69.9" stroke-width="10"/>
+    <line x1="-47" y1="60.5" x2="-26" y2="64.0" stroke-width="9"/>
+    <line x1="-54" y1="12.5" x2="-11" y2="12.5" stroke-width="8"/>
+  </g>
+  <rect x="-67.5" y="10.5" width="23" height="53" rx="2" fill="#3d7ea6" fill-opacity=".92" stroke="#1b435d" stroke-width="1.6"/>
+  <rect x="-65.0" y="15.3" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-65.0" y="30.4" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-65.0" y="45.5" width="18.6" height="13.1" rx="1" fill="#f26d21" stroke="#fff" stroke-width="0.9"/>
+  <rect x="-60.5" y="13.5" width="11" height="47" rx="1.5" fill="#2c5d7c" fill-opacity=".85" stroke="#fff" stroke-width="0.9"/>
+
+  <!-- Labels -->
+  <text class="halo" x="0" y="-142" text-anchor="middle" font-size="11" font-weight="700" fill="#1d2126">N &amp; NE/NW rays (100% covered)</text>
+  <text class="halo" x="-74" y="80" text-anchor="middle" font-size="10.5" font-weight="700" fill="#d9601a">3× WAGO 221-412</text>
+  <text class="halo" x="0" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="#2f6f8f">Radial ceiling convection 360°</text>
+  <text class="halo" x="141.4" y="-165" text-anchor="middle" font-size="11" font-weight="600" fill="#2c5d7c">Standoff R=200</text>
+</g>
+
+<!-- ==================== RIGHT PANEL: CLEAN LAMP PAN INTERIOR ==================== -->
+<g transform="translate(630,225) scale(0.72)">
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
+  <circle r="232" fill="#f9fbfd" stroke="#c7cfd7" stroke-width="1.2"/>
+
+  <g fill="#f0b35e" stroke="#d9a454" stroke-width=".7">
+    <rect x="-203" y="-62.5" width="10" height="125"/>
+    <rect x="-192" y="-87.5" width="10" height="175"/>
+    <rect x="-181" y="-112.5" width="10" height="225"/>
+    <rect x="-170" y="-125" width="10" height="250"/>
+    <rect x="-159" y="-137.5" width="10" height="275"/>
+    <rect x="-148" y="-150" width="10" height="300"/>
+    <rect x="-137" y="-162.5" width="10" height="325"/>
+    <rect x="-126" y="-175" width="10" height="350"/>
+    <rect x="-115" y="-175" width="10" height="350"/>
+    <rect x="-104" y="-187.5" width="10" height="375"/>
+    <rect x="-93"  y="-187.5" width="10" height="375"/>
+    <rect x="-82"  y="-200" width="10" height="400"/>
+    <rect x="-71"  y="-200" width="10" height="400"/>
+    <rect x="-60"  y="-200" width="10" height="400"/>
+    <rect x="-49"  y="-200" width="10" height="400"/>
+    <rect x="-38"  y="-212.5" width="10" height="425"/>
+    <rect x="-27"  y="-212.5" width="10" height="425"/>
+    <rect x="-16"  y="-212.5" width="10" height="425"/>
+    <rect x="-5" y="-212.5" width="10" height="187.5"/>
+    <rect x="-5" y="25" width="10" height="187.5"/>
+    <rect x="6"   y="-212.5" width="10" height="425"/>
+    <rect x="17"  y="-212.5" width="10" height="425"/>
+    <rect x="28"  y="-212.5" width="10" height="425"/>
+    <rect x="39"  y="-200" width="10" height="400"/>
+    <rect x="50"  y="-200" width="10" height="400"/>
+    <rect x="61"  y="-200" width="10" height="400"/>
+    <rect x="72"  y="-200" width="10" height="400"/>
+    <rect x="83"  y="-187.5" width="10" height="375"/>
+    <rect x="94"  y="-187.5" width="10" height="375"/>
+    <rect x="105" y="-175" width="10" height="350"/>
+    <rect x="116" y="-175" width="10" height="350"/>
+    <rect x="127" y="-162.5" width="10" height="325"/>
+    <rect x="138" y="-150" width="10" height="300"/>
+    <rect x="149" y="-137.5" width="10" height="275"/>
+    <rect x="160" y="-125" width="10" height="250"/>
+    <rect x="171" y="-112.5" width="10" height="225"/>
+    <rect x="182" y="-87.5" width="10" height="175"/>
+    <rect x="193" y="-62.5" width="10" height="125"/>
+  </g>
+
+  <path d="M0 -18 C0 -140 0 -219 0 -219 M-198 -68 A215 215 0 0 1 198 -68" fill="none" stroke="#d23b3b" stroke-width="2.4"/>
+  <path d="M-198 -74 A220 220 0 0 1 198 -74" fill="none" stroke="#e08a2c" stroke-width="2.4"/>
+  <path d="M-198 -80 A225 225 0 0 1 198 -80" fill="none" stroke="#4f8fd6" stroke-width="2.4"/>
+
+  <circle cx="0" cy="0" r="10" fill="#fff" stroke="#1d2126" stroke-width="2"/>
+  <circle cx="-141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="141.4" cy="-141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="-141.4" cy="141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+  <circle cx="141.4" cy="141.4" r="4.5" fill="#fff" stroke="#2c5d7c" stroke-width="2"/>
+
+  <text class="halo" x="0" y="14" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2126">24 V + PE from ceiling</text>
+  <text class="halo" x="0" y="180" text-anchor="middle" font-size="13" font-weight="600" fill="#1d2126">~37–40 COB stripes (≈ 13.5–14.5 m)</text>
+  <text class="halo" x="141.4" y="165" text-anchor="middle" font-size="12" fill="#2c5d7c">50 mm from edge</text>
+</g>
+
+<path d="M30 432 H390" stroke="#4a525c"/><path d="M30 426 V438 M390 426 V438" stroke="#4a525c"/>
+<text x="210" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">24 radial rays (6 tiles, 0% scrap) · 1-pc carrier · 3× WAGO 221-412 dock</text>
+<text x="630" y="450" text-anchor="middle" font-size="10.5" fill="#4a525c">Zero PSU / controller / mains inside the diffuser</text>
+</svg>

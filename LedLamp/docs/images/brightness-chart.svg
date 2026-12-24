@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="700" height="250" viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:"Segoe UI",system-ui,-apple-system,sans-serif}text.halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}</style>
+    <g font-size="10">
+      <text x="0" y="14" font-weight="700">Light out of the diffuser, lm</text>
+      <g stroke="#eef1f4">
+        <line x1="245" y1="22" x2="245" y2="210"/>
+        <line x1="333" y1="22" x2="333" y2="210"/>
+        <line x1="421" y1="22" x2="421" y2="210"/>
+        <line x1="509" y1="22" x2="509" y2="210"/>
+        <line x1="597" y1="22" x2="597" y2="210"/>
+      </g>
+      <g font-size="8.5" fill="#7a838e">
+        <text x="245" y="222" text-anchor="middle">0</text>
+        <text x="333" y="222" text-anchor="middle">2000</text>
+        <text x="421" y="222" text-anchor="middle">4000</text>
+        <text x="509" y="222" text-anchor="middle">6000</text>
+        <text x="597" y="222" text-anchor="middle">8000</text>
+      </g>
+      <text x="237" y="42" text-anchor="end">Luxel, label</text>
+      <rect x="245" y="30" width="238" height="18" fill="#d2d8de"/><text x="489" y="43">5400</text>
+
+      <text x="237" y="74" text-anchor="end">Luxel, realistic (estimate)</text>
+      <rect x="245" y="62" width="132" height="18" fill="#aab2bb"/>
+      <rect x="377" y="62" width="44" height="18" fill="#d2d8de" stroke="#aab2bb" stroke-dasharray="4 3"/><text x="427" y="75">3000–4000</text>
+
+      <text x="237" y="112" text-anchor="end" font-weight="700">Final 500 mm pan (37–40 stripes)</text>
+      <rect x="245" y="100" width="330" height="18" fill="#e7a04a"/>
+      <rect x="575" y="100" width="35" height="18" fill="#fbe3bf" stroke="#e7a04a" stroke-dasharray="4 3"/><text x="616" y="113" font-weight="700">≈ 7500–8300</text>
+
+      <text x="237" y="148" text-anchor="end">Previous 28-stripe plan</text>
+      <rect x="245" y="136" width="264" height="18" fill="#fbe3bf" stroke="#e7a04a" stroke-dasharray="4 3"/><text x="515" y="149">≈ 6000–6700</text>
+
+      <text x="237" y="184" text-anchor="end">First 16-stripe plan</text>
+      <rect x="245" y="172" width="141" height="18" fill="#fbe3bf" stroke="#e7a04a" stroke-dasharray="4 3"/><text x="392" y="185">≈ 3200</text>
+    </g>
+    <text x="0" y="242" font-size="8.5" fill="#7a838e">Any colour temperature (700 lm/m usable single-channel output, 80 % diffuser transmission). Dashed: estimates or superseded plans.</text>
+</svg>
