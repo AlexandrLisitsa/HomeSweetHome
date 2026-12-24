@@ -37,20 +37,15 @@ flowchart LR
 | [`HomeAssistant/`](HomeAssistant/README.md) | The live Home Assistant `/config`, mirrored so config changes are reviewable diffs; custom Lovelace cards (inverter, battery, climate, outage schedule, load shedding, floor plan); the DTEK outage-schedule poller; battery-driven load shedding during outages; and SSH/REST/WebSocket tooling to pull, push and inspect the box. |
 | [`PowerStation/`](PowerStation/README.md) | ESPHome firmware for an ESP32 that drives a PowMr hybrid inverter over UART and reads a JK BMS over BLE, with tariff- and grid-fault-aware power-priority logic, a night-tariff-only charging mode, and a pre-charge that fills the battery before a scheduled DTEK outage, and at full current during a DTEK emergency. |
 | [`IRBridge/`](IRBridge/README.md) | Android app that turns an old phone's IR blaster into an authenticated HTTP API, so Home Assistant can drive a "dumb" split A/C — including a protocol sweep to find which IR codec the unit speaks. |
-| [`FloorPlan/`](FloorPlan/README.md) | Tooling that renders a Sweet Home 3D model from above and turns it into the isometric **Home** dashboard, where each lamp lights its own room. |
+| [`FloorPlan/`](FloorPlan/README.md) | Tooling that exports a Sweet Home 3D model, renders it from above with Blender Cycles, and turns it into the isometric **Home** dashboard, where each lamp lights its own room. |
 | [`MeterCam/`](MeterCam/README.md) | An ESP32-CAM that wakes every 30 minutes to photograph the gas meter's dial, and a service in a Proxmox LXC that reads the digits and hands Home Assistant a reading only when it can stand behind it. Cameras only: the water meter is next. |
 | [`WaterMeter/`](WaterMeter/README.md) | A second ESP32-CAM, under the bathroom's cold-water meter, feeding the same MeterCam service. Parts chosen; not built yet. |
 | [`MeterBots/`](MeterBots/README.md) | Files the monthly meter readings (gas to Gazmerezhi, electricity day/night to YASNO) with the suppliers' Telegram bots as the household's own Telegram user, and cold water through Dniprovodokanal's web cabinet (its bot is blocked), in its own Proxmox LXC, when someone taps *Submit* on the phone. Holds the Telegram session and the supplier logins, nothing else. Gas has gone in for real; YASNO's first real submission is the 30 Oct – 3 Nov 2026 window. |
 | [`ElectricityMeter/`](ElectricityMeter/README.md) | A photodiode on the electricity meter's imp/kWh LED and an ESP8266 that counts its blinks, so Home Assistant gets the flat's power and consumption from the meter itself, split day / night. It is the Energy dashboard's grid source; the inverter alone misses the boiler's circuit. |
 | [`Portal/`](Portal/README.md) | The house dashboard: one page with a card for every service (status, live numbers from Proxmox, AdGuard and Home Assistant), and `.lan` names (`home.lan`, `ha.lan`, `pve.lan`, ...) for every web UI. LAN and Tailscale only; built to cost no CPU while nobody is looking. |
 | [`Proxmox/`](Proxmox/README.md) | The host and its guests, one doc each; read-only Proxmox API scripts that measure the Home Assistant guest's resource history; and the backup setup that keeps every guest and HA's backups on the host and, encrypted, on Google Drive ([`Proxmox/docs/backups.md`](Proxmox/docs/backups.md)). |
-| [`Prints/`](Prints/README.md) | Things we design and 3D-print for the house that belong to no other project, each a parametric OpenSCAD model with a doc on how to print it: so far a five-roll satin ribbon case. |
-
-Unfinished projects live on branches of their own until they are:
-
-- [`ledlamp`](../../tree/ledlamp): **LedLamp**, a ceiling lamp rebuilt as a Zigbee
-  tunable-white COB light, with its parts list, wiring and a printable guide.
-  Waiting for parts.
+| [`Prints/`](Prints/README.md) | Parametric OpenSCAD + Bambu Studio P2S 3D prints for the house: the Aqara D1 rocker wall holder, the five-roll satin ribbon box, and spool desiccant canisters. |
+| [`LedLamp/`](LedLamp/README.md) | Living room ceiling lamp rebuilt as a Zigbee tunable-white COB light: 24-ray sunburst heatsinks, monolithic PETG ceiling mount, translucent PETG cable channels, Aqara D1 wall switch holder, HA automation + console card, and printable PDF guide. |
 
 ## Getting started
 

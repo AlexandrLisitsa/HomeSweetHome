@@ -1,0 +1,474 @@
+# ---------------------------------------------------------------------------
+# Cold water reading to Dniprovodokanal (dneprvoda.com.ua), once a month,
+# confirmed from the phone or the global Home Assistant popup
+#
+# Window: 25th..28th of the month (Dniprovodokanal's deadline is the 28th).
+# Works in two modes seamlessly:
+#
+#   Manual mode   while WaterMeter/ camera has no accepted frame yet: popup
+#                 prompts for the dial reading, saves exact m3 to
+#                 input_number.water_meter_cold_manual_reading (for Energy),
+#                 and submits whole m3 to dneprvoda.com.ua via MeterBots.
+#   Camera mode   once MeterCam publishes ?meter=water frames: behaves like
+#                 gas, sending the photo and offering a 1-tap Submit button.
+#
+# Two halves:
+#
+#   rest_command.water_web_*        MeterBots' /water/web/status and /submit
+#                                   (HTTP form login, no Telegram).
+#   shell_command.water_submit_*    /config/water/water_submit.py: photo (if
+#                                   available), window, cached previous, state.
+#
+# Write-up: HomeAssistant/docs/water-reading-submission.md.
+# ---------------------------------------------------------------------------
+
+rest_command:
+  water_web_status:
+    url: !secret waterweb_status_url
+    method: GET
+    headers:
+      X-Waterweb-Token: !secret waterweb_token
+    timeout: 120
+  water_web_submit:
+    url: !secret waterweb_submit_url
+    method: POST
+    headers:
+      X-Waterweb-Token: !secret waterweb_token
+    content_type: "application/json"
+    payload: '{"value": {{ value | int }}}'
+    timeout: 120
+
+shell_command:
+  water_submit_prepare: "python3 /config/water/water_submit.py prepare"
+  water_submit_record: >-
+    python3 /config/water/water_submit.py record {{ value | int }}
+    {{ reply | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+  water_submit_cache: >-
+    python3 /config/water/water_submit.py cache {{ value | int }}
+    {{ date | default('') | urlencode }}
+  water_submit_error: >-
+    python3 /config/water/water_submit.py error
+    {{ error | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+
+timer:
+  water_submit_snooze:
+    name: "Water reading snooze"
+    duration: "02:00:00"
+    restore: true
+
+script:
+  water_submit_ask:
+    alias: "Water reading — ask on the phone"
+    description: >-
+      Checks window/state, fetches MeterCam photo if available, fetches or
+      reuses the cabinet's last reading, then sends the persistent notification.
+      Run by hand to re-ask; `force: true` asks even when already submitted.
+    mode: single
+    fields:
+      force:
+        description: Ask even if this month is already submitted
+        default: false
+        selector:
+          boolean:
+      refresh:
+        description: Query dneprvoda.com.ua again instead of using cached previous reading
+        default: false
+        selector:
+          boolean:
+    sequence:
+      - service: shell_command.water_submit_prepare
+        response_variable: run
+      - variables:
+          p: "{{ run.stdout | from_json if (run.stdout | default('')) | length else {'ok': false, 'error': run.stderr | default('no output') } }}"
+      - if:
+          - condition: template
+            value_template: "{{ not p.ok }}"
+        then:
+          - service: notify.meter_readings
+            data:
+              title: "Water reading — could not prepare"
+              message: "{{ p.error }}"
+              data:
+                channel: Water meter
+                tag: water-submit
+                ttl: 0
+                priority: high
+          - stop: "prepare failed"
+      - if:
+          - condition: template
+            value_template: "{{ p.already_submitted and not (force | default(false)) }}"
+        then:
+          - stop: "already submitted this month"
+      - variables:
+          need_bot: "{{ (p.cached_prev is none) or (force | default(false)) or (refresh | default(false)) }}"
+      - if:
+          - condition: template
+            value_template: "{{ need_bot }}"
+        then:
+          - service: rest_command.water_web_status
+            response_variable: st
+            continue_on_error: true
+          - variables:
+              st_ok: >-
+                {{ st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false)) }}
+              st_error: >-
+                {% if st_ok %}{% elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+                {%- elif st.content is mapping and st.content.error is defined %}Water cabinet: {{ st.content.error }}
+                {%- else %}MeterBots answered {{ st.status }}{% endif %}
+          - if:
+              - condition: template
+                value_template: "{{ st_ok and st.content.previous is not none }}"
+            then:
+              - service: shell_command.water_submit_cache
+                data:
+                  value: "{{ st.content.previous | int }}"
+                  date: "{{ st.content.previous_date | default('') }}"
+                continue_on_error: true
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ not st_ok }}"
+                then:
+                  - service: shell_command.water_submit_error
+                    data:
+                      error: "{{ st_error }}"
+                    continue_on_error: true
+      - variables:
+          bot_ok: >-
+            {{ (not need_bot)
+               or (st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false))) }}
+          bot_error: >-
+            {% if not need_bot %}
+            {%- elif bot_ok %}
+            {%- elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+            {%- elif st.content is mapping and st.content.error is defined %}Water cabinet: {{ st.content.error }}
+            {%- else %}MeterBots answered {{ st.status }}{% endif %}
+          prev: >-
+            {% if need_bot and bot_ok and st.content.previous is not none %}
+              {{ {'value': st.content.previous | int, 'date': st.content.previous_date | default('')} }}
+            {%- elif not need_bot and p.cached_prev is mapping %}
+              {{ p.cached_prev }}
+            {%- else %}{{ {} }}{% endif %}
+          prev_val: "{{ prev.value | int if prev.value is defined and prev.value is not none else none }}"
+          camera_below: >-
+            {{ prev_val is not none and p.value_floor is not none and p.value_floor < prev_val }}
+          camera_ready: >-
+            {{ p.camera_available and p.value_floor is not none and not p.camera_stale
+               and not camera_below and not bot_error and p.window_open }}
+          ha_reading: >-
+            {{ states('sensor.cold_water_meter_reading') | float(0)
+               if states('sensor.cold_water_meter_reading') | is_number else 0 }}
+          base_val: >-
+            {{ p.value_floor if p.value_floor is not none
+               else (prev_val if prev_val is not none else (ha_reading | round(0, 'floor') | int)) }}
+          max_value: "{{ (base_val | int) + (p.max_above | int(100)) }}"
+          problems: >-
+            {% set out = [] %}
+            {% if p.camera_error is defined %}{% set out = out + ['Camera: ' ~ p.camera_error] %}
+            {% elif camera_below %}{% set out = out + ['Camera: ' ~ p.value_floor ~ ' is below the last reading ' ~ prev_val] %}
+            {% elif p.camera_stale %}{% set out = out + ['Camera: photo is ' ~ ((p.age_s | default(0)) // 3600) ~ ' h old'] %}{% endif %}
+            {% if bot_error %}{% set out = out + [bot_error] %}
+            {% elif not p.window_open %}{% set out = out + ['Readings are taken on days ' ~ p.window ~ ' only'] %}{% endif %}
+            {{ out | join('\n') }}
+          message: |-
+            {% if p.camera_available and p.value_floor is not none %}Send {{ p.value_floor }} m³? Camera {{ p.value_raw }}.{% else %}Enter current cold water dial reading.{% endif %}{% if prev_val is not none %} Last on record {{ prev_val }} m³{% if prev.date %} ({{ prev.date }}){% endif %}.{% endif %}{% if ha_reading > 0 %} HA has {{ ha_reading | round(3) }}.{% endif %}
+            {%- if p.already_submitted %}
+            Already sent this month: {{ p.submitted_value }} m³.{% endif %}
+            {%- if problems | length %}
+            {{ problems }}{% endif %}
+          submit_button: "{{ {'action': 'WATER_SUBMIT_' ~ p.value_floor, 'title': 'Submit ' ~ p.value_floor} }}"
+          edit_button: >-
+            {{ {'action': 'WATER_EDIT_' ~ (max_value | int(0)),
+                'title': 'Correct & submit' if p.camera_available else 'Enter & submit',
+                'behavior': 'textInput',
+                'textInputButtonTitle': 'Submit',
+                'textInputPlaceholder': 'm³ (e.g. 2875.4)'} }}
+          snooze_button: "{{ {'action': 'WATER_SNOOZE_2H', 'title': 'Later +2h'} }}"
+          actions: >-
+            {{ ([submit_button] if camera_ready else [])
+               + ([edit_button] if (not bot_error and p.window_open) else [])
+               + ([snooze_button] if p.window_open else []) }}
+      - service: notify.meter_readings
+        data:
+          title: "{{ 'Last day — ' if (p.urgent | default(false)) else '' }}Cold water reading{{ ' ' ~ p.taken_at if p.taken_at else ' for ' ~ p.period }}"
+          message: "{{ message }}"
+          data:
+            channel: Water meter
+            tag: water-submit
+            sticky: "true"
+            persistent: true
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=water"
+            image: "{{ p.image or '' }}"
+            actions: "{{ actions }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
+
+  water_submit_send:
+    alias: "Water reading — send to Dniprovodokanal"
+    mode: single
+    fields:
+      value:
+        description: Cold water reading in m3 (decimals saved to HA; whole m3 sent to cabinet)
+        required: true
+        selector:
+          number:
+            min: 0
+            max: 99999
+            step: 0.001
+            mode: box
+      save_manual:
+        description: Save exact reading to manual helper for the Energy dashboard
+        default: true
+        selector:
+          boolean:
+      force:
+        description: Send even if outside the window or already submitted this month
+        default: false
+        selector:
+          boolean:
+    sequence:
+      - if:
+          - condition: template
+            value_template: "{{ not (25 <= now().day <= 28) and not (force | default(false)) }}"
+        then:
+          - service: notify.meter_readings
+            data:
+              title: "Water reading NOT sent ❌"
+              message: "Dniprovodokanal deadline is the 28th (reminders run 25th..28th)."
+              data:
+                channel: Water meter
+                tag: water-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
+          - stop: "outside the window"
+      - service: shell_command.water_submit_prepare
+        response_variable: run
+      - variables:
+          p: "{{ run.stdout | from_json if (run.stdout | default('')) | length else {'ok': false} }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (p.ok | default(false)) and (p.already_submitted | default(false))
+                 and not (force | default(false)) }}
+        then:
+          - service: notify.meter_readings
+            data:
+              title: "Water reading NOT sent ❌"
+              message: >-
+                This month's reading already went in ({{ p.submitted_value ~ ' m³' if p.submitted_value is not none else 'recorded' }}). To send another
+                on purpose, run script.water_submit_send with force: true.
+              data:
+                channel: Water meter
+                tag: water-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
+          - stop: "already submitted this month"
+      - variables:
+          exact: "{{ value | float | round(3) }}"
+          whole: "{{ value | float | round(0, 'floor') | int }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (save_manual | default(true))
+                 and (exact | float > states('input_number.water_meter_cold_manual_reading') | float(0)) }}
+        then:
+          - service: input_number.set_value
+            target:
+              entity_id: input_number.water_meter_cold_manual_reading
+            data:
+              value: "{{ exact | float }}"
+      - service: notify.meter_readings
+        data:
+          title: "Water reading"
+          message: "Sending {{ whole }} m³ to dneprvoda.com.ua…"
+          data:
+            channel: Water meter
+            tag: water-submit
+            ttl: 0
+            priority: high
+      - service: rest_command.water_web_submit
+        data:
+          value: "{{ whole | int }}"
+        response_variable: sub
+        continue_on_error: true
+      - variables:
+          ok: >-
+            {{ sub is defined and sub.status == 200 and sub.content is mapping
+               and (sub.content.ok | default(false)) }}
+          error: >-
+            {% if ok %}{% elif sub is not defined %}No answer from MeterBots (see the HA log). Check dneprvoda.com.ua before retrying.
+            {%- elif sub.content is mapping and sub.content.error is defined %}{{ sub.content.error }}
+            {%- else %}MeterBots answered {{ sub.status }}{% endif %}
+          reply: >-
+            {% if not ok %}{% elif sub.content.already | default(false) %}Already filed today on dneprvoda.com.ua
+            {%- else %}Listed under Нові показники on dneprvoda.com.ua{% endif %}
+      - if:
+          - condition: template
+            value_template: "{{ ok }}"
+        then:
+          - service: timer.cancel
+            target:
+              entity_id: timer.water_submit_snooze
+            continue_on_error: true
+          - service: shell_command.water_submit_record
+            data:
+              value: "{{ whole | int }}"
+              reply: "{{ reply }}"
+            continue_on_error: true
+        else:
+          - service: shell_command.water_submit_error
+            data:
+              error: "{{ error }}"
+            continue_on_error: true
+      - service: notify.meter_readings
+        data:
+          title: "{{ 'Water reading sent ✅' if ok else 'Water reading NOT sent ❌' }}"
+          message: "{{ ((whole | int) ~ ' m³ — ' ~ reply) if ok else error }}"
+          data:
+            channel: Water meter
+            tag: water-submit
+            persistent: false
+            sticky: "false"
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=water"
+            actions: >-
+              {{ [] if ok else [{'action': 'WATER_REASK', 'title': 'Try again'}, {'action': 'WATER_SNOOZE_2H', 'title': 'Later +2h'}] }}
+      - service: notify.persistent_notification
+        data:
+          title: "{{ 'Water reading sent' if ok else 'Water reading NOT sent' }}"
+          message: "{{ ((whole | int) ~ ' m³: ' ~ reply) if ok else error }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
+
+automation:
+  - id: water_submit_monthly
+    alias: "Water reading — monthly ask"
+    description: >-
+      21:20 on the 25th, 10:20 and 21:20 on the 26th-28th (plus 18:20 on the
+      28th, Dniprovodokanal's deadline) while nothing has been sent.
+    mode: single
+    trigger:
+      - platform: time
+        at: "10:20:00"
+        id: morning
+      - platform: time
+        at: "18:20:00"
+        id: final
+      - platform: time
+        at: "21:20:00"
+        id: evening
+    condition:
+      - condition: template
+        value_template: >-
+          {% set tid = trigger.id if trigger is defined and trigger.id is defined else 'evening' %}
+          {%- if tid == 'morning' %}{{ now().day in [26, 27, 28] }}
+          {%- elif tid == 'final' %}{{ now().day == 28 }}
+          {%- else %}{{ now().day in [25, 26, 27, 28] }}{% endif %}
+    action:
+      - service: script.water_submit_ask
+
+  - id: water_submit_button
+    alias: "Water reading — notification buttons"
+    mode: queued
+    trigger:
+      - platform: event
+        event_type: mobile_app_notification_action
+    condition:
+      - condition: template
+        value_template: >-
+          {{ (trigger.event.data.action | default('')).startswith('WATER_') }}
+    action:
+      - variables:
+          act: "{{ trigger.event.data.action }}"
+          typed: "{{ (trigger.event.data.reply_text | default('') | string).strip().replace(',', '.') }}"
+      - choose:
+          - conditions: "{{ act == 'WATER_REASK' }}"
+            sequence:
+              - service: script.water_submit_ask
+                data:
+                  force: true
+                  refresh: true
+          - conditions: "{{ act.startswith('WATER_SUBMIT_') }}"
+            sequence:
+              - service: script.water_submit_send
+                data:
+                  value: "{{ act[13:] | int }}"
+                  save_manual: false
+          - conditions: "{{ act.startswith('WATER_EDIT_') }}"
+            sequence:
+              - variables:
+                  max_value: "{{ act[11:] | int(0) }}"
+                  valid: >-
+                    {{ typed is match('^[0-9]+(\.[0-9]{1,3})?$')
+                       and typed | float > 0
+                       and (max_value == 0 or typed | float <= max_value) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ valid }}"
+                then:
+                  - service: script.water_submit_send
+                    data:
+                      value: "{{ typed | float }}"
+                      save_manual: true
+                else:
+                  - service: notify.meter_readings
+                    data:
+                      title: "Water reading — not sent"
+                      message: >-
+                        "{{ typed }}" is not a valid reading in m³{% if max_value %}
+                        up to {{ max_value }}{% endif %}. Try again.
+                      data:
+                        channel: Water meter
+                        tag: water-submit
+                        persistent: true
+                        sticky: "true"
+                        ttl: 0
+                        priority: high
+                        actions:
+                          - action: "{{ act }}"
+                            title: "Enter & submit"
+                            behavior: textInput
+                            textInputButtonTitle: Submit
+                            textInputPlaceholder: "m³ (e.g. 2875.4)"
+                          - action: WATER_SNOOZE_2H
+                            title: "Later +2h"
+          - conditions: "{{ act == 'WATER_SNOOZE_2H' }}"
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.water_submit_snooze
+                data:
+                  duration: "02:00:00"
+              - service: notify.meter_readings
+                data:
+                  message: clear_notification
+                  data:
+                    tag: water-submit
+
+  - id: water_submit_snooze_done
+    alias: "Water reading — snooze retry"
+    mode: single
+    trigger:
+      - platform: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.water_submit_snooze
+    condition:
+      - condition: time
+        after: "09:00:00"
+        before: "22:30:00"
+    action:
+      - service: script.water_submit_ask

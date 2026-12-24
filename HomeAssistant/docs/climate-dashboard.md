@@ -1,6 +1,6 @@
 # Climate dashboard
 
-`dashboards/lovelace.dashboard_climate.json` is three views, each holding one
+`dashboards/lovelace.dashboard_climate.json` is four views, each holding one
 instance of `config/www/climate-console-card.js` with a different `tab:` —
 the same split as the Power station dashboard, so the tab strip is Home
 Assistant's real one and the URL and back button keep working.
@@ -10,6 +10,7 @@ Assistant's real one and the URL and back button keep working.
 | Rooms | `rooms` | the three Aqara sensors: value, comfort band, today's min/max and dew point, over a shared temperature chart and a shared humidity chart |
 | Living room A/C | `hall` | `climate.daewoo_a_c`, the metered plug it hangs off, and everything `irbridge_ac_energy.yaml` derives from that plug's meter |
 | Bedroom A/C | `bedroom` | `climate.153931629566331_climate`, its fourteen feature switches, its eleven readouts and the metered plug it hangs off |
+| Air purifier | `purifier` | `fan.air_purifier` (Mijia Smart Air Purifier 6, local LAN), live PM2.5 dial (`gradient_dial` with RPM-scaled ring), modes/Favorite slider, 5 switches, PM2.5 vs PM1 chart and HEPA filter card ([`docs/air-purifier.md`](air-purifier.md)) |
 
 What it replaced was a single `history-graph` carrying all six room sensors.
 Three temperatures and three humidities on **one axis** is the whole problem

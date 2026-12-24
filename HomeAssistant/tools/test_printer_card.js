@@ -69,7 +69,7 @@ function states(over) {
   }, over || {});
 }
 
-function mount(config, st) {
+function mount(config, st, opts) {
   const L = loadCard(FILE);
   const made = [];
   const timers = { set: 0, cleared: 0, fns: [] };
@@ -80,10 +80,14 @@ function mount(config, st) {
   });
   const card = new L.Card();
   card.setConfig(config || {});
-  card.hass = mkHass(st || states());
+  const attachApi = (h) => {
+    if (opts && opts.callApi) h.callApi = opts.callApi;
+    return h;
+  };
+  card.hass = attachApi(mkHass(st || states(), opts));
   const root = card.shadowRoot;
   const r = (name) => root.querySelector('[data-r="' + name + '"]');
-  const set = (over) => { card.hass = mkHass(Object.assign(card._hass.states, over)); };
+  const set = (over) => { card.hass = attachApi(mkHass(Object.assign(card._hass.states, over), opts)); };
   const live = () => r("livecard").children.filter((e) => e.localName === "hui-picture-entity-card");
   return { card, root, r, made, set, timers, live };
 }
@@ -129,10 +133,10 @@ async function main() {
     eq("idle: health hidden", t.r("health").hidden, true);
   }
 
-  // --- running → finish: still camera every 10 s, then gone -----------------
+  // --- running → finish: still camera every 10 s (auto), then gone ----------
   {
     const st = RUNNING();
-    const t = mount({}, st);
+    const t = mount({ camera_view: "auto" }, st);
     eq("running: label", t.r("plabel").textContent, "Printing");
     eq("running: pct", t.r("pctn").textContent + t.r("pctu").textContent, "46%");
     eq("running: layers", t.r("layerv").textContent, "66 / 142");
@@ -184,9 +188,9 @@ async function main() {
     eq("prepare again: a new timer", t.timers.set, 2);
   }
 
-  // --- camera_view live: picture-entity, mounted and removed ----------------
+  // --- default camera_view live: picture-entity, mounted and removed --------
   {
-    const t = mount({ camera_view: "live" }, states({ "sensor.p2s_print_status": S("pause") }));
+    const t = mount({}, states({ "sensor.p2s_print_status": S("pause") }));
     await flush();
     eq("live: one camera card", t.made.length, 1);
     eq("live: camera config", t.made[0].cfg, { type: "picture-entity", entity: "camera.p2s_camera",
@@ -229,10 +233,10 @@ async function main() {
     t.set({ [SEL]: S("running") });
     eq("pv running: mock chip", t.r("mock").hidden, false);
     eq("pv running: mock pct", t.r("pctn").textContent, "46");
-    eq("pv running: camera", t.r("camimg").hidden, false);
+    eq("pv running: camera", t.r("livecard").hidden, false);
     eq("pv running: A1 feeds", t.r("note0").textContent, "Feeding · 640 g left");
     t.set({ [SEL]: S("failed") });
-    eq("pv failed: camera gone", t.r("camimg").hidden, true);
+    eq("pv failed: camera gone", [t.r("camimg").hidden, t.r("livecard").hidden], [true, true]);
     eq("pv failed: spaghetti", t.r("spag").getAttribute("opacity"), "1");
     eq("pv failed: issue line", t.r("hhead").textContent, "Fault · 2");
     eq("pv failed: subtitle", t.r("sub").textContent, "Stopped at layer 31 · The nozzle is clogged. Clean it and retry.");
@@ -447,6 +451,16 @@ async function main() {
     t.set({ "binary_sensor.p2s_ams_1_drying": S("on"), "sensor.p2s_ams_1_remaining_drying_time": S("2.5") });
     eq("photo: drying", [t.r("xav-dry").textContent, t.r("x-dry").getAttribute("opacity")], ["2h 30m", "1"]);
     eq("photo: drying tooltip in full", /2 h 30 min left/.test(t.r("xa-dry").getAttribute("data-tip")), true);
+    // drying_in_progress while drying stays normal
+    t.set({ "sensor.p2s_ams_1_drying_blocked_by": S("drying_in_progress") });
+    eq("photo: drying not blocked while active", t.r("xav-dry").textContent, "2h 30m");
+    // blocked while off shows Blocked in amber with reason tooltip and opens the blocked sensor
+    t.set({ "binary_sensor.p2s_ams_1_drying": S("off"), "sensor.p2s_ams_1_drying_blocked_by": S("task_occupied") });
+    eq("photo: drying blocked", [t.r("xav-dry").textContent, t.r("xav-dry").getAttribute("fill"), t.r("x-dry").getAttribute("opacity")], ["Blocked", "#FFB547", "0"]);
+    eq("photo: drying blocked tooltip", /BLOCKED[\s\S]*A print or other task is running/.test(t.r("xa-dry").getAttribute("data-tip")), true);
+    eq("photo: drying blocked opens sensor", t.r("xa-dry").getAttribute("data-more"), "sensor.p2s_ams_1_drying_blocked_by");
+    t.set({ "sensor.p2s_ams_1_drying_blocked_by": S("none") });
+    eq("photo: drying unblocked", [t.r("xav-dry").textContent, t.r("xav-dry").getAttribute("fill"), t.r("xa-dry").getAttribute("data-more")], ["Off", "#ECEEF1", "binary_sensor.p2s_ams_1_drying"]);
     // a low slot, and a loaded external spool
     t.set({ "input_number.p2s_filament_a1": S("60"), "input_number.p2s_filament_ext": S("500"),
       "sensor.p2s_external_spool": S("PETG", { active: false, color: "#FF0000FF", empty: false, name: "PETG HF", type: "PETG" }) });
@@ -699,6 +713,213 @@ async function main() {
     eq("photo ideas: duct air on the print", t.r("xg-r1").classList.contains("flow-run"), true);
     eq("photo ideas: duct fan right and high", t.r("xf-aux").getAttribute("transform"), "translate(600 282)");
     eq("photo ideas: fan % label", t.r("xf-aux-v").textContent, "30%");
+  }
+
+  // --- v3.0.0 features: elapsed, translucent, color_name, in_extruder, HMS, objects, timelapses ---
+  {
+    // Elapsed time: h and min units, finish subtitle, idle dash
+    const t = mount({}, RUNNING());
+    eq("elapsed: idle/missing is dash", t.r("elapsedv").textContent, "—");
+    t.set({ "sensor.p2s_print_elapsed_time": S("1.42", { unit_of_measurement: "h" }) });
+    eq("elapsed: hours formatted", t.r("elapsedv").textContent, "1 h 25 min");
+    t.set({ "sensor.p2s_print_elapsed_time": S("42", { unit_of_measurement: "min" }) });
+    eq("elapsed: minutes formatted", t.r("elapsedv").textContent, "42 min");
+    t.set({ "sensor.p2s_print_status": S("finish"), "sensor.p2s_print_elapsed_time": S("2.25", { unit_of_measurement: "h" }) });
+    eq("elapsed: finish subtitle", /took 2 h 15 min/.test(t.r("sub").textContent), true);
+    t.set({ "sensor.p2s_print_status": S("idle") });
+    eq("elapsed: idle shows dash", t.r("elapsedv").textContent, "—");
+  }
+  {
+    // Translucent filament, color_name, in_extruder, filament_change_status
+    const t = mount({ art: "drawn" }, states({
+      "sensor.p2s_ams_1_tray_1": S("Bambu PETG Translucent", { slot: 1, active: false, color: "#00000000",
+        cols: ["#00000000"], empty: false, name: "Bambu PETG Translucent", type: "PETG", in_extruder: true }),
+      "sensor.p2s_ams_1_tray_2": S("Bambu PLA Basic", { slot: 2, active: false, color: "#FFFFFFFF",
+        color_name: "Jade White", empty: false, name: "Bambu PLA Basic", type: "PLA", remain: 80, tray_weight: "1000" }),
+      "sensor.p2s_ams_status": S("idle"),
+      "sensor.p2s_filament_change_status": S("heating_nozzle"),
+    }));
+    eq("translucent: fill color", t.r("sl0").style.getPropertyValue("--fc"), "#DFE8EC");
+    eq("translucent: class", t.r("sl0").classList.contains("translucent"), true);
+    eq("translucent + in_extruder: note", t.r("note0").textContent, "Loaded · 984 g left");
+    eq("translucent + in_extruder: tooltip",
+      t.r("sl0").getAttribute("data-tip").split("\n")[0],
+      "AMS slot A1 — PETG (Translucent) · 984 g left · IN EXTRUDER");
+    eq("color_name: tooltip",
+      t.r("sl1").getAttribute("data-tip").split("\n")[0],
+      "AMS slot A2 — PLA (Jade White) · 800 g left (RFID)");
+    eq("filament_change_status fallback", t.r("ts-ams").textContent, "HEATING NOZ");
+    const tp = await mountP({ art: "photo" }, states({
+      "sensor.p2s_ams_1_tray_1": S("Bambu PETG Translucent", { slot: 1, active: false, color: "#00000000",
+        empty: false, name: "Bambu PETG Translucent", type: "PETG" }),
+    }), BUNDLE);
+    eq("photo translucent: band fill", tp.r("x-band0").getAttribute("fill"), "#DFE8EC");
+  }
+  {
+    // HMS sorting, code, wiki link, and click does not fire more-info
+    const t = mount({}, states({
+      "binary_sensor.p2s_hms_errors": S("on", {
+        Count: 3,
+        "1-Severity": "common", "1-Code": "HMS_0100", "1-Error": "Minor note.", "1-Wiki": "javascript:alert(1)",
+        "2-Severity": "fatal", "2-Code": "HMS_0700", "2-Error": "Fatal clog.", "2-Wiki": "https://wiki.bambulab.com/en/0700",
+        "3-Severity": "serious", "3-Code": "", "3-Error": "Feed slip.", "3-Wiki": "https://wiki.bambulab.com/en/feed",
+      }),
+    }));
+    eq("hms sorted + codes", t.r("hlist").textContent,
+      "Fatal clog. (HMS_0700)  ·  Feed slip.  ·  Minor note. (HMS_0100)");
+    eq("hms wiki shown", t.r("hwiki").hidden, false);
+    eq("hms wiki href", t.r("hwiki").getAttribute("href"), "https://wiki.bambulab.com/en/0700");
+    const beforeEvs = t.card.dispatched.length;
+    fire(t.r("hwiki"), "click");
+    eq("hms wiki click does not open more-info", t.card.dispatched.length, beforeEvs);
+    t.set({
+      "binary_sensor.p2s_hms_errors": S("on", {
+        Count: 1, "1-Severity": "common", "1-Code": "HMS_01", "1-Error": "Bad url", "1-Wiki": "javascript:alert(1)",
+      }),
+    });
+    eq("hms unsafe wiki hidden", t.r("hwiki").hidden, true);
+  }
+  {
+    // Camera toggle live <-> 10s, unavailable state, and Plate Objects view
+    const st = Object.assign(RUNNING(), {
+      "image.p2s_pick_image": S("2026-12-13T14:00:00", { entity_picture: "/api/image_proxy/image.p2s_pick_image?token=p" }),
+      "sensor.p2s_printable_objects": S("2", { objects: { "1": "Body", "2": "Lid" } }),
+      "sensor.p2s_skipped_objects": S("1", { objects: ["2"] }),
+    });
+    const t = mount({}, st);
+    await flush();
+    eq("cam toggle: starts live", [t.r("cam-mode").textContent, t.live().length], ["Live", 1]);
+    fire(t.r("cam-mode"), "click");
+    eq("cam toggle: switches to 10s", [t.r("cam-mode").textContent, t.r("camimg").hidden, t.timers.set], ["10s", false, 1]);
+    fire(t.r("cam-mode"), "click");
+    await flush();
+    eq("cam toggle: back to live", [t.r("cam-mode").textContent, t.r("camimg").hidden, t.live().length], ["Live", true, 1]);
+    eq("objects btn shown", [t.r("cam-obj").hidden, t.r("cam-obj").textContent], [false, "Objects · 2"]);
+    fire(t.r("cam-obj"), "click");
+    eq("objects view shown", [t.r("objview").hidden, t.r("pickimg").hidden, t.live().length], [false, false, 0]);
+    eq("objects skipped marked", t.r("objbar").querySelectorAll(".objchip.skip").map((e) => e.textContent), ["Lid"]);
+    fire(t.r("cam-obj"), "click");
+    await flush();
+    eq("objects view back to cam", [t.r("objview").hidden, t.live().length], [true, 1]);
+    t.set({ "camera.p2s_camera": S("unavailable") });
+    eq("camera unavailable: message", [t.r("cammsg").hidden, t.r("cammsg").textContent, t.r("badgev").textContent, t.live().length],
+      [false, "Camera unavailable", "Unavailable", 0]);
+  }
+  {
+    // Timelapses modal: list, play via sign_path, 2-step delete & clear, tooltips
+    const apiCalls = [];
+    const videos = [
+      { filename: "video_2026-12-13.mp4", path: "00M09A000000001/timelapse/internal/video_2026-12-13.mp4",
+        size: 1500000, size_human: "1.4 MB", modified: "2026-12-13T10:00:00",
+        printer_serial: "00M09A000000001", printer_device_id: "dev1" },
+    ];
+    const t = mount({}, states({ "sensor.p2s_serial_number": S("00M09A000000001") }), {
+      callApi: async (method, path) => { apiCalls.push([method, path]); return { videos: videos }; },
+      callWS: async (msg) => ({ path: "/api/bambu_lab/file_cache/signed?from=" + msg.path }),
+    });
+    fire(t.r("cam-tl"), "click");
+    await flush();
+    await flush();
+    eq("tl modal open", t.r("tlmodal").hidden, false);
+    eq("tl fetches videos", apiCalls, [["GET", "bambu_lab/videos"]]);
+    eq("tl lists video", t.r("tllist").querySelectorAll(".tlrow").length, 1);
+    // Check modal tooltips while open
+    t.root.querySelectorAll(".tlmodal button").forEach((b) => {
+      const lines = (b.getAttribute("data-tip") || "").split("\n");
+      eq("tl btn tooltip valid: " + b.textContent,
+        lines.length >= 3 && lines.length <= 4 && /^E\.g\. /.test(lines[2]) && lines.every((l) => l.length <= 90), true);
+    });
+    fire(t.root.querySelector('[data-act="tlplay:0"]'), "click");
+    await flush();
+    eq("tl play calls auth/sign_path", t.card._hass.ws.map((m) => m.type), ["auth/sign_path"]);
+    eq("tl play sets video src", t.r("tlvideo").getAttribute("src"),
+      "/api/bambu_lab/file_cache/signed?from=/api/bambu_lab/file_cache/00M09A000000001/timelapse/internal/video_2026-12-13.mp4");
+    fire(t.root.querySelector('[data-act="tldel:0"]'), "click");
+    eq("tl delete 1st click asks confirm", [t.card._hass.calls.length, t.root.querySelector('[data-act="tldel:0"]').textContent], [0, "Confirm"]);
+    fire(t.root.querySelector('[data-act="tldel:0"]'), "click");
+    await flush();
+    eq("tl delete 2nd click calls service", t.card._hass.calls.pop(),
+      ["bambu_lab", "delete_cached_file", { device_id: "dev1", path: "timelapse/internal/video_2026-12-13.mp4" }]);
+    fire(t.r("tlclear"), "click");
+    eq("tl clear 1st click asks confirm", [t.card._hass.calls.length, t.r("tlclear").textContent], [0, "Confirm clear"]);
+    fire(t.r("tlclear"), "click");
+    await flush();
+    eq("tl clear 2nd click calls service", t.card._hass.calls.pop(),
+      ["bambu_lab", "clear_file_cache", { device_id: "dev1", file_type: "timelapse" }]);
+    fire(t.r("tlclose"), "click");
+    eq("tl close hides modal and clears src", [t.r("tlmodal").hidden, t.r("tlvideo").getAttribute("src")], [true, null]);
+  }
+  {
+    // Print snapshot: server-side stills in auto mode, stale fallback, ended Photo/Plate toggle, mock isolation
+    const nowMs = Date.now();
+    const startIso = new Date(nowMs - 60 * 60000).toISOString();
+    const snap1 = new Date(nowMs - 5 * 60000).toISOString();
+    const snap2 = new Date(nowMs - 2 * 60000).toISOString();
+    const snapStale = new Date(nowMs - 120 * 60000).toISOString();
+    const snapPic = "/api/image_proxy/image.p2s_print_snapshot?token=s";
+
+    const t = mount({ camera_view: "auto" }, Object.assign(RUNNING(), {
+      "sensor.p2s_start_time": S(startIso),
+      "image.p2s_print_snapshot": S(snap1, { entity_picture: snapPic }),
+    }));
+    eq("snap auto: no client timer", t.timers.set, 0);
+    eq("snap auto: mode label Snap", t.r("cam-mode").textContent, "Snap");
+    eq("snap auto: badge starts with Snap", t.r("badgev").textContent.startsWith("Snap · "), true);
+    eq("snap auto: camimg src versioned", t.r("camimg").getAttribute("src"), snapPic + "&v=" + encodeURIComponent(snap1));
+    eq("snap auto: camimg shown, plateimg hidden", [t.r("camimg").hidden, t.r("plateimg").hidden], [false, true]);
+    t.set({ "image.p2s_print_snapshot": S(snap2, { entity_picture: snapPic }) });
+    eq("snap auto: state update refreshes src", t.r("camimg").getAttribute("src"), snapPic + "&v=" + encodeURIComponent(snap2));
+
+    // Stale snapshot (before start_time) falls back to 10s camera_proxy timer
+    const ts = mount({ camera_view: "auto" }, Object.assign(RUNNING(), {
+      "sensor.p2s_start_time": S(startIso),
+      "image.p2s_print_snapshot": S(snapStale, { entity_picture: snapPic }),
+    }));
+    eq("snap stale: falls back to 10s timer", [ts.r("cam-mode").textContent, ts.timers.set], ["10s", 1]);
+
+    // Ended print (finish & failed) defaults to full-brightness Photo and toggles Photo <-> Plate
+    for (const endSt of ["finish", "failed"]) {
+      const te = mount({}, states({
+        "sensor.p2s_print_status": S(endSt),
+        "sensor.p2s_task_name": S("Clips"),
+        "sensor.p2s_start_time": S(startIso),
+        "image.p2s_print_snapshot": S(snap2, { entity_picture: snapPic }),
+      }));
+      eq(endSt + " snap: defaults to Photo",
+        [te.r("cam-snap").hidden, te.r("cam-snap").textContent, te.r("camimg").hidden,
+          te.r("plateimg").hidden, te.r("cammsg").hidden, te.r("badgev").textContent.startsWith("Photo · ")],
+        [false, "Photo", false, true, true, true]);
+      fire(te.r("cam-snap"), "click");
+      eq(endSt + " snap: toggle shows Plate",
+        [te.r("cam-snap").textContent, te.r("camimg").hidden, te.r("plateimg").hidden,
+          te.r("cammsg").hidden, te.r("badgev").textContent],
+        ["Plate", true, false, false, "Plate"]);
+      fire(te.r("cam-snap"), "click");
+      eq(endSt + " snap: toggle back to Photo", [te.r("cam-snap").textContent, te.r("camimg").hidden], ["Photo", false]);
+      // Transitioning back to running resets _idleView so next finish shows Photo again
+      fire(te.r("cam-snap"), "click");
+      te.set({ "sensor.p2s_print_status": S("running") });
+      te.set({ "sensor.p2s_print_status": S(endSt) });
+      eq(endSt + " snap: running resets idle view to Photo", te.r("cam-snap").textContent, "Photo");
+    }
+
+    // Idle hides cam-snap and keeps plate preview
+    const ti = mount({}, states({
+      "sensor.p2s_print_status": S("idle"),
+      "sensor.p2s_start_time": S(startIso),
+      "image.p2s_print_snapshot": S(snap2, { entity_picture: snapPic }),
+    }));
+    eq("idle snap: button hidden, plate kept", [ti.r("cam-snap").hidden, ti.r("plateimg").hidden, ti.r("badgev").textContent],
+      [true, false, "Off"]);
+
+    // Mock mode does not leak a real snapshot
+    const tm = mount({ debug_status: "finish" }, states({
+      "sensor.p2s_print_status": S("finish"),
+      "sensor.p2s_start_time": S(startIso),
+      "image.p2s_print_snapshot": S(snap2, { entity_picture: snapPic }),
+    }));
+    eq("mock finish: does not leak real snapshot", [tm.r("cam-snap").hidden, tm.r("camimg").hidden, tm.r("badgev").textContent],
+      [true, true, "Off"]);
   }
 
   // --- config ---------------------------------------------------------------

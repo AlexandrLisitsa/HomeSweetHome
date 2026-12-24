@@ -285,11 +285,14 @@ for kind, pkgfile, script, sub, want_msg in (
          "This month's reading already went in (day 38500, night 6450 kWh)."),
         ("gas", "gas_submit.yaml", "gas_submit_send",
          {"ok": True, "already_submitted": True, "submitted_value": 2262},
-         "This month's reading already went in (2262 m³).")):
+         "This month's reading already went in (2262 m³)."),
+        ("water", "water_submit.yaml", "water_submit_send",
+         {"ok": True, "already_submitted": True, "submitted_value": 2875},
+         "This month's reading already went in (2875 m³).")):
     pkg = yaml.load((CONFIG / "packages" / pkgfile).read_text(encoding="utf-8"), HaLoader)
     seq = pkg["script"][script]["sequence"]
     prep = next(i for i, st in enumerate(seq) if st.get("service") == "shell_command.%s_submit_prepare" % kind)
-    send = next(i for i, st in enumerate(seq) if str(st.get("service", "")).endswith("_bot_submit"))
+    send = next(i for i, st in enumerate(seq) if str(st.get("service", "")).endswith(("_bot_submit", "_web_submit")))
     check(kind + ": the state is read before anything is sent", prep < send, True)
     guard = seq[prep + 2]["if"][0]["value_template"]
     stop = seq[prep + 2]["then"]
@@ -306,12 +309,19 @@ for kind, pkgfile, script, sub, want_msg in (
 
 asks = {}
 for kind, pkgfile, aid in (("gas", "gas_submit.yaml", "gas_submit_monthly"),
-                           ("electricity", "electricity_submit.yaml", "electricity_submit_monthly")):
+                           ("electricity", "electricity_submit.yaml", "electricity_submit_monthly"),
+                           ("water", "water_submit.yaml", "water_submit_monthly")):
     pkg = yaml.load((CONFIG / "packages" / pkgfile).read_text(encoding="utf-8"), HaLoader)
     auto = next(a for a in pkg["automation"] if a["id"] == aid)
-    asks[kind] = [t["at"] for t in auto["trigger"] if t.get("platform") == "time"]
-check("gas asks at 21:00, electricity 10 minutes later", (asks["gas"], asks["electricity"]),
-      (["21:00:00"], ["21:10:00"]))
+    asks[kind] = sorted(t["at"] for t in auto["trigger"] if t.get("platform") == "time")
+check("gas / electricity / water are staggered 10 minutes apart",
+      (asks["gas"], asks["electricity"], asks["water"]),
+      (["10:00:00", "18:00:00", "21:00:00"],
+       ["10:10:00", "18:10:00", "21:10:00"],
+       ["10:20:00", "18:20:00", "21:20:00"]))
+all_ask_times = asks["gas"] + asks["electricity"] + asks["water"]
+check("no two monthly asks share the same trigger time",
+      len(all_ask_times), len(set(all_ask_times)))
 # --- gas camera watch ---------------------------------------------------------
 print("\n10. gas camera: an alert when nothing has been accepted for hours")
 pkg = yaml.load((CONFIG / "packages" / "metercam_watch.yaml").read_text(encoding="utf-8"), HaLoader)
@@ -540,11 +550,12 @@ check("a real swap (empty 2 min) resets it", empty_for(120), "True")
 check("exactly a minute counts as a swap", empty_for(60), "True")
 
 
-def render_ha(tpl, now=None, states=None, tree=None, **context):
-    """render() plus what the spool guards use: as_timestamp, is_number, float/round
-    with defaults, and `states.<domain>.<object>` for last_changed."""
+def render_ha(tpl, now=None, states=None, tree=None, attrs=None, **context):
+    """render() plus what the spool and P2S alert tests use: as_timestamp, is_number,
+    state_attr, float/int with defaults, and `states.<domain>.<object>`."""
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     st = states or {}
+    at = attrs or {}
 
     class States:
         def __call__(self, e):
@@ -565,7 +576,23 @@ def render_ha(tpl, now=None, states=None, tree=None, **context):
         except (TypeError, ValueError):
             return False
 
-    env.globals.update(now=lambda: now, states=States(), as_timestamp=lambda d: d.timestamp(), is_number=num)
+    def to_ts(v, default=None):
+        if isinstance(v, datetime):
+            return v.timestamp()
+        if isinstance(v, str):
+            try:
+                return datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                return default
+        return default
+
+    env.globals.update(
+        now=lambda: now,
+        states=States(),
+        state_attr=lambda e, k: at.get((e, k)),
+        as_timestamp=to_ts,
+        is_number=num,
+    )
     env.filters["float"] = lambda v, d=0.0: float(v) if num(v) else d
     env.filters["int"] = lambda v, d=0: int(float(v)) if num(v) else d
     return env.from_string(tpl).render(**context).strip()
@@ -638,6 +665,216 @@ check("never above the helper's 3000 g", render_ha(uv2["value"], parts=["", "", 
 check("restores that counter", render_ha(uv2["counter"], parts=parts), "input_number.p2s_filament_ext")
 check("names the slot", render_ha(uv2["slot"], counter="input_number.p2s_filament_ext"), "External")
 check("sets the counter", undo["action"][1]["target"]["entity_id"], "{{ counter }}")
+
+print("\n14c. P2S alerts: elapsed time, pause, print snapshot and HMS code/wiki")
+done_msg = pa["p2s_print_finished"]["action"][0]["data"]["message"]
+check("done: weight + elapsed in h",
+      render_ha(done_msg,
+                states={"sensor.p2s_task_name": "Clips", "sensor.p2s_print_weight": "58.1",
+                        "sensor.p2s_print_elapsed_time": "2.233"},
+                attrs={("sensor.p2s_print_elapsed_time", "unit_of_measurement"): "h"}),
+      "Clips is ready on the P2S (58 g · 2 h 14 min).")
+check("done: elapsed in min",
+      render_ha(done_msg,
+                states={"sensor.p2s_task_name": "Clips", "sensor.p2s_print_elapsed_time": "42"},
+                attrs={("sensor.p2s_print_elapsed_time", "unit_of_measurement"): "min"}),
+      "Clips is ready on the P2S (42 min).")
+check("done: weight only when elapsed unknown",
+      render_ha(done_msg, states={"sensor.p2s_task_name": "Clips", "sensor.p2s_print_weight": "58.1"}),
+      "Clips is ready on the P2S (58 g).")
+check("done: neither weight nor elapsed",
+      render_ha(done_msg, states={}),
+      "The print is ready on the P2S.")
+
+t_alert = datetime(2026, 12, 18, 20, 0, 0, tzinfo=KYIV)
+t_start_iso = "2026-12-18T17:00:00+00:00"
+t_snap_fresh = "2026-12-18T17:55:00+00:00"
+t_snap_stale = "2026-12-18T16:50:00+00:00"
+t_snap_30m_ago = "2026-12-18T17:30:00+00:00"
+done_img = pa["p2s_print_finished"]["action"][0]["data"]["data"]["image"]
+cool_img = pa["p2s_plate_cool"]["action"][2]["data"]["data"]["image"]
+fail_img = pa["p2s_print_failed"]["action"][0]["data"]["data"]["image"]
+for label, tpl in (("done", done_img), ("cool", cool_img), ("failed", fail_img)):
+    check(label + ": fresh snapshot preferred over cover",
+          render_ha(tpl, now=t_alert, states={
+              "image.p2s_print_snapshot": t_snap_fresh,
+              "sensor.p2s_start_time": t_start_iso,
+          }),
+          "/api/image_proxy/image.p2s_print_snapshot")
+    check(label + ": stale snapshot falls back to cover",
+          render_ha(tpl, now=t_alert, states={
+              "image.p2s_print_snapshot": t_snap_stale,
+              "sensor.p2s_start_time": t_start_iso,
+          }),
+          "/api/image_proxy/image.p2s_cover_image")
+    check(label + ": unavailable snapshot falls back to cover",
+          render_ha(tpl, now=t_alert, states={
+              "image.p2s_print_snapshot": "unavailable",
+              "sensor.p2s_start_time": t_start_iso,
+          }),
+          "/api/image_proxy/image.p2s_cover_image")
+check("done: 30m-old snapshot without start_time falls back to cover",
+      render_ha(done_img, now=t_alert, states={"image.p2s_print_snapshot": t_snap_30m_ago}),
+      "/api/image_proxy/image.p2s_cover_image")
+check("cool: 30m-old snapshot without start_time still used",
+      render_ha(cool_img, now=t_alert, states={"image.p2s_print_snapshot": t_snap_30m_ago}),
+      "/api/image_proxy/image.p2s_print_snapshot")
+
+pause_a = pa["p2s_print_paused"]
+check("paused: trigger running -> pause held 5 s",
+      (pause_a["trigger"][0]["entity_id"], pause_a["trigger"][0]["from"],
+       pause_a["trigger"][0]["to"], pause_a["trigger"][0]["for"]),
+      ("sensor.p2s_print_status", "running", "pause", {"seconds": 5}))
+pause_msg = pause_a["action"][0]["data"]["message"]
+pause_img = pause_a["action"][0]["data"]["data"]["image"]
+check("paused: message with layer and stage",
+      render_ha(pause_msg, states={
+          "sensor.p2s_task_name": "Clips",
+          "sensor.p2s_current_layer": "42",
+          "sensor.p2s_total_layer_count": "120",
+          "sensor.p2s_current_stage": "paused_filament_runout",
+      }),
+      "Clips paused on the P2S at layer 42 / 120 (filament runout).")
+check("paused: message strips paused_user",
+      render_ha(pause_msg, states={
+          "sensor.p2s_task_name": "Clips",
+          "sensor.p2s_current_layer": "10",
+          "sensor.p2s_total_layer_count": "50",
+          "sensor.p2s_current_stage": "paused_user",
+      }),
+      "Clips paused on the P2S at layer 10 / 50 (user).")
+check("paused: fallback without stage or layers",
+      render_ha(pause_msg, states={"sensor.p2s_current_stage": "printing"}),
+      "The print paused on the P2S.")
+check("paused: shares p2s_print tag and prefers fresh snapshot",
+      (pause_a["action"][0]["data"]["data"]["tag"],
+       render_ha(pause_img, now=t_alert, states={
+           "image.p2s_print_snapshot": t_snap_fresh,
+           "sensor.p2s_start_time": t_start_iso,
+       })),
+      ("p2s_print", "/api/image_proxy/image.p2s_print_snapshot"))
+
+fail_msg = pa["p2s_print_failed"]["action"][0]["data"]["message"]
+check("failed: elapsed + error + code",
+      render_ha(fail_msg,
+                states={"sensor.p2s_task_name": "Clips", "sensor.p2s_print_elapsed_time": "0.55"},
+                attrs={("sensor.p2s_print_elapsed_time", "unit_of_measurement"): "h",
+                       ("binary_sensor.p2s_print_error", "error"): "Nozzle clogged.",
+                       ("binary_sensor.p2s_print_error", "code"): "0300-8006"}),
+      "Clips stopped on the P2S after 33 min: Nozzle clogged. (0300-8006)")
+check("failed: without elapsed",
+      render_ha(fail_msg,
+                states={"sensor.p2s_task_name": "Clips"},
+                attrs={("binary_sensor.p2s_print_error", "error"): "Stopped."}),
+      "Clips stopped on the P2S: Stopped.")
+
+hms_a = pa["p2s_hms_error"]
+hms_vars = hms_a["action"][0]["variables"]
+hms_choose = hms_a["action"][1]["choose"]
+hms_default = hms_a["action"][1]["default"]
+hms_attrs = {
+    "Count": 3,
+    "1-Severity": "common", "1-Code": "HMS_0300-0100", "1-Error": "Door open.",
+    "1-Wiki": "javascript:alert(1)",
+    "2-Severity": "fatal", "2-Code": "HMS_0700-0200", "2-Error": "Thermal runaway.",
+    "2-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0700_0200",
+    "3-Severity": "serious", "3-Code": "", "3-Error": "AMS overload.",
+    "3-Wiki": "https://wiki.bambulab.com/en/ams/overload",
+}
+hms_list = ast.literal_eval(render_ha(hms_vars["hms"], trigger=_Obj(to_state=_Obj(attributes=hms_attrs))))
+hms_body = render_ha(hms_vars["body"], hms=hms_list)
+hms_wiki = render_ha(hms_vars["wiki"], hms=hms_list)
+hms_snap_ok = render_ha(hms_vars["snap"], now=t_alert, states={
+    "image.p2s_print_snapshot": t_snap_fresh,
+    "sensor.p2s_print_status": "running",
+    "sensor.p2s_start_time": t_start_iso,
+})
+check("HMS: sorted fatal -> serious -> common with codes",
+      hms_body,
+      "Fatal [HMS_0700-0200]: Thermal runaway.\nSerious: AMS overload.\nCommon [HMS_0300-0100]: Door open.")
+check("HMS: wiki picks highest-severity valid URL",
+      hms_wiki,
+      "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0700_0200")
+check("HMS: rejects javascript: URL when alone",
+      render_ha(hms_vars["wiki"], hms=ast.literal_eval(render_ha(
+          hms_vars["hms"],
+          trigger=_Obj(to_state=_Obj(attributes={
+              "Count": 1, "1-Severity": "common", "1-Code": "HMS_1", "1-Error": "Test",
+              "1-Wiki": "javascript:alert(1)",
+          }))))),
+      "")
+check("HMS: empty count fallback",
+      render_ha(hms_vars["body"], hms=[]),
+      "The printer reported a problem. Check its screen.")
+check("HMS: snap attached while printing with fresh snapshot",
+      hms_snap_ok,
+      "/api/image_proxy/image.p2s_print_snapshot")
+check("HMS: snap omitted when printer is idle",
+      render_ha(hms_vars["snap"], now=t_alert, states={
+          "image.p2s_print_snapshot": t_snap_fresh,
+          "sensor.p2s_print_status": "idle",
+          "sensor.p2s_start_time": t_start_iso,
+      }),
+      "")
+check("HMS: snap omitted when stale",
+      render_ha(hms_vars["snap"], now=t_alert, states={
+          "image.p2s_print_snapshot": t_snap_stale,
+          "sensor.p2s_print_status": "running",
+          "sensor.p2s_start_time": t_start_iso,
+      }),
+      "")
+check("HMS: choose branch 1 (wiki + snap)",
+      (render_ha(hms_choose[0]["conditions"][0]["value_template"], wiki=hms_wiki, snap=hms_snap_ok),
+       hms_choose[0]["sequence"][0]["data"]["data"]["image"],
+       hms_choose[0]["sequence"][0]["data"]["data"]["actions"][0]["uri"]),
+      ("True", "{{ snap }}", "{{ wiki }}"))
+check("HMS: choose branch 2 (wiki only)",
+      (render_ha(hms_choose[1]["conditions"][0]["value_template"], wiki=hms_wiki, snap=""),
+       "image" in hms_choose[1]["sequence"][0]["data"]["data"],
+       hms_choose[1]["sequence"][0]["data"]["data"]["actions"][0]["uri"]),
+      ("True", False, "{{ wiki }}"))
+check("HMS: choose branch 3 (snap only)",
+      (render_ha(hms_choose[2]["conditions"][0]["value_template"], wiki="", snap=hms_snap_ok),
+       hms_choose[2]["sequence"][0]["data"]["data"]["image"],
+       "actions" in hms_choose[2]["sequence"][0]["data"]["data"]),
+      ("True", "{{ snap }}", False))
+check("HMS: default branch (neither)",
+      ("image" in hms_default[0]["data"]["data"], "actions" in hms_default[0]["data"]["data"]),
+      (False, False))
+
+# --- air purifier alerts ---------------------------------------------------
+print("\n15. Air purifier: filter-low and fault alerts")
+pur_pkg = yaml.load((CONFIG / "packages" / "air_purifier.yaml").read_text(encoding="utf-8"), HaLoader)
+pur_autos = pur_pkg["automation"]
+pua = {a["id"]: a for a in pur_autos}
+check("unique ids in air_purifier package", len(pua), len(pur_autos))
+check("both expected automations present", sorted(pua), ["air_purifier_fault", "air_purifier_filter_low"])
+
+fl = pua["air_purifier_filter_low"]
+check("filter low thresholds 15 and 5, held 10 min",
+      sorted((t["id"], t["below"], t["for"]) for t in fl["trigger"]),
+      [("critical", 5, {"minutes": 10}), ("warn", 15, {"minutes": 10})])
+fl_cond = fl["condition"][0]["value_template"]
+for frm, want in (("15", "True"), ("unavailable", "False"), ("unknown", "False"), ("", "False")):
+    check("filter low from %r -> %s" % (frm, want),
+          render_ha(fl_cond, trigger=_Obj(from_state=_Obj(state=frm))), want)
+check("filter low from None -> False", render_ha(fl_cond, trigger=_Obj(from_state=None)), "False")
+check("filter low notifies Air purifier channel",
+      (fl["action"][0]["service"], fl["action"][0]["data"]["data"]["channel"]),
+      ("notify.household", "Air purifier"))
+
+ff = pua["air_purifier_fault"]
+check("fault triggers from 'no faults' held 1 min",
+      (ff["trigger"][0]["entity_id"], ff["trigger"][0]["from"], ff["trigger"][0]["for"]),
+      ("sensor.air_purifier_fault", "no faults", {"minutes": 1}))
+ff_cond = ff["condition"][0]["value_template"]
+for to_st, want in (("Motor fault", "True"), ("unavailable", "False"),
+                    ("unknown", "False"), ("no faults", "False"), ("", "False")):
+    check("fault to %r -> %s" % (to_st, want),
+          render_ha(ff_cond, trigger=_Obj(to_state=_Obj(state=to_st))), want)
+check("fault notifies Air purifier channel",
+      (ff["action"][0]["service"], ff["action"][0]["data"]["data"]["channel"]),
+      ("notify.household", "Air purifier"))
 
 print("\n%s" % ("FAILED: " + ", ".join(FAILED) if FAILED else "all checks passed"))
 sys.exit(1 if FAILED else 0)

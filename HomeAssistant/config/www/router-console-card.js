@@ -37,8 +37,8 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.1";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+const VERSION = "1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const DEFAULTS = {
   download: "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed",
@@ -394,7 +394,8 @@ class RouterConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._range = "24h";
     this._raw = null;      // { down: [[ms, mbps]], up: [...], from, to, note }
     this._stats = {};      // range -> { down, up, downMax, upMax, from, to, note }
@@ -436,6 +437,7 @@ class RouterConsoleCard extends HTMLElement {
 
   connectedCallback() {
     installFonts();
+    if (this._tipCtl) this._tipCtl.connect();
     if (!this._timer) this._timer = window.setInterval(() => this._refresh(false), REFRESH_MS);
     if (typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", this._onVisible);
@@ -444,8 +446,10 @@ class RouterConsoleCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisible);
     }
@@ -497,6 +501,7 @@ class RouterConsoleCard extends HTMLElement {
   async _fetchRaw(now) {
     if (this._busy.has("raw")) return;
     this._busy.add("raw");
+    const gen = this._gen;
     const c = this._config;
     const from = now - RANGES["24h"].ms;
     const rec = { at: now, from: from, to: now, down: [], up: [], note: null };
@@ -517,6 +522,7 @@ class RouterConsoleCard extends HTMLElement {
       rec.note = "history unavailable" + (err && (err.message || err.code) ? " — " + (err.message || err.code) : "");
     }
     this._busy.delete("raw");
+    if (gen !== this._gen || this.isConnected === false) return;
     this._raw = rec;
     if (this._built) this._paint();
   }
@@ -525,6 +531,7 @@ class RouterConsoleCard extends HTMLElement {
     const key = "stats:" + range;
     if (this._busy.has(key)) return;
     this._busy.add(key);
+    const gen = this._gen;
     const c = this._config;
     const from = now - RANGES[range].ms;
     const rec = { at: now, from: from, to: now, down: [], up: [], downMax: [], upMax: [], note: null };
@@ -553,6 +560,7 @@ class RouterConsoleCard extends HTMLElement {
       rec.note = "statistics unavailable" + (err && (err.message || err.code) ? " — " + (err.message || err.code) : "");
     }
     this._busy.delete(key);
+    if (gen !== this._gen || this.isConnected === false) return;
     this._stats[range] = rec;
     if (this._built) this._paint();
   }

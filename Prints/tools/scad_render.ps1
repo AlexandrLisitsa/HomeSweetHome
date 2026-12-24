@@ -63,7 +63,7 @@ $common = @('--hardwarnings')
 if ($Part) { $common += @('-D', "part=\`"$Part\`"") }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$isAssembly = (-not $Part -and (Select-String -Path $src -Pattern '^\s*part\s*=\s*"assembly"' -Quiet)) -or $Part -eq 'assembly'
+$isAssembly = (-not $Part -and (Select-String -Path $src -Pattern '^\s*part\s*=\s*"assembly"' -Quiet)) -or ($Part -like 'assembly*')
 if (-not $isAssembly) {
   $stl = Join-Path $outDir "$name.stl"
   $mf = Join-Path $outDir "$name.3mf"

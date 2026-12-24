@@ -1,19 +1,21 @@
 # ---------------------------------------------------------------------------
 # Electricity reading to YASNO (@Yasnoonlinebot), once a month, confirmed
-# from the phone
+# from the phone or the global Home Assistant popup
 #
 # On the last day of the month at 21:10 the phone gets the meter's day (T1)
 # and night (T2) registers as Home Assistant counts them
 # (sensor.electricity_meter_register_day / _night, electricity_meter.yaml),
 # rounded DOWN to whole kWh -- YASNO takes "all digits before the comma" --
-# next to what YASNO last has on record. Two buttons:
+# next to what YASNO last has on record. Three buttons:
 #
 #     Submit             sends those two numbers
 #     Correct & submit   a text field: "DAY NIGHT", e.g. "38500 6450"
+#     Later +2h          snoozes the notification for 2 hours
 #
-# Nothing is sent without a button press. The 1st..3rd repeat the ask at
-# 21:10 while nothing has gone in: YASNO takes readings in the last 2 days of
-# a month and the first 3 of the next.
+# Nothing is sent without a button press. On the 1st..3rd, reminders run at
+# 10:10 and 21:10 (plus 18:10 on the 3rd, the last day of YASNO's window),
+# reusing the cached previous readings from .state.json so retries do not
+# re-walk the Telegram bot.
 #
 # The reading goes to YASNO's Telegram bot, driven as the household's own
 # Telegram user by MeterBots (MeterBots/docs/yasno-bot.md), on the same session
@@ -23,17 +25,10 @@
 #                                      /submit, with a 5-minute timeout:
 #                                      walking the bot takes up to a minute.
 #   shell_command.electricity_submit_* /config/electricity/electricity_submit.py:
-#                                      the window, and which month went in.
+#                                      the window, cached previous, and state.
 #
 # The phone is notify.meter_readings, the one-phone group in the git-ignored
 # household_notify.yaml (see gas_submit.yaml for why one).
-#
-# No entities of its own: "already sent this month" lives in
-# /config/electricity/.state.json.
-#
-# secrets.yaml:  yasnobot_token        MeterBots' YASNOBOT_TOKEN
-#                yasnobot_status_url   http://<meterbots-ip>:8770/yasno/bot/status
-#                yasnobot_submit_url   http://<meterbots-ip>:8770/yasno/bot/submit
 #
 # Write-up: HomeAssistant/docs/electricity-reading-submission.md.
 # ---------------------------------------------------------------------------
@@ -58,18 +53,36 @@ shell_command:
   electricity_submit_prepare: "python3 /config/electricity/electricity_submit.py prepare"
   electricity_submit_record: >-
     python3 /config/electricity/electricity_submit.py record {{ day | int }} {{ night | int }}
+    {{ reply | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+  electricity_submit_cache: >-
+    python3 /config/electricity/electricity_submit.py cache {{ day | int }} {{ night | int }}
+    {{ date | default('') | urlencode }}
+  electricity_submit_error: >-
+    python3 /config/electricity/electricity_submit.py error
+    {{ error | default('') | replace('\n', ' ') | truncate(240, true) | urlencode }}
+
+timer:
+  electricity_submit_snooze:
+    name: "Electricity reading snooze"
+    duration: "02:00:00"
+    restore: true
 
 script:
   electricity_submit_ask:
     alias: "Electricity reading — ask on the phone"
     description: >-
-      Reads the day/night registers, asks the bot (dry run) for the last
-      reading, then sends the Submit / Correct notification. Run by hand to
-      re-ask; `force: true` asks even when this month's reading already went in.
+      Reads the day/night registers, fetches or reuses the bot's last reading,
+      then sends the persistent Submit / Correct / Later notification. Run by
+      hand to re-ask; `force: true` asks even when already submitted.
     mode: single
     fields:
       force:
         description: Ask even if this month is already submitted
+        default: false
+        selector:
+          boolean:
+      refresh:
+        description: Query @Yasnoonlinebot again instead of using cached previous readings
         default: false
         selector:
           boolean:
@@ -89,16 +102,50 @@ script:
               data:
                 channel: Electricity meter
                 tag: electricity-submit
+                ttl: 0
+                priority: high
           - stop: "prepare failed"
       - if:
           - condition: template
             value_template: "{{ p.already_submitted and not (force | default(false)) }}"
         then:
           - stop: "already submitted this month"
-      # The bot's dry run: the previous readings, nothing sent.
-      - service: rest_command.yasno_bot_status
-        response_variable: st
-        continue_on_error: true
+      - variables:
+          need_bot: "{{ (p.cached_prev is none) or (force | default(false)) or (refresh | default(false)) }}"
+      - if:
+          - condition: template
+            value_template: "{{ need_bot }}"
+        then:
+          - service: rest_command.yasno_bot_status
+            response_variable: st
+            continue_on_error: true
+          - variables:
+              st_ok: >-
+                {{ st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false)) }}
+              st_error: >-
+                {% if st_ok %}{% elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+                {%- elif st.content is mapping and st.content.error is defined %}Telegram bot: {{ st.content.error }}
+                {%- else %}MeterBots answered {{ st.status }}{% endif %}
+          - if:
+              - condition: template
+                value_template: "{{ st_ok and st.content.previous is mapping and st.content.previous.day is defined }}"
+            then:
+              - service: shell_command.electricity_submit_cache
+                data:
+                  day: "{{ st.content.previous.day | int }}"
+                  night: "{{ st.content.previous.night | int }}"
+                  date: "{{ st.content.previous.date | default('') }}"
+                continue_on_error: true
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ not st_ok }}"
+                then:
+                  - service: shell_command.electricity_submit_error
+                    data:
+                      error: "{{ st_error }}"
+                    continue_on_error: true
       - variables:
           day: >-
             {{ states('sensor.electricity_meter_register_day') | float | round(0, 'floor') | int
@@ -107,13 +154,16 @@ script:
             {{ states('sensor.electricity_meter_register_night') | float | round(0, 'floor') | int
                if states('sensor.electricity_meter_register_night') | is_number else none }}
           bot_ok: >-
-            {{ st is defined and st.status == 200 and st.content is mapping
-               and (st.content.ok | default(false)) }}
+            {{ (not need_bot)
+               or (st is defined and st.status == 200 and st.content is mapping
+                   and (st.content.ok | default(false))) }}
           bot_error: >-
-            {% if bot_ok %}{% elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
+            {% if not need_bot %}
+            {%- elif bot_ok %}
+            {%- elif st is not defined %}MeterBots did not answer, or refused (see the HA log)
             {%- elif st.content is mapping and st.content.error is defined %}Telegram bot: {{ st.content.error }}
             {%- else %}MeterBots answered {{ st.status }}{% endif %}
-          prev: "{{ st.content.previous if bot_ok else {} }}"
+          prev: "{{ st.content.previous if (need_bot and bot_ok) else (p.cached_prev | default({}, true)) }}"
           below: >-
             {{ day is not none and night is not none and prev.day is defined
                and prev.day is not none and prev.night is not none
@@ -133,7 +183,7 @@ script:
             {% elif not p.window_open %}{% set out = out + ['Readings are taken in ' ~ p.window ~ ' only'] %}{% endif %}
             {{ out | join('\n') }}
           message: |-
-            {% if day is not none and night is not none %}Send day {{ day }}, night {{ night }} kWh?{% else %}No counted reading.{% endif %}{% if prev.day is defined and prev.day is not none %} Last on record {{ prev.day }} / {{ prev.night }} ({{ prev.date }}).{% endif %}
+            {% if day is not none and night is not none %}Send day {{ day }}, night {{ night }} kWh?{% else %}No counted reading.{% endif %}{% if prev.day is defined and prev.day is not none %} Last on record {{ prev.day }} / {{ prev.night }}{% if prev.date %} ({{ prev.date }}){% endif %}.{% endif %}
             {%- if p.already_submitted %}
             Already sent this month: {{ p.submitted.day }} / {{ p.submitted.night }}.{% endif %}
             {%- if problems | length %}
@@ -147,18 +197,28 @@ script:
                 'title': 'Correct & submit', 'behavior': 'textInput',
                 'textInputButtonTitle': 'Submit',
                 'textInputPlaceholder': 'DAY NIGHT, whole kWh'} }}
+          snooze_button: "{{ {'action': 'ELEC_SNOOZE_2H', 'title': 'Later +2h'} }}"
           actions: >-
             {{ ([submit_button] if ready else [])
-               + ([edit_button] if (not bot_error and p.window_open) else []) }}
+               + ([edit_button] if (not bot_error and p.window_open) else [])
+               + ([snooze_button] if p.window_open else []) }}
       - service: notify.meter_readings
         data:
-          title: "Electricity reading for {{ p.period }}"
+          title: "{{ 'Last day — ' if (p.urgent | default(false)) else '' }}Electricity reading for {{ p.period }}"
           message: "{{ message }}"
           data:
             channel: Electricity meter
             tag: electricity-submit
             sticky: "true"
+            persistent: true
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=electricity"
             actions: "{{ actions }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
 
   electricity_submit_send:
     alias: "Electricity reading — send to YASNO"
@@ -200,6 +260,10 @@ script:
               data:
                 channel: Electricity meter
                 tag: electricity-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
           - stop: "outside the window"
       # Never twice in one month. The ask checks this, but a send can also
       # come from a second tap on an old notification, or "Try again" after
@@ -224,6 +288,10 @@ script:
               data:
                 channel: Electricity meter
                 tag: electricity-submit
+                persistent: false
+                sticky: "false"
+                ttl: 0
+                priority: high
           - stop: "already submitted this month"
       - service: notify.meter_readings
         data:
@@ -232,6 +300,8 @@ script:
           data:
             channel: Electricity meter
             tag: electricity-submit
+            ttl: 0
+            priority: high
       - service: rest_command.yasno_bot_submit
         data:
           day: "{{ day | int }}"
@@ -251,10 +321,20 @@ script:
           - condition: template
             value_template: "{{ ok }}"
         then:
+          - service: timer.cancel
+            target:
+              entity_id: timer.electricity_submit_snooze
+            continue_on_error: true
           - service: shell_command.electricity_submit_record
             data:
               day: "{{ day | int }}"
               night: "{{ night | int }}"
+              reply: "{{ reply }}"
+            continue_on_error: true
+        else:
+          - service: shell_command.electricity_submit_error
+            data:
+              error: "{{ error }}"
             continue_on_error: true
       - service: notify.meter_readings
         data:
@@ -263,31 +343,48 @@ script:
           data:
             channel: Electricity meter
             tag: electricity-submit
+            persistent: false
+            sticky: "false"
+            ttl: 0
+            priority: high
+            clickAction: "/dashboard-home?meter_popup=electricity"
             actions: >-
-              {{ [] if ok else [{'action': 'ELEC_REASK', 'title': 'Try again'}] }}
+              {{ [] if ok else [{'action': 'ELEC_REASK', 'title': 'Try again'}, {'action': 'ELEC_SNOOZE_2H', 'title': 'Later +2h'}] }}
       - service: notify.persistent_notification
         data:
           title: "{{ 'Electricity reading sent' if ok else 'Electricity reading NOT sent' }}"
           message: "{{ ('day ' ~ (day | int) ~ ', night ' ~ (night | int) ~ ' kWh: ' ~ reply) if ok else error }}"
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.meter_readings_status
+        continue_on_error: true
 
 automation:
   - id: electricity_submit_monthly
     alias: "Electricity reading — monthly ask"
     description: >-
-      21:00 on the last day of the month, again on the 1st-3rd while nothing
-      has been sent (the script stops by itself once this month's reading
-      went in).
+      21:10 on the last day of the month, 10:10 and 21:10 on the 1st-3rd (plus
+      18:10 on the 3rd, the final day) while nothing has been sent.
     mode: single
     trigger:
-      # 21:10, not 21:00: on the 1st-3rd the gas ask runs at 21:00 too, and
-      # both walk a bot through the one Telegram session in MeterBots, one at
-      # a time, so the second would wait out the first and tie up its threads.
+      # Staggered 10 min after gas (10:00 / 18:00 / 21:00) so both never walk
+      # the shared Telegram session in MeterBots at the same time.
+      - platform: time
+        at: "10:10:00"
+        id: morning
+      - platform: time
+        at: "18:10:00"
+        id: final
       - platform: time
         at: "21:10:00"
+        id: evening
     condition:
       - condition: template
         value_template: >-
-          {{ now().day in [1, 2, 3] or (now() + timedelta(days=1)).day == 1 }}
+          {% set tid = trigger.id if trigger is defined and trigger.id is defined else 'evening' %}
+          {%- if tid == 'morning' %}{{ now().day in [1, 2, 3] }}
+          {%- elif tid == 'final' %}{{ now().day == 3 }}
+          {%- else %}{{ now().day in [1, 2, 3] or (now() + timedelta(days=1)).day == 1 }}{% endif %}
     action:
       - service: script.electricity_submit_ask
 
@@ -311,6 +408,7 @@ automation:
               - service: script.electricity_submit_ask
                 data:
                   force: true
+                  refresh: true
           - conditions: "{{ act.startswith('ELEC_SUBMIT_') }}"
             sequence:
               - service: script.electricity_submit_send
@@ -345,9 +443,42 @@ automation:
                       data:
                         channel: Electricity meter
                         tag: electricity-submit
+                        persistent: true
+                        sticky: "true"
+                        ttl: 0
+                        priority: high
                         actions:
                           - action: "{{ act }}"
                             title: "Correct & submit"
                             behavior: textInput
                             textInputButtonTitle: Submit
                             textInputPlaceholder: "DAY NIGHT, whole kWh"
+                          - action: ELEC_SNOOZE_2H
+                            title: "Later +2h"
+          - conditions: "{{ act == 'ELEC_SNOOZE_2H' }}"
+            sequence:
+              - service: timer.start
+                target:
+                  entity_id: timer.electricity_submit_snooze
+                data:
+                  duration: "02:00:00"
+              - service: notify.meter_readings
+                data:
+                  message: clear_notification
+                  data:
+                    tag: electricity-submit
+
+  - id: electricity_submit_snooze_done
+    alias: "Electricity reading — snooze retry"
+    mode: single
+    trigger:
+      - platform: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.electricity_submit_snooze
+    condition:
+      - condition: time
+        after: "09:00:00"
+        before: "22:30:00"
+    action:
+      - service: script.electricity_submit_ask

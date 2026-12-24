@@ -367,6 +367,8 @@ def build_project_settings(
                     settings[k][i] = str(v[0]) if isinstance(v, list) else str(v)
                 elif k in FILAMENT_3X_KEYS and k != "filament_self_index":
                     settings[k][3 * i : 3 * i + 3] = normalize_to_triple(v)
+            if "filament_id" in sys_fil:
+                settings["filament_ids"][i] = str(sys_fil["filament_id"])
         settings["filament_settings_id"][i] = prof
 
         colour = fil.get("colour")
