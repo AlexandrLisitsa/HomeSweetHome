@@ -38,10 +38,10 @@
  */
 
 const CARD = "load-shedding-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "4.4.1";
+const VERSION = "4.4.2";
 
 // Text colours, so the bright variants: they must read at 4.5:1 on the panels.
 const RED = "var(--ls-bad-hi)";
@@ -280,7 +280,8 @@ class LoadSheddingCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._focusTimer = null;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     installFonts();
     this._print = null;
     // Off screen or in a hidden tab: the glow and the step pulses hold still.
@@ -293,7 +294,12 @@ class LoadSheddingCard extends HTMLElement {
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("focusout", () => {
-      if (this._pending) window.setTimeout(() => this._render(true), 0);
+      if (!this._pending) return;
+      if (this._focusTimer) window.clearTimeout(this._focusTimer);
+      this._focusTimer = window.setTimeout(() => {
+        this._focusTimer = null;
+        if (this.isConnected !== false) this._render(true);
+      }, 0);
     });
   }
 
@@ -324,6 +330,7 @@ class LoadSheddingCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
     SHARED.subs.add(this._onShared);
     if (!this._seen && window.IntersectionObserver) {
       this._seen = new window.IntersectionObserver((entries) => {
@@ -340,6 +347,9 @@ class LoadSheddingCard extends HTMLElement {
 
   disconnectedCallback() {
     SHARED.subs.delete(this._onShared);
+    if (this._focusTimer) window.clearTimeout(this._focusTimer);
+    this._focusTimer = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._seen) this._seen.disconnect();
     if (typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisibility);

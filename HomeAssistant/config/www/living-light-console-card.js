@@ -6,10 +6,10 @@
  * 5 lighting presets, quick warmth swatches, fine sliders, and a 100% thermal
  * boost toggle that auto-resets when the lamp turns off.
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "living-light-console-card";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const DEFAULT_CAP = 60;
 const MIN_K = 2000;
 const MAX_K = 6500;
@@ -412,7 +412,7 @@ class LivingLightConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._built = false;
     this._dragPreview = null;
     this._sliderPreview = null;
@@ -446,10 +446,15 @@ class LivingLightConsoleCard extends HTMLElement {
     this._render();
   }
 
+  connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
+  }
+
   disconnectedCallback() {
     this._draggingPad = false;
     this._dragPreview = null;
     this._sliderPreview = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   _state(entityId) {
