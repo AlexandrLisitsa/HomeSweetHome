@@ -1,0 +1,90 @@
+{
+  "title": "Ribbed Vase 200x250 mm Spiral Seamless (PETG)",
+  "model_stem": "ribbed_vase",
+  "project_out": "RibbedVase-P2S-PETG.3mf",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "bed_type": "Textured PEI Plate",
+  "process": "0.20mm Standard @BBL P2S",
+  "filaments": [
+    {
+      "profile": "Bambu PETG Basic @BBL P2S 0.4 nozzle",
+      "colour": "#F2D6CE",
+      "overrides": {
+        "nozzle_temperature": "255",
+        "nozzle_temperature_initial_layer": "250",
+        "textured_plate_temp": "70",
+        "textured_plate_temp_initial_layer": "75",
+        "filament_flow_ratio": "0.93",
+        "filament_max_volumetric_speed": "10",
+        "close_fan_the_first_x_layers": "1",
+        "fan_min_speed": "30",
+        "fan_max_speed": "55",
+        "overhang_fan_speed": "70",
+        "overhang_fan_threshold": "25%",
+        "additional_cooling_fan_speed": "0",
+        "slow_down_layer_time": "6",
+        "filament_retraction_length": "0.7",
+        "filament_retract_before_wipe": "70%",
+        "filament_wipe": "1",
+        "filament_wipe_distance": "1",
+        "filament_z_hop_types": "Slope Lift",
+        "filament_scarf_seam_type": "none",
+        "filament_start_gcode": "; filament start gcode\nG29.1 Z0.03 ; PETG Textured PEI +0.02mm extra Z clearance\n"
+      }
+    }
+  ],
+  "process_overrides": {
+    "spiral_mode": "1",
+    "spiral_mode_smooth": "0",
+    "layer_height": "0.2",
+    "initial_layer_print_height": "0.24",
+    "wall_generator": "classic",
+    "wall_loops": "1",
+    "line_width": "0.8",
+    "outer_wall_line_width": "0.8",
+    "inner_wall_line_width": "0.8",
+    "initial_layer_line_width": "0.8",
+    "initial_layer_infill_line_width": "0.8",
+    "internal_solid_infill_line_width": "0.8",
+    "top_surface_line_width": "0.8",
+    "initial_layer_speed": "30",
+    "initial_layer_infill_speed": "35",
+    "initial_layer_flow_ratio": "0.96",
+    "outer_wall_speed": "65",
+    "internal_solid_infill_speed": "55",
+    "top_surface_speed": "55",
+    "gap_infill_speed": "55",
+    "sparse_infill_density": "0%",
+    "bottom_surface_pattern": "concentric",
+    "internal_solid_infill_pattern": "monotonic",
+    "top_surface_pattern": "monotonic",
+    "bottom_shell_layers": "8",
+    "bottom_shell_thickness": "1.64",
+    "top_shell_layers": "0",
+    "top_shell_thickness": "0",
+    "ensure_vertical_shell_thickness": "disabled",
+    "infill_wall_overlap": "12%",
+    "seam_position": "back",
+    "seam_slope_type": "none",
+    "override_filament_scarf_seam_setting": "0",
+    "enable_arc_fitting": "0",
+    "overhang_2_4_speed": "65",
+    "brim_type": "no_brim",
+    "brim_width": "0"
+  },
+  "parts": {
+    "vase": {
+      "preserve_bed_xy": false,
+      "extruder": 1,
+      "plate_name": "1 Ribbed vase 200x250 mm Spiral (PETG)"
+    }
+  },
+  "project_plates": [
+    {
+      "name": "1 Ribbed vase 200x250 mm Spiral (PETG)",
+      "items": [
+        { "part": "vase", "bed_xy": [128, 128] }
+      ]
+    }
+  ]
+}
