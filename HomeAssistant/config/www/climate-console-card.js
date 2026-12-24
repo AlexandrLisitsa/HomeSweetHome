@@ -91,10 +91,10 @@
  */
 
 const CARD = "climate-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
@@ -1362,7 +1362,8 @@ class ClimateConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._hass = null;
     this._config = null;
     this._built = false;
@@ -1473,13 +1474,22 @@ class ClimateConsoleCard extends HTMLElement {
     // Cheap and idempotent. Done here as well as at module load because a
     // module can be evaluated before <head> exists.
     installFonts();
+    if (this._tipCtl) this._tipCtl.connect();
     if (!this._timer) this._timer = window.setInterval(() => this._tick(), 30000);
     this._fxWire();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewTimer) window.clearTimeout(this._viewTimer);
+    this._viewTimer = null;
+    Object.keys(this._resend || {}).forEach((ent) => {
+      window.clearTimeout(this._resend[ent]);
+      delete this._resend[ent];
+    });
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
   }
@@ -2457,7 +2467,8 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _tick() {
-    if (!this._built) return;
+    if (!this._built || this.isConnected === false) return;
+    if (typeof document !== "undefined" && document.hidden) return;
     // The recorder backstop. `set hass` carries every live number already;
     // this only heals a window whose TTL has run out, and _inflight keeps a
     // slow reply from being asked for twice.
@@ -4587,7 +4598,7 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _refreshCharts() {
-    if (!this._hass) return;
+    if (!this._hass || this.isConnected === false) return;
     const v = this._view;
     let start, now, cap, ttl, keyOf;
 
@@ -4678,7 +4689,9 @@ class ClimateConsoleCard extends HTMLElement {
       });
     }
 
+    const gen = this._gen;
     Promise.all(jobs).then(() => {
+      if (gen !== this._gen || this.isConnected === false) return;
       if (!this._built || this._token !== token) return;
       this._drawCharts();
       // The room cards' min/max reads the "today" windows fetched above.

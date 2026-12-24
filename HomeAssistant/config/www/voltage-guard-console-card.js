@@ -8,10 +8,10 @@
  *   type: custom:voltage-guard-console-card
  *   device: freezer | fridge
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "voltage-guard-console-card";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const GAUGE_MIN = 160;
 const GAUGE_MAX = 260;
 
@@ -536,7 +536,7 @@ class VoltageGuardConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._built = false;
     this._drawerOpen = false;
     this._confirmOffUntil = 0;
@@ -568,9 +568,15 @@ class VoltageGuardConsoleCard extends HTMLElement {
     this._render();
   }
 
+  connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
+    if (this._hass && this._config) this._render();
+  }
+
   disconnectedCallback() {
     this._stopTicker();
     this._clearConfirm();
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   _stopTicker() {

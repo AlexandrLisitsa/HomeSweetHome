@@ -82,7 +82,7 @@
 
 const CARD = "p2s-printer-console-card";
 const VERSION = "0.14.0";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const STATUSES = ["idle", "prepare", "running", "pause", "finish", "failed", "offline"];
 const PRINTING = ["prepare", "running", "pause"];
@@ -1475,7 +1475,8 @@ class P2sPrinterConsoleCard extends HTMLElement {
     this._photo = false; // the box holds the photo scene (art: photo, renders found)
     this._cover = null; // the plate image's opaque box: { key, W, H, box: [x, y, w, h] }
     this._coverKey = null;
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape" && this._tlOpen) {
@@ -1524,12 +1525,19 @@ class P2sPrinterConsoleCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
     if (this._r && this._camWanted) this._mountCamera(this._camMode || this._config.camera_view);
   }
 
   disconnectedCallback() {
-    this._stopStill();
+    this._gen += 1;
+    const want = this._camWanted;
+    const mode = this._camMode;
+    this._unmountCamera();
+    this._camWanted = want;
+    this._camMode = mode;
     this._closeTimelapses();
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   getCardSize() { return 12; }
@@ -1887,7 +1895,9 @@ class P2sPrinterConsoleCard extends HTMLElement {
     const want = this._config.art === "photo";
     if (!want && this._photo) this._fillPrinterBox(PRINTER_SVG, false);
     if (!want) return;
+    const gen = this._gen;
     bambuArt().then((a) => {
+      if (gen !== this._gen || this.isConnected === false) return;
       if (this._config.art !== "photo" || !this._r || this._photo) return;
       this._fillPrinterBox(photoSvg(a), true);
     }, () => { /* keep the line drawing */ });
@@ -2128,7 +2138,9 @@ class P2sPrinterConsoleCard extends HTMLElement {
         r.badge.classList.toggle("live", true);
         text(r.badgev, "Live");
         setAttrs(r.cambox, { "data-tip": tip("Camera", camMode === "live" ? "LIVE" : "10S STILL", HELP.camera) });
-        this._mountCamera(camMode);
+        this._camWanted = true;
+        this._camMode = camMode;
+        if (this.isConnected !== false) this._mountCamera(camMode);
       } else if (showIdlePhoto) {
         r.plateimg.hidden = true;
         r.cammsg.hidden = true;
@@ -2776,12 +2788,14 @@ class P2sPrinterConsoleCard extends HTMLElement {
     if (this._camPending || typeof window.loadCardHelpers !== "function") return;
     const cfg = { type: "picture-entity", entity: this._config.camera, camera_view: "live",
       show_name: false, show_state: false };
+    const gen = this._gen;
     this._camPending = window.loadCardHelpers().then((h) => {
       this._camPending = null;
+      if (!this._camWanted || this._camMode !== "live" || gen !== this._gen || this.isConnected === false) return;
       const el = h.createCardElement(cfg);
       el.hass = this._hass;
       this._camCard = el;
-      if (this._camWanted && this._camMode === "live") r.livecard.appendChild(el);
+      r.livecard.appendChild(el);
     }).catch(() => { this._camPending = null; });
   }
 
