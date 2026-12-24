@@ -10,6 +10,7 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 |---|---|---|---|
 | Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
 | Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
+| Portal Gun | Unified 15-plate Portal Gun kit (Plates 1–13 untouched, Plate 14: `3×` claw with welded `Ø2.15 mm` bores & gussets, Plate 15: cable socket widened to `Ø6.20 × 6.50 mm`, per-object `0.12 mm` HQ PETG) | [`PortalGun/portal_gun_claw.scad`](PortalGun/portal_gun_claw.scad), [`PortalGun/portal_gun_cable_socket.scad`](PortalGun/portal_gun_cable_socket.scad) | [docs/portal-gun.md](docs/portal-gun.md) |
 
 ## Layout
 
@@ -46,3 +47,4 @@ Prints/
 
 - [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
 - [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning
+- [docs/portal-gun.md](docs/portal-gun.md): unified 15-plate Portal Gun project (Plates 1–13 original, Plate 14 welded `Ø2.15 mm` claws with gussets, Plate 15 `Ø6.20 × 6.50 mm` bed-aligned cable socket)
