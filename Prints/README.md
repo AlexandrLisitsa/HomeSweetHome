@@ -15,6 +15,7 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 | Spool desiccant | Perforated silica gel canisters with flush screw-in lids (`Ø51.0 × 57.6 mm` compact & `Ø54.0 × 64.0 mm` SUNLU Gen 3) | [`SpoolDesiccant/spool_desiccant.scad`](SpoolDesiccant/spool_desiccant.scad) | [docs/spool-desiccant.md](docs/spool-desiccant.md) |
 | Portal Gun | Unified 15-plate Portal Gun kit (Plates 1–13 untouched, Plate 14: `3×` claw with welded `Ø2.15 mm` bores & gussets, Plate 15: cable socket widened to `Ø6.20 × 6.50 mm`, per-object `0.12 mm` HQ PETG) | [`PortalGun/portal_gun_claw.scad`](PortalGun/portal_gun_claw.scad), [`PortalGun/portal_gun_cable_socket.scad`](PortalGun/portal_gun_cable_socket.scad) | [docs/portal-gun.md](docs/portal-gun.md) |
 | Trash box | Parametric white PETG desktop boxes (\150\ & \100 mm\) with cellular hollow walls and flush recessed lid with blind 1-finger pull pocket | [\TrashBox/trash_box.scad\](TrashBox/trash_box.scad) | [docs/trash-box.md](docs/trash-box.md) |
+| Zigbee dongle case | Vertical slide-in PLA cabinet-wall holster for the SONOFF \ZBDongle-P\ (3M VHB tape mount, open USB bottom slot, vented & solid variants + fit coupons) | [\ZigbeeDongleCase/zigbee_dongle_case.scad\](ZigbeeDongleCase/zigbee_dongle_case.scad) | [docs/zigbee-dongle-case.md](docs/zigbee-dongle-case.md) |
 
 ## Layout
 
@@ -56,3 +57,4 @@ Prints/
 - [docs/spool-desiccant.md](docs/spool-desiccant.md): the spool desiccant canisters (`51×57.6` and SUNLU `54×64`), P2S PLA plates, tuning
 - [docs/portal-gun.md](docs/portal-gun.md): unified 15-plate Portal Gun project (Plates 1–13 original, Plate 14 welded `Ø2.15 mm` claws with gussets, Plate 15 `Ø6.20 × 6.50 mm` bed-aligned cable socket)
 - [docs/trash-box.md](docs/trash-box.md): the cellular-wall trash boxes, flush lid & blind pull pocket, 4-plate P2S PETG project
+- [docs/zigbee-dongle-case.md](docs/zigbee-dongle-case.md): the SONOFF \ZBDongle-P\ cabinet-wall holster, fit coupons, P2S PLA plates, mounting & tuning
