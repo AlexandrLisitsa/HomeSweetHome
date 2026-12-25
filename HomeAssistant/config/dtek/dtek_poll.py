@@ -713,6 +713,35 @@ def dark_windows(slots, now):
     return out
 
 
+def carry_midnight_start(windows, first_day_start, prev_windows):
+    """Keep the real start of a running window after midnight drops yesterday.
+
+    Once fact.data or YASNO rolls over past midnight, yesterday disappears, so
+    an outage that started the previous evening (e.g. 22:00-02:00) comes back
+    from dark_windows() as 00:00-02:00. To dtek_schedule_changed that looks
+    like one window cancelled and a new one added, even though nothing changed.
+    """
+    if not windows or not prev_windows:
+        return windows
+    target = first_day_start.isoformat()
+    carried_start = None
+    for pair in prev_windows:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            continue
+        try:
+            old_start = datetime.fromisoformat(pair[0])
+            old_end = datetime.fromisoformat(pair[1])
+        except (TypeError, ValueError):
+            continue
+        if old_start < first_day_start < old_end:
+            carried_start = pair[0]
+            break
+    if not carried_start:
+        return windows
+    return [[carried_start, end] if start == target else [start, end]
+            for start, end in windows]
+
+
 # Time FIRST is what getHomeNum actually sends ("11:05 29.09.2026", captured in
 # tools/fixtures/dtek_emergency_20260929.json). Parsing only the date-first
 # shape turned a live emergency outage into outage_start/_end = null without a
@@ -892,7 +921,7 @@ def build_all_queues(fact, preset, now, week_ok, is_cek):
     return out
 
 
-def resolve(entry, answer, fact, preset, now):
+def resolve(entry, answer, fact, preset, now, prev_windows=None):
     """Turn one getHomeNum entry plus the current fact/preset into the payload."""
     queues = [q for q in (entry.get("sub_type_reason") or []) if q]
     names = (preset or {}).get("sch_names") or {}
@@ -976,6 +1005,11 @@ def resolve(entry, answer, fact, preset, now):
     if today_idx is not None and states[today_idx]:
         now_state = states[today_idx][now.hour]
 
+    windows = dark_windows(slots, now)
+    if dates and dates[0] >= now.date():
+        first_day_start = datetime.combine(dates[0], dtime.min, tzinfo=KYIV)
+        windows = carry_midnight_start(windows, first_day_start, prev_windows)
+
     out.update(
         schedule_in_effect=True,
         now_state=now_state,
@@ -984,7 +1018,7 @@ def resolve(entry, answer, fact, preset, now):
         if today_idx is not None and today_idx + 1 < len(states) else None,
         next_outage_start=next_off.isoformat() if next_off else None,
         next_outage_end=next_on.isoformat() if next_on else None,
-        windows=dark_windows(slots, now),
+        windows=windows,
     )
     return out
 
@@ -1655,6 +1689,11 @@ def apply_yasno(payload, cache, now, city=None, street=None, house=None):
             slots.sort()
             next_off, next_on = find_edges(slots, now)
             sched_active = bool(today_states or tmrw_states)
+            windows = dark_windows(slots, now)
+            prev_windows = cache.get("last_windows") or (cache.get("last_good") or {}).get("windows")
+            if today_states:
+                first_day_start = datetime.combine(now.date(), dtime.min, tzinfo=KYIV)
+                windows = carry_midnight_start(windows, first_day_start, prev_windows)
             payload.update(
                 schedule_in_effect=sched_active,
                 schedule_visible=sched_active,
@@ -1663,7 +1702,7 @@ def apply_yasno(payload, cache, now, city=None, street=None, house=None):
                 tomorrow=encode_day(tmrw_states) if tmrw_states else None,
                 next_outage_start=next_off.isoformat() if next_off else None,
                 next_outage_end=next_on.isoformat() if next_on else None,
-                windows=dark_windows(slots, now),
+                windows=windows,
                 schedule_source="yasno",
             )
             upd_dt = parse_iso(verdict.get("yasno_updated_on"))
@@ -1693,6 +1732,8 @@ def apply_yasno(payload, cache, now, city=None, street=None, house=None):
     payload["warnings"] = [w for w in payload.get("warnings") or []
                            if not w.startswith("yasno:")] + list(
                                verdict.get("yasno_warnings") or [])
+    if payload.get("windows") is not None:
+        cache["last_windows"] = payload["windows"]
     return payload
 
 
@@ -1860,7 +1901,9 @@ def poll(cache):
     refresh_schedule(session)
 
     now = datetime.now(KYIV).replace(microsecond=0)
-    payload = resolve(entry, answer, session.fact, session.preset, now)
+    prev = cache.get("last_good") or {}
+    payload = resolve(entry, answer, session.fact, session.preset, now,
+                      prev_windows=cache.get("last_windows") or prev.get("windows"))
     # The address DTEK matched, so the dashboard can say which building this
     # schedule is for. Published from here rather than typed into the Lovelace
     # card, because dashboards/ IS committed and secrets.yaml deliberately is
@@ -1907,7 +1950,6 @@ def poll(cache):
                    banner_emergency=bool(banner.get("emergency")),
                    banner_checked_at=cache.get("banner_checked_at"))
 
-    prev = cache.get("last_good") or {}
     # last_good also carries YASNO's warnings (apply_yasno() adds them after
     # this); they have their own captures, so they must not trigger DTEK's.
     prev_warnings = [w for w in prev.get("warnings") or []
