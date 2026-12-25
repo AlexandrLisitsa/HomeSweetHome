@@ -1429,6 +1429,11 @@ group = "living cct lamp: ";
     /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.0";$/m.test(src));
   check("floorplan-card interpolates CARD_MODAL_CSS", src.includes("${CARD_MODAL_CSS}"));
   check("floorplan-card defines no shrunken .compact dialog", !/dialog\.panel\.compact/.test(src));
+  check("floorplan-card defines no .stage.panel-open isolation rule", !/\.stage\.panel-open\b/.test(src));
+  const stageCss = /\n\.stage \{([^}]*)\}/.exec(src);
+  check(".stage creates no stacking context (no transform/filter/isolation/z-index)",
+    !!stageCss && !/\b(transform|filter|isolation|z-index|will-change)\b/.test(stageCss[1]),
+    stageCss ? stageCss[1] : "missing .stage rule");
   check("dashboard_home.json contains no panel_compact", !JSON.stringify(CFG).includes("panel_compact"));
 
   const L = loadCard("floorplan-card.js");
@@ -1447,7 +1452,11 @@ group = "living cct lamp: ";
     !!rDlg && rDlg.classList.contains("cm-dialog") && !rDlg.classList.contains("compact")
       && !!rLeft && rLeft.children[0].classList.contains("panel-close")
       && rLeft.children[1].classList.contains("cm-head-sep"));
+  check(".stage does not get panel-open class while modal is open",
+    !card._stage.classList.contains("panel-open"));
   card._closePanel();
+  check(".stage does not have panel-open class after modal closes",
+    !card._stage.classList.contains("panel-open"));
 
   const climateDev = card._devices.find((x) => x.cfg.panel === "climate-console-card");
   fire(climateDev.btn, "pointerdown", { button: 0 });

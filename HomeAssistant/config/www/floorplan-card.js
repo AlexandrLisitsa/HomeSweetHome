@@ -183,7 +183,7 @@ import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
 import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
 
-const VERSION = "1.36.2";
+const VERSION = "1.36.3";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1075,13 +1075,11 @@ class FloorplanCard extends HTMLElement {
       onClose: () => {
         if (this._panel === ctrl) {
           this._panel = null;
-          if (this._stage) this._stage.classList.remove("panel-open");
           this._pause();
         }
       },
     });
     this._panel = ctrl;
-    if (this._stage) this._stage.classList.add("panel-open");
     this._pause();
   }
 
@@ -1089,7 +1087,6 @@ class FloorplanCard extends HTMLElement {
     const P = this._panel;
     if (!P) return;
     this._panel = null;
-    if (this._stage) this._stage.classList.remove("panel-open");
     P.close();
     this._pause();
   }
@@ -2103,6 +2100,8 @@ ha-card.outage {
 }
 ${CARD_LAYOUT_CSS}
 ${CARD_WEATHER_CSS}
+/* Never set transform, filter, or isolation on .stage: mix-blend-mode: plus-lighter
+   lamp overlays must blend directly against ha-card without painting a black box. */
 .stage {
   --ar: 1.4928;
   position: relative;
@@ -2114,9 +2113,7 @@ ${CARD_WEATHER_CSS}
   margin: 0 auto;
   user-select: none;
   -webkit-user-select: none;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
-.stage.panel-open { transform: scale(1.025); filter: blur(5px) brightness(0.65); }
 .narrow .stage { width: 100%; }
 .plane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 /* Off screen or in a hidden tab: every loop holds where it is. */
@@ -2314,8 +2311,7 @@ ${CARD_MODAL_CSS}
 .narrow:not(.zoomed) .spot.presence .ripple { top: 12px; width: 24px; height: 24px; margin: -12px 0 0 -12px; }
 .narrow:not(.zoomed) .bloom { top: 12px; }
 @media (prefers-reduced-motion: reduce) {
-  .stage, .stage.panel-open, dialog.panel, .lamp, .badge, .panel-close, .panel-tab, .quick-link { transition: none; }
-  .stage.panel-open { transform: none; }
+  dialog.panel, .lamp, .badge, .panel-close, .panel-tab, .quick-link { transition: none; }
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }
