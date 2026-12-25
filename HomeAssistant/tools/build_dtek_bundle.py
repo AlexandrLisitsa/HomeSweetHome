@@ -25,7 +25,8 @@ What goes in, all from this checkout:
   config/packages/dtek_map_refresh.yaml portable cut: daily 04:30 refresh,
                                        without notify.household alert rules
   config/www/dtek-shutdowns-card.js    verbatim, plus card-tip.js,
-                                       dtek-map-data.json, and exact FONTS
+                                       card-modal.js, dtek-map-data.json,
+                                       and exact FONTS
   tools/dtek_bundle/*                  the installer, the dashboard, the guides
 
 The payload is checksummed in bundle.json and install.sh verifies it on the
@@ -175,6 +176,7 @@ def card_files():
     files = {
         "www/dtek-shutdowns-card.js": CARD,
         "www/card-tip.js": CONFIG / "www" / "card-tip.js",
+        "www/card-modal.js": CONFIG / "www" / "card-modal.js",
         "www/dtek-map-data.json": MAP_DATA,
         "www/fonts/OFL.txt": CONFIG / "www" / "fonts" / "OFL.txt",
     }

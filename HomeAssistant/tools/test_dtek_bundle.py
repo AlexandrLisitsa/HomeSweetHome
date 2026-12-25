@@ -89,6 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shipped = {k[len("www/fonts/"):] for k in files if k.startswith("www/fonts/") and k.endswith(".woff2")}
     ok("exactly the fonts the card loads", fonts == shipped, (fonts ^ shipped))
     ok("card-tip.js, which the card imports", "www/card-tip.js" in files)
+    ok("card-modal.js, which the card imports", "www/card-modal.js" in files)
     ok("map data shipped and valid",
        "www/dtek-map-data.json" in files
        and len(json.loads(files["www/dtek-map-data.json"]).get("hromadas") or []) > 0)

@@ -9,7 +9,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "living-light-console-card";
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const DEFAULT_CAP = 60;
 const MIN_K = 2000;
 const MAX_K = 6500;
@@ -98,7 +98,6 @@ const STYLE = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding-right: 34px;
     margin-bottom: 14px;
   }
   .title-wrap { min-width: 0; }

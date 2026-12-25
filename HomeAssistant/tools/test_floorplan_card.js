@@ -1154,8 +1154,9 @@ group = "purifier: ";
   check("purifier airflow defines #fp-pur-grad linearGradient", !!grad && grad.querySelectorAll("stop").length === 3);
   eq("purifier airflow gradient origin stop tracks poor colour", grad.querySelectorAll("stop")[0].getAttribute("stop-color"), "#F2664A");
 
-  eq("purifier panel uses compact modal card", [pur.panel, pur.panel_compact, pur.panel_config],
-    ["air-purifier-console-card", true, { dashboard: "/dashboard-climate/purifier" }]);
+  eq("purifier panel opens shared climate console config without compact flag",
+    [pur.panel, !!pur.panel_compact, pur.panel_config],
+    ["air-purifier-console-card", false, { dashboard: "/dashboard-climate/purifier" }]);
 
   // Tapping purifier opens compact dialog.panel containing air-purifier-console-card, and close-panel closes it
   const SL = loadCard("floorplan-card.js");
@@ -1303,7 +1304,7 @@ group = "living cct lamp: ";
   check("dashboard living ceiling light config exists with dual overlay, cap & panel",
     !!ceilCfg && !!ceilCfg.overlay_cool && ceilCfg.cap_pct === 60
     && ceilCfg.boost_entity === "input_boolean.living_room_light_boost"
-    && ceilCfg.panel === "living-light-console-card" && ceilCfg.panel_compact === true);
+    && ceilCfg.panel === "living-light-console-card" && !ceilCfg.panel_compact);
 
   const ceilOf = (r) => r.card._lights.find((x) => x.cfg.entity === ceilCfg.entity);
   const cctStates = (pct, kelvin, boost = "off") => ({
@@ -1400,9 +1401,10 @@ group = "living cct lamp: ";
     fire(mHold.item.btn, "pointerup");
     const dlg = mHold.card.shadowRoot.querySelector("dialog.panel");
     const panelEl = dlg && dlg.querySelector(ceilCfg.panel);
-    eq("hold opens compact living-light-console-card modal",
-      [!!dlg && dlg.classList.contains("compact"), !!panelEl, panelEl && panelEl.configs, mHold.hass.calls.length],
-      [true, true, [ceilCfg.panel_config], 0]);
+    const hLeft = dlg && dlg.querySelector(".panel-head .panel-head-left");
+    eq("hold opens fullscreen living-light-console-card modal with left close button",
+      [!!dlg && !dlg.classList.contains("compact"), !!hLeft && hLeft.children[0].classList.contains("panel-close"), !!panelEl, panelEl && panelEl.configs, mHold.hass.calls.length],
+      [true, true, true, [ceilCfg.panel_config], 0]);
     mHold.card.disconnectedCallback();
 
     const mRow = mountPanel();
@@ -1412,6 +1414,96 @@ group = "living cct lamp: ";
       !!dlgRow && !!dlgRow.querySelector(ceilCfg.panel));
     mRow.card.disconnectedCallback();
   }
+}
+
+/* --- shared fullscreen modal wrapper (card-modal.js) ----------------------- */
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-modal.js",
+    /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.0";$/m.test(src));
+  check("floorplan-card interpolates CARD_MODAL_CSS", src.includes("${CARD_MODAL_CSS}"));
+  check("floorplan-card defines no shrunken .compact dialog", !/dialog\.panel\.compact/.test(src));
+  check("dashboard_home.json contains no panel_compact", !JSON.stringify(CFG).includes("panel_compact"));
+
+  const L = loadCard("floorplan-card.js");
+  L.sandbox.window.customElements = { get: (t) => (t === "router-console-card" || t === "climate-console-card" ? class {} : undefined) };
+  const card = new L.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  L.flushTimers();
+
+  const routerDev = card._devices.find((x) => x.cfg.panel === "router-console-card");
+  fire(routerDev.btn, "pointerdown", { button: 0 });
+  fire(routerDev.btn, "pointerup", {});
+  const rDlg = card.shadowRoot.querySelector("dialog.panel");
+  const rLeft = rDlg && rDlg.querySelector(".panel-head .panel-head-left");
+  check("non-tabbed modal opens fullscreen with .panel-head and left .panel-close",
+    !!rDlg && rDlg.classList.contains("cm-dialog") && !rDlg.classList.contains("compact")
+      && !!rLeft && rLeft.children[0].classList.contains("panel-close")
+      && rLeft.children[1].classList.contains("cm-head-sep"));
+  card._closePanel();
+
+  const climateDev = card._devices.find((x) => x.cfg.panel === "climate-console-card");
+  fire(climateDev.btn, "pointerdown", { button: 0 });
+  fire(climateDev.btn, "pointerup", {});
+  const cDlg = card.shadowRoot.querySelector("dialog.panel");
+  const cLeft = cDlg && cDlg.querySelector(".panel-head .panel-head-left");
+  check("tabbed climate modal opens fullscreen with left .panel-close",
+    !!cDlg && cDlg.classList.contains("tabbed") && cDlg.classList.contains("cm-dialog")
+      && !cDlg.classList.contains("compact")
+      && !!cLeft && cLeft.children[0].classList.contains("panel-close")
+      && cLeft.children[1].classList.contains("cm-head-sep"));
+  card.disconnectedCallback();
+}
+
+/* --- split two-layer toolbar wrapper (card-layout.js) ---------------------- */
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-layout.js",
+    /^import \{ CARD_LAYOUT_CSS, createToolbarSplitLayout \} from "\.\/card-layout\.js\?v=1\.0\.1";$/m.test(src));
+  check("floorplan-card interpolates CARD_LAYOUT_CSS", src.includes("${CARD_LAYOUT_CSS}"));
+  const topBarCss = /\n\.top-bar \{([^}]*)\}/.exec(src);
+  check(".top-bar is not position: absolute",
+    !!topBarCss && !/position:\s*absolute/.test(topBarCss[1]));
+
+  const L = loadCard("floorplan-card.js");
+  const card = new L.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  L.flushTimers();
+  const shell = card.shadowRoot.querySelector(".cl-shell");
+  const toolbar = shell && shell.querySelector(".cl-toolbar.top-bar");
+  const content = shell && shell.querySelector(".cl-content.stage-layer");
+  const stage = content && content.querySelector(".stage");
+  check("split layout separates .top-bar and .stage into independent sibling layers",
+    !!shell && !!toolbar && !!content && !!stage
+      && shell.children[0] === toolbar
+      && shell.children[1] === content
+      && !stage.querySelector(".top-bar"));
+  check("quick-links live inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".quick-links"));
+  check("status chip lives inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".status"));
+  check("toolbar is visible when links exist", !toolbar.classList.contains("cl-empty"));
+  card.disconnectedCallback();
+
+  // Config without links: toolbar collapses when status is hidden and expands when shown.
+  const noLinksCfg = JSON.parse(JSON.stringify(CFG));
+  delete noLinksCfg.links;
+  const L2 = loadCard("floorplan-card.js");
+  const c2 = new L2.Card();
+  c2.setConfig(noLinksCfg);
+  c2.hass = mkHass(house({}));
+  L2.flushTimers();
+  const tb2 = c2.shadowRoot.querySelector(".cl-toolbar.top-bar");
+  const sh2 = c2.shadowRoot.querySelector(".cl-shell");
+  eq("no links + hidden status collapses toolbar",
+    [tb2.classList.contains("cl-empty"), sh2.classList.contains("cl-toolbar-empty")],
+    [true, true]);
+  c2.hass = mkHass(house({ [P.down]: S("on", {}), [P.runtime]: S("3.4", {}) }));
+  L2.flushTimers();
+  eq("no links + visible status chip expands toolbar",
+    [tb2.classList.contains("cl-empty"), sh2.classList.contains("cl-toolbar-empty")],
+    [false, false]);
+  c2.disconnectedCallback();
 }
 
 /* --- report ---------------------------------------------------------------- */

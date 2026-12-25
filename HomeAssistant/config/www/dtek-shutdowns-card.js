@@ -45,8 +45,9 @@
 
 const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.1";
+import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
 
-const VERSION = "2.20.6";
+const VERSION = "2.21.0";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1948,7 +1949,7 @@ class DtekShutdownsCard extends HTMLElement {
     if (this._shell) return this._shell;
     this.shadowRoot.innerHTML = "<style>" + STYLE + "</style>"
       + '<div class="wrap"></div>'
-      + '<div class="lc-modal-backdrop" hidden></div>'
+      + '<dialog class="cm-dialog lc-modal-backdrop" hidden></dialog>'
       + '<div class="map-hcard" hidden></div>';
     this._shell = {
       wrap: this.shadowRoot.querySelector(".wrap"),
@@ -5034,8 +5035,7 @@ class DtekShutdownsCard extends HTMLElement {
       '<button class="lcm-btn" data-act="lc-prev" aria-label="Previous day"'
       + (dn <= d.minStart ? " disabled" : "") + ">‹ Prev</button>"
       + '<button class="lcm-btn" data-act="lc-next" aria-label="Next day"'
-      + (dn >= d.todayN ? " disabled" : "") + ">Next ›</button>"
-      + '<button class="lcm-btn lcm-x" data-act="lc-close" aria-label="Close modal">×</button>';
+      + (dn >= d.todayN ? " disabled" : "") + ">Next ›</button>";
 
     let bodyHtml;
     let headPill;
@@ -5120,16 +5120,17 @@ class DtekShutdownsCard extends HTMLElement {
         + "<span>No hourly statistics were recorded for this day.</span></div>";
     }
 
-    backdrop.innerHTML =
-      '<div class="lc-modal" role="dialog" aria-modal="true" aria-label="24-hour mains timeline">'
-      + '<div class="lcm-hd">'
-      + '<div class="lcm-title-grp"><span class="lcm-date">' + esc(dayLabel) + "</span>"
-      + headPill + estHtml + "</div>"
-      + '<div class="lcm-nav">' + navHtml + "</div>"
-      + "</div>"
-      + bodyHtml
-      + "</div>";
-    backdrop.hidden = false;
+    backdrop.innerHTML = renderCardModalShell({
+      shellClass: "lc-modal",
+      ariaLabel: "24-hour mains timeline",
+      closeClass: "lcm-x",
+      closeAttrs: 'data-act="lc-close" aria-label="Close modal"',
+      titleHtml: '<div class="lcm-title-grp"><span class="lcm-date">' + esc(dayLabel) + "</span>"
+        + headPill + estHtml + "</div>",
+      actionsHtml: '<div class="lcm-nav">' + navHtml + "</div>",
+      bodyHtml: '<div class="lcm-body-stack">' + bodyHtml + "</div>",
+    });
+    syncModalDialog(backdrop, true, () => this._closeLcModal());
   }
 
   _stepLcModal(delta) {
@@ -5153,7 +5154,7 @@ class DtekShutdownsCard extends HTMLElement {
     this._lcModalSeg = null;
     this._lcHoverSeg = null;
     if (this._shell && this._shell.modal) {
-      this._shell.modal.hidden = true;
+      syncModalDialog(this._shell.modal, false);
       this._shell.modal.innerHTML = "";
     }
   }
@@ -5829,25 +5830,18 @@ svg.lc-svg.hourly { height: ${LC_HR_H}px; }
 .lct-split { font: 500 10.5px/1.3 var(--ds-mono); font-variant-numeric: tabular-nums; color: #D3DAE3; }
 .lct-wins { font: 400 10.5px/1.35 var(--ds-mono); font-variant-numeric: tabular-nums; color: #93A0AF; }
 .lct-est, .lct-hint { font: 400 10px/1.3 var(--ds-mono); color: #8A95A5; }
-/* Large centered 24-hour modal */
+${CARD_MODAL_CSS}
+/* Fullscreen 24-hour modal via shared card-modal.js wrapper */
 .lc-modal-backdrop {
-  position: fixed; inset: 0; z-index: 9998;
-  background: rgba(6, 8, 11, .76);
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px; box-sizing: border-box;
+  --cm-bg: #141920;
+  --cm-text: #F1F4F8;
+  background: #141920;
 }
-.lc-modal-backdrop[hidden] { display: none; }
 .lc-modal {
-  width: min(760px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
-  background: #141920; border: 1px solid #2E3844; border-radius: 14px;
-  padding: 18px 20px; box-sizing: border-box;
   font-family: var(--ds-sans); color: #F1F4F8;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .04);
-  display: flex; flex-direction: column; gap: 14px;
 }
-.lcm-hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
-.lcm-title-grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.lcm-body-stack { display: flex; flex-direction: column; gap: 14px; font-family: var(--ds-sans); color: #F1F4F8; }
+.lcm-title-grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .lcm-date { font: 600 17px/1.25 var(--ds-sans); color: #F1F4F8; }
 .lcm-est { font: 400 11px/1.3 var(--ds-mono); color: #93A0AF; }
 .lcm-nav { display: inline-flex; align-items: center; gap: 6px; }
@@ -5858,7 +5852,6 @@ svg.lc-svg.hourly { height: ${LC_HR_H}px; }
   display: inline-flex; align-items: center; justify-content: center;
   transition: background .12s, border-color .12s, color .12s;
 }
-.lcm-btn.lcm-x { width: 28px; padding: 0; font-size: 15px; }
 .lcm-btn:hover:not(:disabled) { border-color: #4A5A6D; color: #F1F4F8; background: #232B35; }
 .lcm-btn:disabled { opacity: .35; cursor: default; }
 .lcm-btn:focus-visible { outline: 2px solid var(--ds-ok-hi); outline-offset: 2px; }

@@ -14,8 +14,10 @@
  * Admin-only: hidden for non-admin household users.
  */
 
+import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
+
 const TAG = "meter-reading-popup";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const FONT_STYLE_ID = "meter-reading-popup-fonts";
 
 const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, "
@@ -70,16 +72,12 @@ const STYLE = `
 
 * { box-sizing: border-box; }
 
+${CARD_MODAL_CSS}
+
 .backdrop {
-  position: fixed;
-  inset: 0;
+  --cm-bg: var(--mr-panel);
+  --cm-text: var(--mr-text);
   z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(4, 5, 7, 0.72);
-  backdrop-filter: blur(4px);
 }
 
 .backdrop[hidden], .pill[hidden], .toast[hidden] {
@@ -87,21 +85,14 @@ const STYLE = `
 }
 
 .card {
-  width: 100%;
-  max-width: 452px;
-  max-height: 90%;
-  overflow-y: auto;
   background: var(--mr-panel);
   background-image: radial-gradient(500px 260px at 15% -15%, #161922 0%, #0b0c0f 65%);
-  border: 1px solid var(--mr-line2);
-  border-radius: 16px;
-  padding: 18px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68);
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
   color: var(--mr-text);
 }
+
+.mr-title-grp { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mr-tabs-wrap { order: 3; width: 100%; }
+.mr-inner { display: flex; flex-direction: column; gap: 14px; width: 100%; }
 
 .head { display: flex; flex-direction: column; gap: 8px; }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -145,21 +136,7 @@ const STYLE = `
   letter-spacing: -0.01em;
   color: var(--mr-text);
 }
-.close-x {
-  appearance: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--mr-line);
-  background: var(--mr-inner);
-  color: var(--mr-muted);
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  flex: none;
-  font-size: 14px;
-}
-.close-x:hover { border-color: var(--mr-line2); color: var(--mr-text); }
+.close-x { flex: none; }
 
 .tabs {
   display: grid;
@@ -452,8 +429,8 @@ const STYLE = `
 
 .pill {
   position: fixed;
-  right: 16px;
-  bottom: 18px;
+  right: calc(16px + var(--safe-area-inset-right, var(--app-safe-area-inset-right, env(safe-area-inset-right, 0px))));
+  bottom: calc(18px + var(--safe-area-inset-bottom, var(--app-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))));
   z-index: 9998;
   appearance: none;
   border: 1px solid rgba(174, 132, 70, 0.55);
@@ -475,7 +452,7 @@ const STYLE = `
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + var(--safe-area-inset-bottom, var(--app-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))));
   transform: translateX(-50%);
   z-index: 10000;
   background: #141821;
@@ -970,15 +947,17 @@ class MeterReadingPopup extends HTMLElement {
   _render() {
     const root = this._root;
     const hass = this._hass;
+    const prevBackdrop = root.querySelector("#mr-backdrop");
+    if (prevBackdrop) syncModalDialog(prevBackdrop, false);
     if (!hass || !hass.user || hass.user.is_admin !== true) {
-      root.innerHTML = "<style>" + STYLE + "</style><div class=\"backdrop\" id=\"mr-backdrop\" hidden></div><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
+      root.innerHTML = "<style>" + STYLE + "</style><dialog class=\"cm-dialog backdrop\" id=\"mr-backdrop\" hidden></dialog><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
       return;
     }
 
     const { attrs, pending } = this._statusSnapshot();
     const visible = this._visibleTabs(attrs, pending);
     if (visible.length === 0) {
-      root.innerHTML = "<style>" + STYLE + "</style><div class=\"backdrop\" id=\"mr-backdrop\" hidden></div><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
+      root.innerHTML = "<style>" + STYLE + "</style><dialog class=\"cm-dialog backdrop\" id=\"mr-backdrop\" hidden></dialog><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
       return;
     }
 
@@ -1032,31 +1011,30 @@ class MeterReadingPopup extends HTMLElement {
 
     const content = this._renderMeter(active, info, doneInfo, isSending, visible);
 
+    const modalHtml = renderCardModalShell({
+      shellClass: "card",
+      ariaLabelledBy: "mr-title",
+      closeClass: "close-x",
+      closeAttrs: 'data-act="snooze" data-arg="2h" aria-label="Close" title="Snooze for 2 hours"',
+      closeContent: "✕",
+      titleHtml: '<div class="mr-title-grp"><span class="kicker">METER READINGS · ' + esc(info.period || "") + '</span><h2 class="title" id="mr-title">' + esc(title) + "</h2></div>",
+      actionsHtml: '<span class="' + deadlineClass + '">' + esc(deadlineText) + "</span>",
+      tabsHtml: tabsHtml ? '<div class="mr-tabs-wrap">' + tabsHtml + "</div>" : "",
+      bodyHtml: '<div class="mr-inner"><div class="body">' + content.body + '</div><div class="footer">' + content.footer + "</div></div>",
+    });
+
     root.innerHTML = [
       "<style>" + STYLE + "</style>",
-      "<div class=\"backdrop\" id=\"mr-backdrop\"" + (isSnoozed ? " hidden" : "") + ">",
-      "  <div class=\"card\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"mr-title\">",
-      "    <div class=\"head\">",
-      "      <div class=\"top-row\">",
-      "        <span class=\"kicker\">METER READINGS · " + esc(info.period || "") + "</span>",
-      "        <span class=\"" + deadlineClass + "\">" + esc(deadlineText) + "</span>",
-      "      </div>",
-      "      <div class=\"title-row\">",
-      "        <h2 class=\"title\" id=\"mr-title\">" + esc(title) + "</h2>",
-      "        <button type=\"button\" class=\"close-x\" data-act=\"snooze\" data-arg=\"2h\" title=\"Snooze for 2 hours\">✕</button>",
-      "      </div>",
-      tabsHtml,
-      "    </div>",
-      "    <div class=\"body\">" + content.body + "</div>",
-      "    <div class=\"footer\">" + content.footer + "</div>",
-      "  </div>",
-      "</div>",
+      '<dialog class="cm-dialog backdrop" id="mr-backdrop"' + (isSnoozed ? " hidden" : "") + ">",
+      modalHtml,
+      "</dialog>",
       "<button type=\"button\" class=\"pill\" id=\"mr-pill\" data-act=\"reopen\"" + (isSnoozed && pending.length > 0 ? "" : " hidden") + ">",
       "  <span class=\"dot\"></span>",
       "  <span>" + esc(this._pillText(pending)) + "</span>",
       "</button>",
       "<div class=\"toast\" id=\"mr-toast\" hidden></div>",
     ].join("\n");
+    syncModalDialog(root.querySelector("#mr-backdrop"), !isSnoozed, () => this._snooze("2h"));
   }
 
   _snoozeFooterHtml() {

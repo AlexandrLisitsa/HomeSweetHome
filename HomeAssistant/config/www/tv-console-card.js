@@ -1,5 +1,5 @@
 /**
- * TV Console Card (v1.1.0)
+ * TV Console Card (v1.1.1)
  *
  * Fullscreen-capable panel card for Samsung Tizen TV managed by Samstream.
  * - Desktop (>= 860px): widescreen 3-column command center (Remote, Apps,
@@ -14,7 +14,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "tv-console-card";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const DEFAULT_ENTITY = "media_player.living_room_tv_samsung_7_series_43";
 const DEFAULT_PREFIX = "living_room_tv_samsung_7_series_43";
 
@@ -63,7 +63,7 @@ const STYLE = `
     color: var(--tv-ink);
     border: 0;
     border-radius: 0;
-    padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+    padding: max(12px, var(--tv-safe-top, var(--safe-area-inset-top, var(--app-safe-area-inset-top, env(safe-area-inset-top, 0px))))) 14px max(12px, var(--tv-safe-bottom, var(--safe-area-inset-bottom, var(--app-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))));
     box-shadow: none;
     overflow: hidden;
     user-select: none;
@@ -86,7 +86,6 @@ const STYLE = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding-right: 46px;
     margin-bottom: 10px;
     flex: 0 0 auto;
   }

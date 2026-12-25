@@ -8,7 +8,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "motion-console-card";
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 
 const DEFAULTS = {
   tab: "hall",
@@ -88,7 +88,7 @@ const STYLE = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 16px 52px 12px 18px;
+    padding: 16px 18px 12px 18px;
     border-bottom: 1px solid var(--mc-line);
     background: rgba(255, 255, 255, 0.02);
   }
