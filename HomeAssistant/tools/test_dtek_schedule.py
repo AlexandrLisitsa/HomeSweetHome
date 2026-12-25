@@ -462,6 +462,45 @@ r = p.resolve(entry(["GPV3.2"]), {}, fact_from({date(2026, 10, 25): {"GPV3.2": d
 check("DST day: wall clock, offsets as they fall", r["windows"],
       [["2026-10-25T02:00:00+03:00", "2026-10-25T05:00:00+02:00"]])
 
+# Midnight rollover: at 00:03 DTEK/YASNO drop yesterday. A window already
+# running across midnight (23:00-01:00) must keep its real start instead of
+# turning into 00:00-01:00 and firing dtek_schedule_changed.
+prev_day = date(2026, 12, 24)
+new_day = date(2026, 12, 25)
+before_midnight = p.resolve(
+    entry(["GPV3.2"]), {},
+    fact_from({prev_day: {"GPV3.2": day(late)},
+               new_day: {"GPV3.2": day(early)}}),
+    preset, datetime(2026, 12, 24, 23, 58, tzinfo=KYIV))
+check("before midnight: cross-midnight window", before_midnight["windows"],
+      [["2026-12-24T23:00:00+02:00", "2026-12-25T01:00:00+02:00"]])
+after_midnight = p.resolve(
+    entry(["GPV3.2"]), {},
+    fact_from({new_day: {"GPV3.2": day(early)}}),
+    preset, datetime(2026, 12, 25, 0, 3, tzinfo=KYIV),
+    prev_windows=before_midnight["windows"])
+check("after midnight rollover: real start preserved", after_midnight["windows"],
+      before_midnight["windows"])
+# If DTEK genuinely extends the window past midnight, the change stays visible
+# with the original start rather than pretending it started at 00:00.
+extended = ["no", "no"] + ["yes"] * 22
+after_midnight_ext = p.resolve(
+    entry(["GPV3.2"]), {},
+    fact_from({new_day: {"GPV3.2": day(extended)}}),
+    preset, datetime(2026, 12, 25, 0, 3, tzinfo=KYIV),
+    prev_windows=before_midnight["windows"])
+check("after midnight rollover + extended end", after_midnight_ext["windows"],
+      [["2026-12-24T23:00:00+02:00", "2026-12-25T02:00:00+02:00"]])
+# A previous outage that ended AT midnight (not running across it) must not
+# absorb a brand-new 00:00-01:00 outage on the new day.
+after_midnight_new = p.resolve(
+    entry(["GPV3.2"]), {},
+    fact_from({new_day: {"GPV3.2": day(early)}}),
+    preset, datetime(2026, 12, 25, 0, 3, tzinfo=KYIV),
+    prev_windows=[["2026-12-24T23:00:00+02:00", "2026-12-25T00:00:00+02:00"]])
+check("ended at midnight + new 00:00 window stays new", after_midnight_new["windows"],
+      [["2026-12-25T00:00:00+02:00", "2026-12-25T01:00:00+02:00"]])
+
 
 # --- 14. the announcement banner ------------------------------------------
 # Ukrenergo's city-wide emergency outages exist only in the home page's
