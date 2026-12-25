@@ -84,6 +84,12 @@ jobs:
         run: node HomeAssistant/tools/test_card_tooltips.js
       - name: Floor plan card
         run: node HomeAssistant/tools/test_floorplan_card.js
+      - name: Floor plan layout wrapper
+        run: node HomeAssistant/tools/test_card_layout.js
+      - name: Shared fullscreen modal wrapper
+        run: node HomeAssistant/tools/test_card_modal.js
+      - name: Floor plan weather component
+        run: node HomeAssistant/tools/test_card_weather.js
       - name: Living light modal card
         run: node HomeAssistant/tools/test_living_light_card.js
       - name: Air purifier modal card

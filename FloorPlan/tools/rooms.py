@@ -97,6 +97,9 @@ POWER = {
 # elevation fades it in over the night base.
 DAY = {"image": "base_day", "sun": "sun.sun"}
 
+# Outside weather entity shown in the independent toolbar pill and stage ambience.
+WEATHER = "weather.forecast_home_assistant"
+
 # What the dashboard shows, room by room. `spot` is a SPOTS key; a light names its
 # overlay (a LIGHTS key); a device may name a `value` entity to show as its reading.
 # A presence item is a binary_sensor that ripples on the plan while it sees someone.
@@ -152,7 +155,7 @@ ITEMS = [
      "name": "Air purifier", "icon": "mdi:air-purifier",
      "flow": "Air purifier",
      "panel": "air-purifier-console-card", "panel_config": {"dashboard": "/dashboard-climate/purifier"},
-     "panel_compact": True, "dashboard": "/dashboard-climate/purifier"},
+     "dashboard": "/dashboard-climate/purifier"},
     # The 3D printer: unmetered power wire while online; off is p2s_online off.
     {"kind": "printer", "room": "bedroom", "spot": "bedroom_printer", "entity": "sensor.p2s_print_status",
      "name": "3D printer", "icon": "mdi:printer-3d-nozzle", "overlay": "p2s_chamber", "flow": "3D printer P2S",
@@ -183,8 +186,7 @@ ITEMS = [
          "preset_entity": "input_select.living_room_light_preset",
          "preset_script": "living_room_light_apply_preset",
          "cap_pct": 60,
-     },
-     "panel_compact": True},
+     }},
     {"kind": "device", "room": "living", "spot": "living_ac",
      "entity": "climate.daewoo_a_c", "name": "A/C", "icon": "mdi:air-conditioner",
      "flow": "Living room A/C",
@@ -195,8 +197,15 @@ ITEMS = [
      "name": "A/C plug", "icon": "mdi:power-socket-eu"},
     # The TV is a light too: its screen glows blue on the plan while it is on.
     {"kind": "light", "room": "living", "spot": "living_tv", "overlay": "living_tv",
-     "entity": "media_player.samsung_7_series_43_ue43nu7090", "name": "TV", "icon": "mdi:television",
-     "color": [90, 156, 255]},
+     "entity": "media_player.living_room_tv_samsung_7_series_43", "name": "TV", "icon": "mdi:television",
+     "color": [90, 156, 255],
+     "panel": "tv-console-card", "panel_fill": True, "tap_panel": True,
+     "panel_config": {
+         "entity": "media_player.living_room_tv_samsung_7_series_43",
+         "prefix": "living_room_tv_samsung_7_series_43",
+         "name": "Samsung TV · 43\"",
+         "subtitle": "Living room · UE43NU7090 · Samstream",
+     }},
     {"kind": "badge", "room": "living", "spot": "living_climate",
      "entities": ["sensor.0xa4c13858c97f07f8_temperature", "sensor.0xa4c13858c97f07f8_humidity"],
      "panel": "climate-console-card", "panel_config": {"tab": "rooms", "fx": ["tinted_rooms"]},

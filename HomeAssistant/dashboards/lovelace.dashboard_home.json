@@ -16,6 +16,7 @@
               "image": "/local/floorplan/base.png?v=4713f7fc",
               "day_image": "/local/floorplan/base_day.png?v=4fdf66f7",
               "sun": "sun.sun",
+              "weather": "weather.forecast_home_assistant",
               "rooms": [
                 {
                   "id": "kitchen",
