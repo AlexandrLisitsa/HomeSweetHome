@@ -1,7 +1,7 @@
 /**
  * card-tip.js -- the tooltip every custom card in this folder shares.
  *
- *     import { cardTip } from "./card-tip.js?v=1.0.1";
+ *     import { cardTip } from "./card-tip.js?v=1.0.2";
  *     ...
  *     this.attachShadow({ mode: "open" });
  *     cardTip(this, this.shadowRoot);
@@ -32,8 +32,10 @@
  * A native `title` closes the moment its text changes, and line 1 carries a
  * live state that changes every few seconds. So the box lives in
  * document.body -- outside every shadow root, where no card or section can
- * clip it -- and, whenever the card's DOM changes, re-reads the element under
- * the pointer (or the focused one): it stays open and rewrites itself in
+ * clip it -- using `popover="manual"` (`showPopover()`/`hidePopover()`) so it
+ * renders in the browser's top layer above fullscreen `<dialog>` modals opened
+ * with `showModal()`. Whenever the card's DOM changes, it re-reads the element
+ * under the pointer (or the focused one): it stays open and rewrites itself in
  * place, even over a card that redraws itself whole with innerHTML.
  *
  * Behaviour: opens 250 ms after the pointer settles on an element, at once on
@@ -46,7 +48,7 @@
  * and keyboard only: a touch has no hover.
  */
 
-export const VERSION = "1.0.1";
+export const VERSION = "1.0.2";
 
 const ID = "card-tip";
 const OPEN_MS = 250;
@@ -69,7 +71,8 @@ Object.keys(TONES).forEach((t) => TONES[t].forEach((w) => { TONE_OF[w] = t; }));
 /* The design's tokens (MANIFEST.md §8). */
 const CSS = `
 #${ID} {
-  position: fixed; z-index: 9999; pointer-events: none; box-sizing: border-box;
+  position: fixed; inset: auto; margin: 0; overflow: visible; height: auto;
+  z-index: 9999; pointer-events: none; box-sizing: border-box;
   width: max-content; max-width: min(380px, calc(100vw - ${2 * EDGE}px));
   padding: 10px 12px 11px; display: none; flex-direction: column; gap: 6px;
   background: #1A2028; border: 1px solid #2E3844; border-radius: 8px;
@@ -78,6 +81,7 @@ const CSS = `
   color: #E7ECF2; text-align: left; letter-spacing: normal; text-transform: none;
   opacity: 0; transform: translateY(4px); transition: opacity 120ms ease, transform 120ms ease;
 }
+#${ID}::backdrop { display: none; }
 #${ID}.above { transform: translateY(-4px); }
 #${ID}.open { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { #${ID}, #${ID}.above { transition: none; transform: none; } }
@@ -190,7 +194,10 @@ function icon(kind) {
 /** The one box in document.body, built on first use; every card shares it. */
 function box() {
   let b = document.getElementById(ID);
-  if (b) return b;
+  if (b) {
+    if (!b.getAttribute("popover")) b.setAttribute("popover", "manual");
+    return b;
+  }
   if (document.head && !document.getElementById(ID + "-style")) {
     const s = document.createElement("style");
     s.id = ID + "-style";
@@ -200,6 +207,7 @@ function box() {
   b = el("div");
   b.id = ID;
   b.setAttribute("role", "tooltip");
+  b.setAttribute("popover", "manual");
   b._arrow = el("div", "ct-arrow", b);
   const head = el("div", "ct-head", b);
   b._label = el("span", "ct-label", head);
@@ -247,6 +255,36 @@ function fill(b, text) {
   b._noteIcon.tap.style.display = t.noteKind === "tap" ? "" : "none";
   b._noteIcon.rule.style.display = t.noteKind === "tap" ? "none" : "";
   if (b._noteText.textContent !== t.note) b._noteText.textContent = t.note;
+}
+
+function isPopoverOpen(b) {
+  if (typeof b.matches === "function") {
+    try { return b.matches(":popover-open"); } catch (_) {}
+  }
+  return Boolean(b._popOpen);
+}
+
+function showTop(b, repromote) {
+  if (typeof b.showPopover !== "function") return;
+  if (isPopoverOpen(b)) {
+    if (!repromote) return;
+    if (typeof b.hidePopover === "function") {
+      try { b.hidePopover(); } catch (_) {}
+    }
+    b._popOpen = false;
+  }
+  try {
+    b.showPopover();
+    b._popOpen = true;
+  } catch (_) {}
+}
+
+function hideTop(b) {
+  if (typeof b.hidePopover !== "function") return;
+  if (isPopoverOpen(b)) {
+    try { b.hidePopover(); } catch (_) {}
+  }
+  b._popOpen = false;
 }
 
 /** Below the element, arrow on its centre; above when it does not fit. */
@@ -305,6 +343,7 @@ export function cardTip(host, root) {
       b.classList.remove("open");
       b.style.display = "none";
       b.style.minWidth = "";
+      hideTop(b);
     }
   };
   const show = () => {
@@ -313,16 +352,19 @@ export function cardTip(host, root) {
     const t = current();
     if (!t) { close(); return; }
     const b = box();
-    if (!open || b._owner !== host || t !== target) b.style.minWidth = "";
+    const switching = !open || b._owner !== host || t !== target;
+    if (switching) b.style.minWidth = "";
+    if (!open && b._owner !== host) b.classList.remove("open");
     target = t;
     b._owner = host;
     fill(b, t.getAttribute("data-tip"));
+    showTop(b, switching);
     if (b.style.display !== "flex") b.style.display = "flex";
     place(b, t);
     // While it stays on one element its width only grows: a ticking value
     // must not make the box twitch.
     b.style.minWidth = Math.ceil(b.offsetWidth || 0) + "px";
-    if (!open) frame(() => { if (open) b.classList.add("open"); });
+    if (!open) frame(() => { if (open && b._owner === host) b.classList.add("open"); });
     open = true;
     activeClose = close;
   };

@@ -91,10 +91,10 @@
  */
 
 const CARD = "climate-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.7.2";
+const VERSION = "1.7.3";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 

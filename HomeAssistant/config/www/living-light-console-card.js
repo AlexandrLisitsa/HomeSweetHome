@@ -6,10 +6,10 @@
  * 5 lighting presets, quick warmth swatches, fine sliders, and a 100% thermal
  * boost toggle that auto-resets when the lamp turns off.
  */
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const CARD = "living-light-console-card";
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 const DEFAULT_CAP = 60;
 const MIN_K = 2000;
 const MAX_K = 6500;

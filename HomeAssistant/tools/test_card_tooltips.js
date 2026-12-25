@@ -536,7 +536,7 @@ const TIP_SRC = fs.readFileSync(path.join(WWW, "card-tip.js"), "utf8");
 const TIP_VERSION = (TIP_SRC.match(/^export const VERSION = "([^"]+)";$/m) || [])[1];
 checked++;
 if (!TIP_VERSION) fail("card-tip.js", "VERSION", ["no `export const VERSION`"]);
-Object.values(FILES).forEach((f) => {
+Object.values(FILES).concat(["motion-console-card.js", "tv-console-card.js"]).forEach((f) => {
   const src = fs.readFileSync(path.join(WWW, f), "utf8");
   checked++;
   const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
@@ -545,6 +545,133 @@ Object.values(FILES).forEach((f) => {
   if (/function cardTip\(/.test(src)) fail(f, "cardTip", ["carries its own copy; import the shared one"]);
   if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(f, "cardTip", ["never started in the constructor"]);
 });
+
+/* Top-layer popover CSS overrides so UA [popover] styles never center or clip #card-tip. */
+{
+  const mustCss = [
+    ["inset: auto", /inset:\s*auto\s*;/],
+    ["margin: 0", /margin:\s*0\s*;/],
+    ["overflow: visible", /overflow:\s*visible\s*;/],
+    ["::backdrop", /#\$\{ID\}::backdrop\s*\{\s*display:\s*none\s*;\s*\}/],
+  ];
+  mustCss.forEach(([label, re]) => {
+    checked++;
+    if (!re.test(TIP_SRC)) fail("card-tip.js", "popover CSS", ["missing " + label]);
+  });
+}
+
+/* Popover top-layer lifecycle: promote on open/switch, stay steady on live updates, hide on disconnect. */
+{
+  const calls = [];
+  const body = new Element("body");
+  const head = new Element("head");
+  const timers = [];
+  const observers = [];
+  const addPopoverApi = (node) => {
+    node._mockPopOpen = false;
+    node.matches = (sel) => (sel === ":popover-open" ? node._mockPopOpen : false);
+    node.showPopover = () => {
+      calls.push(["show", node.getAttribute("popover"), node.style.display || ""]);
+      node._mockPopOpen = true;
+    };
+    node.hidePopover = () => {
+      calls.push(["hide", node.getAttribute("popover"), node.style.display || ""]);
+      node._mockPopOpen = false;
+    };
+    return node;
+  };
+  const doc = {
+    body,
+    head,
+    getElementById: (id) => body.querySelector("#" + id) || head.querySelector("#" + id),
+    addEventListener: () => {},
+    createElement: (t) => addPopoverApi(new Element(t)),
+    createElementNS: (_ns, t) => new Element(t),
+  };
+  const sb = {
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800 },
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {},
+    requestAnimationFrame: (fn) => fn(),
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; observers.push(this); }
+      observe() {}
+      disconnect() { this.disconnected = true; }
+    },
+  };
+  vm.createContext(sb);
+  vm.runInContext(TIP_SRC.replace(/^export /gm, "") + "\nthis.cardTip = cardTip;", sb);
+
+  const mkHost = (tip1, tip2) => {
+    const host = new Element("x-card");
+    host.isConnected = true;
+    const root = new Element("shadow-root");
+    const t1 = new Element("div");
+    t1.setAttribute("data-tip", tip1);
+    root.appendChild(t1);
+    let t2 = null;
+    if (tip2) {
+      t2 = new Element("div");
+      t2.setAttribute("data-tip", tip2);
+      root.appendChild(t2);
+    }
+    let hit = t1;
+    root.elementFromPoint = () => hit;
+    const ctl = sb.cardTip(host, root);
+    const mo = observers[observers.length - 1];
+    return { host, root, t1, t2, setHit: (n) => { hit = n; }, ctl, mo };
+  };
+
+  const c1 = mkHost("A — 1\nDesc\nE.g. x", "B — 2\nDesc\nE.g. y");
+  const c2 = mkHost("C — 3\nDesc\nE.g. z");
+
+  // 1. Open on c1.t1
+  (c1.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 10, clientY: 10 }));
+  if (timers.length) timers.pop()();
+  const tipBox = doc.getElementById("card-tip");
+  checked++;
+  if (!tipBox || tipBox.getAttribute("popover") !== "manual") {
+    fail("card-tip.js", "popover attr", ["expected popover=\"manual\" on #card-tip"]);
+  }
+  checked++;
+  if (!tipBox || !tipBox._mockPopOpen || tipBox.style.display !== "flex"
+      || calls.length !== 1 || calls[0][0] !== "show" || calls[0][1] !== "manual") {
+    fail("card-tip.js", "popover open", ["expected one showPopover() call and display=flex, got " + JSON.stringify(calls)]);
+  }
+
+  // 2. Live DOM update on the same element must not churn hide/show
+  c1.t1.setAttribute("data-tip", "A — 2\nDesc\nE.g. x");
+  c1.mo.cb();
+  checked++;
+  if (calls.length !== 1 || tipBox.getAttribute("data-text") !== "A — 2\nDesc\nE.g. x" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover live update", ["expected no extra hide/show on same element, got " + JSON.stringify(calls)]);
+  }
+
+  // 3. Switching to another target element re-promotes via hide then show
+  c1.setHit(c1.t2);
+  (c1.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 20, clientY: 20 }));
+  checked++;
+  if (calls.length !== 3 || calls[1][0] !== "hide" || calls[2][0] !== "show" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover switch element", ["expected hide then show on target switch, got " + JSON.stringify(calls)]);
+  }
+
+  // 4. Switching to a second card host (e.g. inside a modal) re-promotes via hide then show
+  (c2.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 30, clientY: 30 }));
+  if (timers.length) timers.pop()();
+  checked++;
+  if (calls.length !== 5 || calls[3][0] !== "hide" || calls[4][0] !== "show"
+      || tipBox.getAttribute("data-text") !== "C — 3\nDesc\nE.g. z" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover switch host", ["expected hide then show on host switch, got " + JSON.stringify(calls)]);
+  }
+
+  // 5. disconnect() hides the popover and leaves :popover-open false
+  c2.ctl.disconnect();
+  checked++;
+  if (calls.length !== 6 || calls[5][0] !== "hide" || tipBox._mockPopOpen || tipBox.style.display !== "none" || !c2.mo.disconnected) {
+    fail("card-tip.js", "popover disconnect", ["expected hidePopover() and display=none, got " + JSON.stringify({ calls, popOpen: tipBox._mockPopOpen, display: tipBox.style.display })]);
+  }
+}
 
 /* The parser that turns a data-tip string into the design's parts. */
 {
