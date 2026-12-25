@@ -14,7 +14,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "tv-console-card";
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 const DEFAULT_ENTITY = "media_player.living_room_tv_samsung_7_series_43";
 const DEFAULT_PREFIX = "living_room_tv_samsung_7_series_43";
 
@@ -814,6 +814,74 @@ class TvConsoleCard extends HTMLElement {
     this._volDragging = false;
     this._toastTimer = null;
     this._ptr = { active: false, moved: false, x: 0, y: 0, dx: 0, dy: 0, timer: null };
+    this._gen = 0;
+    this._lastHassKey = null;
+    this._deferredRender = false;
+    this._onVisibility = () => this._onVis();
+  }
+
+  _hassKey() {
+    if (!this._config || !this._hass) return "";
+    const ids = [
+      this._config.entity,
+      this._entityId("sensor", "current_app"),
+      this._entityId("sensor", "tv_settings"),
+      this._entityId("binary_sensor", "energy_saving_tv_menu"),
+      this._entityId("binary_sensor", "developer_mode"),
+      this._entityId("sensor", "developer_host"),
+      this._entityId("binary_sensor", "samstream_app"),
+      this._entityId("binary_sensor", "local_control"),
+      this._entityId("update", "samstream_tv_app"),
+    ];
+    return JSON.stringify(ids.map((id) => {
+      const st = this._st(id);
+      return st ? [st.state, st.attributes] : null;
+    }));
+  }
+
+  _onVis() {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (this.isConnected === false) return;
+    if (this._deferredRender && this._config && this._hass) {
+      this._deferredRender = false;
+      const key = this._hassKey();
+      if (!this._built || key !== this._lastHassKey) {
+        this._lastHassKey = key;
+        this._render();
+      }
+    }
+    if (this._hass && !this._appsData && !this._appsLoading) {
+      this._fetchApps(false);
+    }
+  }
+
+  connectedCallback() {
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    if (this._hass && !this._appsData && !this._appsLoading && !(typeof document !== "undefined" && document.hidden)) {
+      this._fetchApps(false);
+    }
+  }
+
+  disconnectedCallback() {
+    this._gen += 1;
+    if (this._toastTimer != null) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    if (this._ptr && this._ptr.timer != null) {
+      clearTimeout(this._ptr.timer);
+      this._ptr.timer = null;
+    }
+    if (this._ptr) {
+      this._ptr.active = false;
+      this._ptr.dx = 0;
+      this._ptr.dy = 0;
+    }
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
   }
 
   setConfig(config) {
@@ -826,14 +894,23 @@ class TvConsoleCard extends HTMLElement {
       mac: "",
       ...config,
     };
+    this._lastHassKey = null;
     this._render();
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    this._render();
-    if (first) this._fetchApps(false);
+    if (typeof document !== "undefined" && document.hidden) {
+      this._deferredRender = true;
+      return;
+    }
+    const key = this._hassKey();
+    if (!this._built || key !== this._lastHassKey) {
+      this._lastHassKey = key;
+      this._render();
+    }
+    if (first && this.isConnected !== false) this._fetchApps(false);
   }
 
   getCardSize() {
@@ -881,10 +958,12 @@ class TvConsoleCard extends HTMLElement {
 
   async _fetchApps(force = false) {
     if (!this._hass || this._appsLoading) return;
+    if (this.isConnected === false || (typeof document !== "undefined" && document.hidden)) return;
     if (!force && this._appsData && Date.now() - this._appsFetchedAt < 30000) {
       this._renderApps();
       return;
     }
+    const gen = this._gen;
     this._appsLoading = true;
     this._appsError = null;
     this._renderApps();
@@ -893,13 +972,17 @@ class TvConsoleCard extends HTMLElement {
         type: "samstream/apps",
         entity_id: this._config.entity,
       });
+      if (gen !== this._gen || this.isConnected === false) return;
       this._appsData = res || { home: "Home", sources: [], current: null, apps: [] };
       this._appsFetchedAt = Date.now();
     } catch (err) {
+      if (gen !== this._gen || this.isConnected === false) return;
       this._appsError = err?.message || "Could not load apps from samstream/apps";
     } finally {
-      this._appsLoading = false;
-      this._renderApps();
+      if (gen === this._gen && this.isConnected !== false) {
+        this._appsLoading = false;
+        this._renderApps();
+      }
     }
   }
 

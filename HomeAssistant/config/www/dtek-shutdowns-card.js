@@ -47,7 +47,7 @@ const CARD = "dtek-shutdowns-card";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
 
-const VERSION = "2.21.0";
+const VERSION = "2.21.1";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1565,11 +1565,21 @@ class DtekShutdownsCard extends HTMLElement {
     if (this._config) this._render();
   }
 
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused && this._lcModalDn === null;
+    if (want) {
+      // The "now" ring and the countdown move on their own. Nothing else does,
+      // so 30s is enough to keep the minute in the fingerprint honest.
+      if (!this._timer) this._timer = window.setInterval(() => { if (!this._paused && this._lcModalDn === null) this._render(); }, 30000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
   connectedCallback() {
     if (this._tipCtl) this._tipCtl.connect();
-    // The "now" ring and the countdown move on their own. Nothing else does,
-    // so 30s is enough to keep the minute in the fingerprint honest.
-    if (!this._timer) this._timer = window.setInterval(() => { if (!this._paused) this._render(); }, 30000);
+    this._syncTimer();
     if (!this._seen && window.IntersectionObserver) {
       this._seen = new window.IntersectionObserver((entries) => {
         this._offscreen = !entries[entries.length - 1].isIntersecting;
@@ -1622,6 +1632,7 @@ class DtekShutdownsCard extends HTMLElement {
     } else {
       this.removeAttribute("paused");
     }
+    this._syncTimer();
     if (!paused) this._render();
   }
 
@@ -1679,6 +1690,7 @@ class DtekShutdownsCard extends HTMLElement {
       if (prevBase !== url) MAP_CACHE.data = null;
       MAP_CACHE.failed = false;
     }
+    if (this._paused || this.isConnected === false) return MAP_CACHE.data;
     if (MAP_CACHE.busy || MAP_CACHE.failed) return MAP_CACHE.data;
     if (typeof fetch !== "function" || typeof window === "undefined"
         || !window.location || !/^https?:/.test(window.location.protocol || "")) {
@@ -1964,7 +1976,7 @@ class DtekShutdownsCard extends HTMLElement {
 
   _render() {
     if (!this._hass || !this._config) return;
-    if (this._lcDragging || this._lcModalDn !== null) {
+    if (this._paused || this._lcDragging || this._lcModalDn !== null) {
       this._lcDeferredRender = true;
       return;
     }
@@ -5026,6 +5038,8 @@ class DtekShutdownsCard extends HTMLElement {
     this._lcModalDn = dn;
     this._lcModalSeg = null;
     this._lcHoverSeg = null;
+    if (shell.wrap) shell.wrap.classList.add("lc-modal-open");
+    this._syncTimer();
 
     const item = this._lcItemFor(d, dn);
     const dt = item.date;
@@ -5153,10 +5167,12 @@ class DtekShutdownsCard extends HTMLElement {
     this._lcModalDn = null;
     this._lcModalSeg = null;
     this._lcHoverSeg = null;
+    if (this._shell && this._shell.wrap) this._shell.wrap.classList.remove("lc-modal-open");
     if (this._shell && this._shell.modal) {
       syncModalDialog(this._shell.modal, false);
       this._shell.modal.innerHTML = "";
     }
+    this._syncTimer();
   }
 
   _closeLcModal() {
@@ -5832,6 +5848,7 @@ svg.lc-svg.hourly { height: ${LC_HR_H}px; }
 .lct-est, .lct-hint { font: 400 10px/1.3 var(--ds-mono); color: #8A95A5; }
 ${CARD_MODAL_CSS}
 /* Fullscreen 24-hour modal via shared card-modal.js wrapper */
+.wrap.lc-modal-open *, .wrap.lc-modal-open *::before, .wrap.lc-modal-open *::after { animation-play-state: paused !important; }
 .lc-modal-backdrop {
   --cm-bg: #141920;
   --cm-text: #F1F4F8;

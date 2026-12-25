@@ -15,7 +15,7 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 
 const BG = "#0f1214";
 const PANEL = "#1a1e21";
@@ -473,6 +473,7 @@ const STYLE = `
   @keyframes purSpin {
     to { transform: rotate(360deg); }
   }
+  :host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
   #dialArc {
     filter: drop-shadow(0 0 12px var(--pm-glow));
     transition: opacity 0.3s ease;
@@ -1100,10 +1101,46 @@ class AirPurifierConsoleCard extends HTMLElement {
     this._resetArmUntil = 0;
     this._resetTimer = null;
     this._els = null;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    const parts = [];
+    Object.keys(DEFAULTS).forEach((k) => {
+      if (k !== "dashboard" && typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0) {
+        const st = this._st(c[k]);
+        parts.push(st ? [st.state, st.attributes] : null);
+      }
+    });
+    return JSON.stringify(parts);
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    if (!paused && this.isConnected !== false && this._deferredRender && this._config && this._hass) {
+      this._deferredRender = false;
+      const key = this._hassKey();
+      if (!this._built || key !== this._lastHassKey) {
+        this._lastHassKey = key;
+        this._render();
+      }
+    }
   }
 
   setConfig(config) {
     this._config = Object.assign({}, DEFAULTS, config || {});
+    this._lastHassKey = null;
     if (this._built) {
       this._built = false;
       this.shadowRoot.innerHTML = "";
@@ -1122,15 +1159,38 @@ class AirPurifierConsoleCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._render();
   }
 
   connectedCallback() {
     if (this._tipCtl) this._tipCtl.connect();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
   }
 
   disconnectedCallback() {
     this._clearResetArm();
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
   }
 

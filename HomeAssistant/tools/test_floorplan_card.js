@@ -1522,7 +1522,7 @@ group = "weather: ";
 {
   const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
   check("floorplan-card imports card-weather.js",
-    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.1\.0";$/m.test(src));
+    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.1\.1";$/m.test(src));
   check("floorplan-card interpolates CARD_WEATHER_CSS", src.includes("${CARD_WEATHER_CSS}"));
   eq("dashboard configures weather.forecast_home_assistant", CFG.weather, "weather.forecast_home_assistant");
 

@@ -37,7 +37,7 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const DEFAULTS = {
@@ -402,7 +402,11 @@ class RouterConsoleCard extends HTMLElement {
     this._busy = new Set();
     this._timer = null;
     this._built = false;
-    this._onVisible = () => { if (!document.hidden) this._refresh(false); };
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisible = () => this._pause();
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
       if ((ev.key === "Enter" || ev.key === " ") && this._onClick(ev)) ev.preventDefault();
@@ -424,35 +428,90 @@ class RouterConsoleCard extends HTMLElement {
     this._raw = null;
     this._stats = {};
     this._built = false;
+    this._lastHassKey = null;
     if (this._hass) this._render();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    return JSON.stringify([c.download, c.upload, c.external_ip].map((id) => {
+      const st = this._st(id);
+      return st ? [st.state, st.last_updated, st.last_changed, st.attributes && st.attributes.unit_of_measurement] : null;
+    }));
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      if (!this._timer) this._timer = window.setInterval(() => this._refresh(false), REFRESH_MS);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          this._render();
+        }
+      }
+      this._refresh(false);
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     if (!this._config) return;
-    this._render();
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    const key = this._hassKey();
+    if (!this._built || key !== this._lastHassKey) {
+      this._lastHassKey = key;
+      this._render();
+    }
     if (first && this.isConnected) this._refresh(false);
   }
 
   connectedCallback() {
     installFonts();
     if (this._tipCtl) this._tipCtl.connect();
-    if (!this._timer) this._timer = window.setInterval(() => this._refresh(false), REFRESH_MS);
-    if (typeof document.addEventListener === "function") {
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", this._onVisible);
     }
-    if (this._hass && this._config) this._refresh(false);
+    this._pause();
   }
 
   disconnectedCallback() {
     this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
-    if (this._tipCtl) this._tipCtl.disconnect();
-    if (typeof document.removeEventListener === "function") {
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisible);
     }
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   getCardSize() { return 9; }
@@ -488,8 +547,8 @@ class RouterConsoleCard extends HTMLElement {
 
   /** Fetch what the visible card needs: today's readings always, the range's statistics when it has them. */
   _refresh(force) {
+    if (this.isConnected === false || this._paused) return;
     if (!this._hass || !this._config || typeof this._hass.callWS !== "function") return;
-    if (typeof document !== "undefined" && document.hidden) return;
     const now = Date.now();
     if (force || !this._raw || now - this._raw.at > REFRESH_MS - 5000) this._fetchRaw(now);
     if (this._range !== "24h") {

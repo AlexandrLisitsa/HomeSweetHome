@@ -9,7 +9,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "living-light-console-card";
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const DEFAULT_CAP = 60;
 const MIN_K = 2000;
 const MAX_K = 6500;
@@ -416,6 +416,28 @@ class LivingLightConsoleCard extends HTMLElement {
     this._dragPreview = null;
     this._sliderPreview = null;
     this._draggingPad = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._onVisibility = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          this._render();
+        }
+      }
+    };
+  }
+
+  _hassKey() {
+    const cfg = this._config;
+    if (!cfg || !this._hass) return "";
+    return JSON.stringify([cfg.entity, cfg.boost_entity, cfg.preset_entity].map((id) => {
+      const st = this._state(id);
+      return st ? [st.state, st.attributes] : null;
+    }));
   }
 
   setConfig(config) {
@@ -429,6 +451,7 @@ class LivingLightConsoleCard extends HTMLElement {
       cap_pct: Number.isFinite(cap) && cap > 0 && cap <= 100 ? Math.round(cap) : DEFAULT_CAP,
       name: cfg.name || "Living room ceiling",
     };
+    this._lastHassKey = null;
     if (this._built) {
       this._built = false;
       this.shadowRoot.innerHTML = "";
@@ -442,17 +465,31 @@ class LivingLightConsoleCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (typeof document !== "undefined" && document.hidden) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._render();
   }
 
   connectedCallback() {
     if (this._tipCtl) this._tipCtl.connect();
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
   }
 
   disconnectedCallback() {
     this._draggingPad = false;
     this._dragPreview = null;
     this._sliderPreview = null;
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
   }
 

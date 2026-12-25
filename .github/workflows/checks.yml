@@ -96,6 +96,8 @@ jobs:
         run: node HomeAssistant/tools/test_air_purifier_card.js
       - name: Global meter-reading popup overlay
         run: node HomeAssistant/tools/test_meter_popup.js
+      - name: Background activity guards across dashboard cards
+        run: node HomeAssistant/tools/test_background_activity.js
       # The entity check inside it skips here: the registry is gitignored.
       - name: Floor plan rooms.py agrees with the dashboard and its images
         run: python FloorPlan/tools/check_rooms.py

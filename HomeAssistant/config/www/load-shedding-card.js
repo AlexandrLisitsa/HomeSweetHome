@@ -41,7 +41,7 @@ const CARD = "load-shedding-card";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "4.4.2";
+const VERSION = "4.4.3";
 
 // Text colours, so the bright variants: they must read at 4.5:1 on the panels.
 const RED = "var(--ls-bad-hi)";
@@ -286,6 +286,7 @@ class LoadSheddingCard extends HTMLElement {
     this._print = null;
     // Off screen or in a hidden tab: the glow and the step pulses hold still.
     this._offscreen = false;
+    this._deferredRender = false;
     this._onVisibility = () => this._pause();
     this._pending = false;
     this._ui = { picker: false, query: "", adv: {}, guard: {}, waitIdle: {}, exportOpen: false, importText: "" };
@@ -318,6 +319,10 @@ class LoadSheddingCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this.hasAttribute("paused")) {
+      this._deferredRender = true;
+      return;
+    }
     if (this._config) this._render(false);
   }
 
@@ -360,8 +365,15 @@ class LoadSheddingCard extends HTMLElement {
 
   /** Every animation holds while no one can see the card. */
   _pause() {
-    if (this._offscreen || !!document.hidden) this.setAttribute("paused", "");
-    else this.removeAttribute("paused");
+    if (this._offscreen || !!document.hidden) {
+      this.setAttribute("paused", "");
+    } else {
+      this.removeAttribute("paused");
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        this._render(false);
+      }
+    }
   }
 
   getCardSize() {

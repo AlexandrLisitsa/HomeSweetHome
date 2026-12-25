@@ -181,9 +181,9 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
-import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.0";
+import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
 
-const VERSION = "1.36.1";
+const VERSION = "1.36.2";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -394,8 +394,10 @@ class FloorplanCard extends HTMLElement {
     this._narrow = false;
     this._ar = null;
     this._day = 0;
-    // Off screen or in a hidden tab, nothing on the plan needs to move.
+    // Off screen, in a hidden tab, or covered by a fullscreen modal, nothing on the plan needs to move.
     this._offscreen = false;
+    this._deferredRender = false;
+    this._panelHassDirty = false;
     this._onVisibility = () => this._pause();
     try {
       this._room = window.localStorage.getItem(ROOM_KEY) || "all";
@@ -472,10 +474,23 @@ class FloorplanCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    const tabHidden = !!(typeof document !== "undefined" && document.hidden);
     if (this._panel) {
-      for (const c of this._panel.cards) c.hass = hass;
+      if (tabHidden) {
+        this._panelHassDirty = true;
+      } else {
+        this._panelHassDirty = false;
+        for (const c of this._panel.cards) c.hass = hass;
+      }
     }
-    if (this._config) this._render();
+    if (this._config) {
+      if (this._isPlanPaused()) {
+        this._deferredRender = true;
+      } else {
+        this._deferredRender = false;
+        this._render();
+      }
+    }
   }
 
   connectedCallback() {
@@ -516,11 +531,24 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
+  _isPlanPaused() {
+    return Boolean(this._offscreen || (typeof document !== "undefined" && document.hidden) || this._panel);
+  }
+
   /** Every animation on the plan holds still while no one can see it. */
   _pause() {
-    const hidden = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
-    if (this._card) this._card.classList.toggle("paused", hidden);
-    this._syncVgTimer(!hidden && Boolean(this._vgActive));
+    const tabHidden = !!(typeof document !== "undefined" && document.hidden);
+    const planPaused = this._isPlanPaused();
+    if (this._card) this._card.classList.toggle("paused", planPaused);
+    this._syncVgTimer(!planPaused && Boolean(this._vgActive));
+    if (!tabHidden && this._panel && this._panelHassDirty && this._hass) {
+      this._panelHassDirty = false;
+      for (const c of this._panel.cards) c.hass = this._hass;
+    }
+    if (!planPaused && this._deferredRender && this._hass && this._config) {
+      this._deferredRender = false;
+      this._render();
+    }
   }
 
   getCardSize() {
@@ -1048,11 +1076,13 @@ class FloorplanCard extends HTMLElement {
         if (this._panel === ctrl) {
           this._panel = null;
           if (this._stage) this._stage.classList.remove("panel-open");
+          this._pause();
         }
       },
     });
     this._panel = ctrl;
     if (this._stage) this._stage.classList.add("panel-open");
+    this._pause();
   }
 
   _closePanel() {
@@ -1061,6 +1091,7 @@ class FloorplanCard extends HTMLElement {
     this._panel = null;
     if (this._stage) this._stage.classList.remove("panel-open");
     P.close();
+    this._pause();
   }
 
   _call(domain, service, data) {
@@ -1635,7 +1666,7 @@ class FloorplanCard extends HTMLElement {
     }
     // Switching on flashes once: not on the first paint, not while a slider is dragged.
     if (!preview) {
-      if (on && L.wasOn === false && !reducedMotion()) {
+      if (on && L.wasOn === false && !reducedMotion() && !this._isPlanPaused()) {
         L.spot.classList.remove("blooming");
         void L.spot.offsetWidth;
         L.spot.classList.add("blooming");
@@ -1775,8 +1806,7 @@ class FloorplanCard extends HTMLElement {
       }
     });
     this._vgActive = anyStab;
-    const paused = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
-    this._syncVgTimer(anyStab && !paused);
+    this._syncVgTimer(anyStab && !this._isPlanPaused());
 
     this._tints.forEach((T) => {
       const tint = tintOf(this._num(T.cfg.temperature));

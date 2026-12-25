@@ -17,7 +17,7 @@
 import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
 
 const TAG = "meter-reading-popup";
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 const FONT_STYLE_ID = "meter-reading-popup-fonts";
 
 const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, "
@@ -478,6 +478,7 @@ const WATCHED_ENTITIES = [
   "sensor.cold_water_meter_reading",
   "input_number.water_meter_cold_camera_reading",
 ];
+const BOOTSTRAP_ENTITIES = WATCHED_ENTITIES.concat(["sensor.meter_readings_status"]);
 const LABELS = {
   electricity: { icon: "⚡", title: "Electricity", sendTitle: "Submit electricity to YASNO?", doneTitle: "Electricity submitted", service: "YASNO (@Yasnoonlinebot)", script: "electricity" },
   gas: { icon: "🔥", title: "Gas", sendTitle: "Submit gas to Gazmerezhi?", doneTitle: "Gas submitted", service: "Gazmerezhi (@mygrmu_bot)", script: "gas" },
@@ -611,6 +612,10 @@ class MeterReadingPopup extends HTMLElement {
     this._bindEvents();
     this._checkDeepLink();
     this._render();
+  }
+
+  _isModalOpen() {
+    return Boolean(this._dom && this._dom.backdrop && !this._dom.backdrop.hidden);
   }
 
   _hassKey(hass) {
@@ -1426,25 +1431,98 @@ function bootstrap() {
     el = document.createElement(TAG);
     document.body.appendChild(el);
   }
-  const sync = () => {
-    const ha = document.querySelector("home-assistant");
-    if (ha && ha.hass && el._lastHassRef !== ha.hass) {
-      el._lastHassRef = ha.hass;
-      el.hass = ha.hass;
+  let haEl = null;
+  let prevAdmin = null;
+  let prevRefs = null;
+  let timer = null;
+  let pollMs = 0;
+
+  const fastUnchanged = (hass) => {
+    const admin = !!(hass && hass.user && hass.user.is_admin === true);
+    const states = (hass && hass.states) || {};
+    if (prevRefs !== null && admin === prevAdmin) {
+      let same = true;
+      for (let i = 0; i < BOOTSTRAP_ENTITIES.length; i++) {
+        if (states[BOOTSTRAP_ENTITIES[i]] !== prevRefs[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return true;
     }
+    prevAdmin = admin;
+    prevRefs = BOOTSTRAP_ENTITIES.map((eid) => states[eid]);
+    return false;
   };
+
+  const stop = () => {
+    if (timer !== null && typeof window !== "undefined") {
+      window.clearInterval(timer);
+    }
+    timer = null;
+    pollMs = 0;
+  };
+
+  const schedule = () => {
+    if (typeof window === "undefined") return;
+    if (typeof document !== "undefined" && document.hidden) {
+      stop();
+      return;
+    }
+    const wantMs = el._isModalOpen() || Object.keys(el._localSending || {}).length > 0 ? 400 : 2000;
+    if (timer !== null && pollMs === wantMs) return;
+    stop();
+    pollMs = wantMs;
+    timer = window.setInterval(sync, wantMs);
+  };
+
+  const sync = () => {
+    if (typeof document !== "undefined" && document.hidden) {
+      stop();
+      return;
+    }
+    if (!haEl || haEl.isConnected === false) {
+      haEl = document.querySelector("home-assistant");
+    }
+    if (haEl && haEl.hass && el._lastHassRef !== haEl.hass) {
+      el._lastHassRef = haEl.hass;
+      if (!fastUnchanged(haEl.hass)) {
+        el.hass = haEl.hass;
+      }
+    }
+    schedule();
+  };
+
   sync();
   if (typeof window !== "undefined") {
-    window.setInterval(sync, 400);
+    el.addEventListener("click", () => {
+      if (typeof document === "undefined" || !document.hidden) schedule();
+    });
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stop();
+        else sync();
+      });
+    }
     window.addEventListener("location-changed", () => {
       el._deepLinkConsumed = false;
-      if (el._checkDeepLink()) el._render();
+      if (el._checkDeepLink()) {
+        el._render();
+        schedule();
+      }
     });
     window.addEventListener("popstate", () => {
       el._deepLinkConsumed = false;
-      if (el._checkDeepLink()) el._render();
+      if (el._checkDeepLink()) {
+        el._render();
+        schedule();
+      }
     });
   }
+}
+
+if (typeof globalThis !== "undefined") {
+  globalThis.__METER_POPUP_BOOTSTRAP__ = bootstrap;
 }
 
 if (typeof console !== "undefined" && console.info) {

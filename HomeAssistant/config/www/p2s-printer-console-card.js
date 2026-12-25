@@ -81,7 +81,7 @@
  */
 
 const CARD = "p2s-printer-console-card";
-const VERSION = "0.14.0";
+const VERSION = "0.14.1";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const STATUSES = ["idle", "prepare", "running", "pause", "finish", "failed", "offline"];
@@ -464,6 +464,7 @@ h2 { margin: 0; font-family: ${MONO}; font-size: clamp(8.5px, 1.4cqmin, 11px); f
 .pv .idea[aria-pressed="true"] { border-style: solid; border-color: #5AA9FF; background: rgba(90,169,255,0.12); color: #ECEEF1; }
 .pv .gap { flex: none; width: clamp(4px, 1.5cqmin, 14px); }
 
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 /* --- header --- */
 .head { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
   gap: clamp(6px, 1.6cqmin, 16px) clamp(10px, 3cqmin, 24px); }
@@ -1476,6 +1477,10 @@ class P2sPrinterConsoleCard extends HTMLElement {
     this._cover = null; // the plate image's opaque box: { key, W, H, box: [x, y, w, h] }
     this._coverKey = null;
     this._gen = 0;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
     this._tipCtl = cardTip(this, this.shadowRoot);
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
@@ -1518,19 +1523,57 @@ class P2sPrinterConsoleCard extends HTMLElement {
     if (this._hass) this._render();
   }
 
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    if (paused) {
+      this._suspendCamera();
+      return;
+    }
+    if (this.isConnected === false) return;
+    if (this._deferredRender && this._config && this._hass) {
+      this._deferredRender = false;
+      this._render();
+    }
+    if (this._r && this._camWanted) this._mountCamera(this._camMode || this._config.camera_view);
+    if (this._camCard && this._hass) this._camCard.hass = this._hass;
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
     if (this._camCard) this._camCard.hass = hass;
     if (this._config) this._render();
   }
 
   connectedCallback() {
     if (this._tipCtl) this._tipCtl.connect();
-    if (this._r && this._camWanted) this._mountCamera(this._camMode || this._config.camera_view);
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
   }
 
   disconnectedCallback() {
     this._gen += 1;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     const want = this._camWanted;
     const mode = this._camMode;
     this._unmountCamera();
@@ -2761,10 +2804,27 @@ class P2sPrinterConsoleCard extends HTMLElement {
     if (r.camimg.getAttribute("src") !== url) r.camimg.setAttribute("src", url);
   }
 
+  _suspendCamera() {
+    this._gen += 1;
+    this._camPending = null;
+    this._stopStill();
+    if (this._r) {
+      if (this._camMode === "auto") {
+        this._r.camimg.removeAttribute("src");
+      }
+      if (this._r.tlvideo && typeof this._r.tlvideo.pause === "function") {
+        this._r.tlvideo.pause();
+      }
+    }
+    if (this._camCard && this._camCard.parentNode) this._camCard.parentNode.removeChild(this._camCard);
+    this._camCard = null;
+  }
+
   _mountCamera(mode) {
     const m = mode || this._config.camera_view;
     this._camWanted = true;
     this._camMode = m;
+    if (this._paused) return;
     const r = this._r;
     if (m === "auto") {
       if (this._camCard && this._camCard.parentNode) this._camCard.parentNode.removeChild(this._camCard);
@@ -2873,6 +2933,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
 
   async _loadTimelapses() {
     if (!this._hass) return;
+    const gen = this._gen;
     this._tlLoading = true;
     this._tlErr = null;
     this._tlConfirmDel = null;
@@ -2880,30 +2941,36 @@ class P2sPrinterConsoleCard extends HTMLElement {
     this._patchTimelapses();
     try {
       const data = await this._apiGet("bambu_lab/videos");
+      if (gen !== this._gen || this.isConnected === false) return;
       const all = Array.isArray(data && data.videos) ? data.videos : [];
       const serial = this._str(this._config.serial);
       const mine = serial ? all.filter((v) => v && v.printer_serial === serial) : [];
       this._tlVideos = mine.length ? mine : all;
     } catch (e) {
+      if (gen !== this._gen || this.isConnected === false) return;
       this._tlErr = "Could not load timelapses: " + (e && e.message ? e.message : String(e));
     } finally {
-      this._tlLoading = false;
-      this._patchTimelapses();
+      if (gen === this._gen && this.isConnected !== false) {
+        this._tlLoading = false;
+        this._patchTimelapses();
+      }
     }
   }
 
   async _playTimelapse(idx) {
     const file = this._tlVideos[idx];
     if (!file || !this._hass) return;
+    const gen = this._gen;
     this._tlErr = null;
     this._tlPlaying = file.filename;
     this._tlUrl = null;
     this._patchTimelapses();
     try {
       const url = await this._signCachePath(file.path);
-      if (!this._tlOpen || this._tlPlaying !== file.filename) return;
+      if (gen !== this._gen || this.isConnected === false || !this._tlOpen || this._tlPlaying !== file.filename) return;
       this._tlUrl = url || null;
     } catch (e) {
+      if (gen !== this._gen || this.isConnected === false) return;
       this._tlErr = "Could not load video: " + (e && e.message ? e.message : String(e));
       this._tlPlaying = null;
     }
@@ -2913,15 +2980,17 @@ class P2sPrinterConsoleCard extends HTMLElement {
   async _downloadTimelapse(idx) {
     const file = this._tlVideos[idx];
     if (!file || !this._hass) return;
+    const gen = this._gen;
     this._tlErr = null;
     try {
       const url = await this._signCachePath(file.path);
-      if (!url || typeof document === "undefined") return;
+      if (gen !== this._gen || this.isConnected === false || !url || typeof document === "undefined") return;
       const link = document.createElement("a");
       link.setAttribute("href", url);
       link.setAttribute("download", file.filename || "timelapse.mp4");
       if (typeof link.click === "function") link.click();
     } catch (e) {
+      if (gen !== this._gen || this.isConnected === false) return;
       this._tlErr = "Could not download video: " + (e && e.message ? e.message : String(e));
       this._patchTimelapses();
     }
@@ -2936,6 +3005,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
       this._patchTimelapses();
       return;
     }
+    const gen = this._gen;
     this._tlConfirmDel = null;
     this._tlErr = null;
     const prefix = file.printer_serial ? file.printer_serial + "/" : "";
@@ -2945,6 +3015,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
         device_id: file.printer_device_id,
         path: rel,
       });
+      if (gen !== this._gen || this.isConnected === false) return;
       if (this._tlPlaying === file.filename) {
         this._tlPlaying = null;
         this._tlUrl = null;
@@ -2952,6 +3023,7 @@ class P2sPrinterConsoleCard extends HTMLElement {
       }
       await this._loadTimelapses();
     } catch (e) {
+      if (gen !== this._gen || this.isConnected === false) return;
       this._tlErr = "Could not delete video: " + (e && e.message ? e.message : String(e));
       this._patchTimelapses();
     }

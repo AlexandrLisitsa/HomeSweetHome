@@ -94,7 +94,7 @@ const CARD = "climate-console-card";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.7.1";
+const VERSION = "1.7.2";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
@@ -1356,6 +1356,7 @@ ha-card {
   .stats { grid-template-columns: minmax(80px, auto) repeat(4, minmax(44px, 1fr)); gap: 4px 6px; }
   .st-v { font-size: 12px; }
 }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 `;
 
 class ClimateConsoleCard extends HTMLElement {
@@ -1431,6 +1432,11 @@ class ClimateConsoleCard extends HTMLElement {
     // press. See SENT_RETRY.
     this._missed = {};
     this._resend = {};
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
   }
 
   setConfig(config) {
@@ -1457,6 +1463,7 @@ class ClimateConsoleCard extends HTMLElement {
     // A changed config means a changed DOM, so drop the built tree.
     this._built = false;
     this._optPrint = null;
+    this._lastHassKey = null;
     this._view = null;
     this._dom = null;
     this._hv = {};
@@ -1464,10 +1471,62 @@ class ClimateConsoleCard extends HTMLElement {
     if (this._hass) this._render();
   }
 
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    const parts = [];
+    Object.keys(DEFAULTS).forEach((k) => {
+      if (k === "tab" || k === "fx") return;
+      const st = this._stateObj(c[k]);
+      parts.push(st ? [st.state, st.last_updated, st.last_changed, st.attributes] : null);
+    });
+    return JSON.stringify(parts);
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      if (!this._timer) this._timer = window.setInterval(() => this._tick(), 30000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          this._checkSwingGuard();
+          this._render();
+        }
+      }
+      this._tick();
+    }
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._checkSwingGuard();
-    if (this._config) this._render();
+    this._render();
   }
 
   connectedCallback() {
@@ -1475,7 +1534,17 @@ class ClimateConsoleCard extends HTMLElement {
     // module can be evaluated before <head> exists.
     installFonts();
     if (this._tipCtl) this._tipCtl.connect();
-    if (!this._timer) this._timer = window.setInterval(() => this._tick(), 30000);
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
     this._fxWire();
   }
 
@@ -1485,6 +1554,10 @@ class ClimateConsoleCard extends HTMLElement {
     this._timer = null;
     if (this._viewTimer) window.clearTimeout(this._viewTimer);
     this._viewTimer = null;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     Object.keys(this._resend || {}).forEach((ent) => {
       window.clearTimeout(this._resend[ent]);
       delete this._resend[ent];

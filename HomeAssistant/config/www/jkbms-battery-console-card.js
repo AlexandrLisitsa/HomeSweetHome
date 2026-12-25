@@ -91,7 +91,7 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.9.1";
+const VERSION = "1.9.2";
 
 /*
  * The design's palette, literal. Names are what the design calls them: two
@@ -758,6 +758,7 @@ ha-card {
 .ttile small { display: block; font-family: var(--mono); font-size: calc(13px * var(--s));
   color: ${MUTED}; margin-top: 6px; }
 .ttile small:empty { display: none; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 
 /* --- temperatures ------------------------------------------------------- */
 .trows { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
@@ -904,6 +905,10 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     this._dragging = false;
     this._viewTimer = null;
     this._drawnKey = null;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
   }
 
   setConfig(config) {
@@ -954,8 +959,40 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     if (this._hass) this._render();
   }
 
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      // The clock is the only thing that moves without a state change.
+      if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        this._render();
+      }
+      this._tick();
+    }
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
     if (this._config) this._render();
   }
 
@@ -973,8 +1010,17 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     // first moment the card is certain to be in a document.
     installFonts();
     if (this._tipCtl) this._tipCtl.connect();
-    // The clock is the only thing that moves without a state change.
-    if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
     this._fxWire();
   }
 
@@ -984,6 +1030,10 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     this._timer = null;
     if (this._viewTimer) window.clearTimeout(this._viewTimer);
     this._viewTimer = null;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
@@ -1332,7 +1382,7 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
   }
 
   _tick() {
-    if (!this._built) return;
+    if (!this._built || this._paused) return;
     const el = this._el;
     if (el.clock) {
       const d = new Date();

@@ -8,7 +8,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "motion-console-card";
-const VERSION = "1.0.4";
+const VERSION = "1.0.5";
 
 const DEFAULTS = {
   tab: "hall",
@@ -333,18 +333,52 @@ class MotionConsoleCard extends HTMLElement {
     this._built = false;
     this._dragging = null;
     this._tip = false;
+    this._lastHassKey = null;
+    this._deferredRender = false;
+    this._onVisibility = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (this._deferredRender && this._hass && this._config) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          if (!this._dragging) this._render();
+        }
+      }
+    };
+  }
+
+  _hassKey() {
+    const cfg = this._config;
+    if (!cfg || !this._hass) return "";
+    const parts = [];
+    Object.keys(DEFAULTS).forEach((k) => {
+      if (typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0) {
+        const st = this._st(cfg[k]);
+        parts.push(st ? [st.state, st.attributes] : null);
+      }
+    });
+    return JSON.stringify(parts);
   }
 
   setConfig(config) {
     this._config = Object.assign({}, DEFAULTS, config || {});
     this._tab = TABS.some((t) => t.id === this._config.tab) ? this._config.tab : "hall";
     this._built = false;
+    this._lastHassKey = null;
     if (this._hass) this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (typeof document !== "undefined" && document.hidden) {
+      this._deferredRender = true;
+      return;
+    }
     if (!this._built) this._build();
+    const key = this._hassKey();
+    if (key === this._lastHassKey) return;
+    this._lastHassKey = key;
     if (!this._dragging) this._render();
   }
 
@@ -355,9 +389,15 @@ class MotionConsoleCard extends HTMLElement {
     } else if (this._tipCtl) {
       this._tipCtl.connect();
     }
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
   }
 
   disconnectedCallback() {
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
   }
 
