@@ -44,10 +44,10 @@
  */
 
 const CARD = "dtek-shutdowns-card";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
 
-const VERSION = "2.21.1";
+const VERSION = "2.21.2";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 

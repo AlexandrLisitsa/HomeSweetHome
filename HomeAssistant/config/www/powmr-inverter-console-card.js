@@ -75,11 +75,11 @@
  */
 
 const CARD = "powmr-inverter-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "2.15.2";
+const VERSION = "2.15.3";
 
 /*
  * Brand colours stay literal: they identify a leg of the diagram (amber =

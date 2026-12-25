@@ -81,8 +81,8 @@
  */
 
 const CARD = "p2s-printer-console-card";
-const VERSION = "0.14.1";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+const VERSION = "0.14.2";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const STATUSES = ["idle", "prepare", "running", "pause", "finish", "failed", "offline"];
 const PRINTING = ["prepare", "running", "pause"];

@@ -5,10 +5,10 @@
  * - Hallway PIR sensor + input_boolean.hallway_light_sensor + hardware tuning
  * - Bathroom mmWave sensor + input_boolean.bathroom_light_sensor + tuning/lux
  */
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const CARD = "motion-console-card";
-const VERSION = "1.0.5";
+const VERSION = "1.0.6";
 
 const DEFAULTS = {
   tab: "hall",

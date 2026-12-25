@@ -87,11 +87,11 @@
  */
 
 const CARD = "jkbms-battery-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 
-const VERSION = "1.9.2";
+const VERSION = "1.9.3";
 
 /*
  * The design's palette, literal. Names are what the design calls them: two

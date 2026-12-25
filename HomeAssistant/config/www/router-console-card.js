@@ -37,8 +37,8 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.4";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+const VERSION = "1.0.5";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const DEFAULTS = {
   download: "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed",

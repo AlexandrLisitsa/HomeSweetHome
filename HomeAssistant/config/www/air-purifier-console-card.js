@@ -11,11 +11,11 @@
  *   type: custom:air-purifier-console-card
  *   dashboard: /dashboard-climate/purifier
  */
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.2.2";
+const VERSION = "1.2.3";
 
 const BG = "#0f1214";
 const PANEL = "#1a1e21";

@@ -8,10 +8,10 @@
  *   type: custom:voltage-guard-console-card
  *   device: freezer | fridge
  */
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const CARD = "voltage-guard-console-card";
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const GAUGE_MIN = 160;
 const GAUGE_MAX = 260;
 

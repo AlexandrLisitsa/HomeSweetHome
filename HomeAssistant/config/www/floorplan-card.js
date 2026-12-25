@@ -177,13 +177,13 @@
  */
 
 const CARD = "floorplan-card";
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
 import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
 
-const VERSION = "1.36.3";
+const VERSION = "1.36.4";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];

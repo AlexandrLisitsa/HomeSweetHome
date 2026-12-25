@@ -11,10 +11,10 @@
  * - Memoizes rendered app tiles and settings DOM so frequent HA state updates
  *   never recreate <img> elements or cause icon blinking.
  */
-import { cardTip } from "./card-tip.js?v=1.0.1";
+import { cardTip } from "./card-tip.js?v=1.0.2";
 
 const CARD = "tv-console-card";
-const VERSION = "1.1.2";
+const VERSION = "1.1.3";
 const DEFAULT_ENTITY = "media_player.living_room_tv_samsung_7_series_43";
 const DEFAULT_PREFIX = "living_room_tv_samsung_7_series_43";
 
@@ -801,6 +801,7 @@ class TvConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._built = false;
     this._tab = "remote";
     this._appsData = null;
@@ -856,6 +857,7 @@ class TvConsoleCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", this._onVisibility);
     }
@@ -879,6 +881,7 @@ class TvConsoleCard extends HTMLElement {
       this._ptr.dx = 0;
       this._ptr.dy = 0;
     }
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisibility);
     }
@@ -1367,7 +1370,6 @@ class TvConsoleCard extends HTMLElement {
       if (e.key === "Enter") this._els.sendUrlBtn.click();
     });
 
-    cardTip(this, root);
     this._built = true;
   }
 
