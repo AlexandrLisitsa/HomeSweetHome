@@ -1,0 +1,131 @@
+{
+  "title": "3-Lane Interlocking Cable Channel 90 Right Ceiling with Lid (White PETG)",
+  "model_stem": "cable_channel_90",
+  "project_out": "CableChannel90-P2S-PETG.3mf",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "bed_type": "Textured PEI Plate",
+  "process": "0.24mm Standard @BBL P2S",
+  "filaments": [
+    {
+      "profile": "Bambu PETG Basic @BBL P2S 0.4 nozzle",
+      "colour": "#FFFFFF",
+      "overrides": {
+        "nozzle_temperature": "255",
+        "nozzle_temperature_initial_layer": "250",
+        "textured_plate_temp": "75",
+        "textured_plate_temp_initial_layer": "75",
+        "filament_max_volumetric_speed": "16",
+        "filament_flow_ratio": "0.95",
+        "fan_min_speed": "30",
+        "fan_max_speed": "60",
+        "overhang_fan_speed": "90",
+        "close_fan_the_first_x_layers": "3"
+      }
+    }
+  ],
+  "process_overrides": {
+    "layer_height": "0.24",
+    "initial_layer_print_height": "0.24",
+    "wall_generator": "arachne",
+    "wall_loops": "3",
+    "line_width": "0.42",
+    "outer_wall_line_width": "0.42",
+    "inner_wall_line_width": "0.45",
+    "top_surface_line_width": "0.45",
+    "internal_solid_infill_line_width": "0.45",
+    "sparse_infill_line_width": "0.45",
+    "initial_layer_line_width": "0.5",
+    "initial_layer_infill_line_width": "0.5",
+    "elefant_foot_compensation": "0.15",
+    "precise_outer_wall": "1",
+    "detect_overhang_wall": "1",
+    "outer_wall_speed": "180",
+    "inner_wall_speed": "230",
+    "top_surface_speed": "180",
+    "internal_solid_infill_speed": "250",
+    "sparse_infill_speed": "270",
+    "initial_layer_speed": "105",
+    "initial_layer_infill_speed": "160",
+    "infill_direction": "90",
+    "solid_infill_direction": "90",
+    "sparse_infill_density": "100%",
+    "sparse_infill_pattern": "alignedrectilinear",
+    "top_surface_pattern": "monotonicline",
+    "bottom_surface_pattern": "monotonic",
+    "internal_solid_infill_pattern": "alignedrectilinear",
+    "top_shell_layers": "3",
+    "bottom_shell_layers": "3",
+    "wall_sequence": "inner wall/outer wall",
+    "enable_arc_fitting": "1",
+    "enable_support": "0",
+    "brim_type": "no_brim",
+    "seam_position": "aligned"
+  },
+  "parts": {
+    "test_base_m":    { "preserve_bed_xy": false, "extruder": 1 },
+    "test_base_f":    { "preserve_bed_xy": false, "extruder": 1 },
+    "test_lid":       { "preserve_bed_xy": false, "extruder": 1 },
+    "seg_210":        { "preserve_bed_xy": false, "extruder": 1 },
+    "lid_210":        { "preserve_bed_xy": false, "extruder": 1 },
+    "seg_180":        { "preserve_bed_xy": false, "extruder": 1 },
+    "lid_180":        { "preserve_bed_xy": false, "extruder": 1 },
+    "seg_100":        { "preserve_bed_xy": false, "extruder": 1 },
+    "lid_100":        { "preserve_bed_xy": false, "extruder": 1 },
+    "seg_50":         { "preserve_bed_xy": false, "extruder": 1 },
+    "lid_50":         { "preserve_bed_xy": false, "extruder": 1 },
+    "corner_90_base": { "preserve_bed_xy": false, "extruder": 1 },
+    "corner_90_lid":  { "preserve_bed_xy": false, "extruder": 1 },
+    "end_collar":     { "preserve_bed_xy": false, "extruder": 1 }
+  },
+  "project_plates": [
+    {
+      "name": "1 Test coupons - dovetail + lid snap + 3 lanes (print first)",
+      "items": [
+        { "part": "test_base_m", "bed_xy": [92, 128] },
+        { "part": "test_base_f", "bed_xy": [128, 128] },
+        { "part": "test_lid",    "bed_xy": [164, 128] }
+      ]
+    },
+    {
+      "name": "2 Leg 1 - 6x210 mm bases + lids (1260 mm straight)",
+      "items": [
+        { "part": "seg_210", "bed_xy": [23, 128] },
+        { "part": "seg_210", "bed_xy": [41, 128] },
+        { "part": "seg_210", "bed_xy": [59, 128] },
+        { "part": "seg_210", "bed_xy": [77, 128] },
+        { "part": "seg_210", "bed_xy": [95, 128] },
+        { "part": "seg_210", "bed_xy": [113, 128] },
+        { "part": "lid_210", "bed_xy": [133, 128] },
+        { "part": "lid_210", "bed_xy": [153, 128] },
+        { "part": "lid_210", "bed_xy": [173, 128] },
+        { "part": "lid_210", "bed_xy": [193, 128] },
+        { "part": "lid_210", "bed_xy": [213, 128] },
+        { "part": "lid_210", "bed_xy": [233, 128] }
+      ]
+    },
+    {
+      "name": "3 Corner 90 right (ceiling) + Leg 2 - 2x180 mm bases + lids + collar (400 mm)",
+      "items": [
+        { "part": "seg_180",        "bed_xy": [60, 128] },
+        { "part": "seg_180",        "bed_xy": [82, 128] },
+        { "part": "lid_180",        "bed_xy": [106, 128] },
+        { "part": "lid_180",        "bed_xy": [128, 128] },
+        { "part": "corner_90_base", "bed_xy": [182, 162] },
+        { "part": "corner_90_lid",  "bed_xy": [182, 92] },
+        { "part": "end_collar",     "bed_xy": [182, 46] }
+      ]
+    },
+    {
+      "name": "4 Spares and length trims - 210 + 100 + 50 mm + collar",
+      "items": [
+        { "part": "seg_210",    "bed_xy": [78, 128] },
+        { "part": "lid_210",    "bed_xy": [100, 128] },
+        { "part": "seg_100",    "bed_xy": [128, 162] },
+        { "part": "lid_100",    "bed_xy": [152, 162] },
+        { "part": "seg_50",     "bed_xy": [128, 72] },
+        { "part": "lid_50",     "bed_xy": [152, 72] },
+        { "part": "end_collar", "bed_xy": [180, 128] }
+      ]
+    }
+  ]
+}

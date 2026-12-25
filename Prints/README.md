@@ -9,6 +9,7 @@ Every print is a parametric model in **OpenSCAD + BOSL2**: code you can diff, wh
 | Print | What it is | Model | Doc |
 |---|---|---|---|
 | Aqara rocker holder | Two-piece white PETG snap-on housing (`base` + `bezel`, zero tape) holding an Aqara D1 `WXKG07LM` switch flush on a Schneider in-wall metal frame | [`AqaraRockerHolder/aqara_rocker_holder.scad`](AqaraRockerHolder/aqara_rocker_holder.scad) | [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md) |
+| Cable channel 90° | Modular white PETG 3-lane interlocking trunking (`15.44 × 6.08 mm`) with snap-on lid, dovetail base joints, and rounded 90° right turn (`1300 × 400 mm` for `3 × 1.5 mm²` wires) | [`CableChannel90/cable_channel_90.scad`](CableChannel90/cable_channel_90.scad) | [docs/cable-channel-90.md](docs/cable-channel-90.md) |
 | Curtain hooks | PETG spring-clasp curtain hooks (`29.8 mm`) sized for printed `50 mm` ID / `2 mm` thick curtain rings (`Ø5.4 mm` cavity, `2.61 mm` throat) | [`CurtainHooks/curtain_hooks.scad`](CurtainHooks/curtain_hooks.scad) | [docs/curtain-hooks.md](docs/curtain-hooks.md) |
 | Ribbon box | AMS-style case for five satin ribbon rolls: PLA base with five bays and pull slots, clear PETG hinged lid | [`RibbonBox/ribbon_box.scad`](RibbonBox/ribbon_box.scad) | [docs/ribbon-box.md](docs/ribbon-box.md) |
 | Ribbed vase | Seamless Spiral Vase Mode `Ø200 × 250 mm` 12-rib flower vase in PETG (`0.80 mm` continuous wall, `0` seams, `0.4 mm` nozzle) | [`RibbedVase/ribbed_vase.scad`](RibbedVase/ribbed_vase.scad) | [docs/ribbed-vase.md](docs/ribbed-vase.md) |
@@ -51,6 +52,7 @@ Prints/
 ## Docs
 
 - [docs/aqara-rocker-holder.md](docs/aqara-rocker-holder.md): the two-piece Aqara D1 `WXKG07LM` holder (`base` + `bezel`) for a Schneider metal frame, measured sizes, fit coupons, P2S PETG plates
+- [docs/cable-channel-90.md](docs/cable-channel-90.md): modular white PETG 3-lane interlocking cable channel with snap-on lid and rounded 90° right turn (`1300 × 400 mm`, 4-plate P2S project)
 - [docs/curtain-hooks.md](docs/curtain-hooks.md): PETG curtain hooks sized for the printed `50 mm` ID / `2 mm` thick curtain rings (`2 + 20 + 40` multi-plate project)
 - [docs/ribbon-box.md](docs/ribbon-box.md): the ribbon box, sizing, printing at 45°, changing a roll, tuning
 - [docs/ribbed-vase.md](docs/ribbed-vase.md): the seamless Spiral Vase Mode 12-rib PETG vase (`Ø200 × 250 mm`), `0.80 mm` continuous wall, zero-seam P2S settings
