@@ -77,7 +77,10 @@ check("VERSION is semver", /^\d+\.\d+\.\d+$/.test(mod.VERSION), mod.VERSION);
   check("prefers-reduced-motion disables weather animations",
     /@media \(prefers-reduced-motion: reduce\)/.test(css));
   check("outage hides lightning bolts and flashes completely",
-    /\.stage\.outage \.cw-bolt \{\s*opacity:\s*0 !important;/.test(css));
+    /ha-card\.outage \.cw-bolt \{\s*opacity:\s*0 !important;/.test(css));
+  check("rain and snow travel full viewport height (115dvh)",
+    /translate\(-180px, 115dvh\)/.test(css) && /translate\(-320px, 115dvh\)/.test(css)
+      && /translate\(-16px, 115dvh\)/.test(css));
   check("no giant sun orb rules", !/\.cw-sun|celestial|pulse-ring/.test(css));
 }
 
@@ -121,26 +124,41 @@ check("VERSION is semver", /^\d+\.\d+\.\d+$/.test(mod.VERSION), mod.VERSION);
 
 /* --- createWeatherComponent DOM placement, click, forecast, destroy -------- */
 (async () => {
+  const shell = new Element("div");
+  shell.classList.add("cl-shell");
   const toolbar = new Element("header");
+  const content = new Element("div");
+  content.classList.add("cl-content");
   const stage = new Element("div");
   const plane = new Element("div");
   stage.appendChild(plane);
+  content.appendChild(stage);
+  shell.appendChild(toolbar);
+  shell.appendChild(content);
 
   let opens = 0;
   const comp = mod.createWeatherComponent({
     entity: "weather.test_home",
+    shell,
     toolbar,
+    content,
     stage,
     plane,
     onOpen: () => { opens++; },
   });
 
+  check("shell gets cw-host class", shell.classList.contains("cw-host"));
   check("bar appended to toolbar", toolbar.children[0] === comp.bar);
-  check("scene-back inserted before plane", stage.children[0] === comp.back && stage.children[1] === plane);
-  check("scene-front appended after plane", stage.children[2] === comp.front);
+  check("scene-back inserted into shell before toolbar (full-bleed)",
+    shell.children[0] === comp.back && shell.children[1] === toolbar && shell.children[2] === content);
+  check("scene-front appended to content after stage (full-bleed)",
+    content.children[0] === stage && content.children[1] === comp.front);
+  check("stage contains no weather nodes", !stage.querySelector(".cw-scene-back, .cw-scene-front"));
   check("no sun orb element in DOM", !comp.back.querySelector(".sun, .celestial, .cw-sun"));
-  check("back rain drops created", comp.back.querySelectorAll(".cw-drop").length === 40);
-  check("front edge drops created", comp.front.querySelectorAll(".cw-drop").length === 6);
+  check("back rain drops span past 100% for slanted corner fill",
+    comp.back.querySelectorAll(".cw-drop").length === 60
+      && comp.back.querySelectorAll(".cw-drop").some((d) => parseFloat(d.style.left) > 100));
+  check("front edge drops created", comp.front.querySelectorAll(".cw-drop").length === 10);
   check("lightning SVG bolts created", comp.back.querySelectorAll(".cw-bolt").length === 2);
 
   const now = new Date();

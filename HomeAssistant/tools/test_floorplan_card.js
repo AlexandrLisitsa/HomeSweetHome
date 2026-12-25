@@ -1481,10 +1481,13 @@ group = "living cct lamp: ";
   const toolbar = shell && shell.querySelector(".cl-toolbar.top-bar");
   const content = shell && shell.querySelector(".cl-content.stage-layer");
   const stage = content && content.querySelector(".stage");
+  const backEl = shell && shell.querySelector(".cw-scene-back");
   check("split layout separates .top-bar and .stage into independent sibling layers",
     !!shell && !!toolbar && !!content && !!stage
-      && shell.children[0] === toolbar
-      && shell.children[1] === content
+      && toolbar.parentNode === shell
+      && content.parentNode === shell
+      && shell.children.indexOf(toolbar) < shell.children.indexOf(content)
+      && (!backEl || shell.children.indexOf(backEl) < shell.children.indexOf(toolbar))
       && !stage.querySelector(".top-bar"));
   check("quick-links live inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".quick-links"));
   check("status chip lives inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".status"));
@@ -1519,12 +1522,14 @@ group = "weather: ";
 {
   const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
   check("floorplan-card imports card-weather.js",
-    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.0\.0";$/m.test(src));
+    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.1\.0";$/m.test(src));
   check("floorplan-card interpolates CARD_WEATHER_CSS", src.includes("${CARD_WEATHER_CSS}"));
   eq("dashboard configures weather.forecast_home_assistant", CFG.weather, "weather.forecast_home_assistant");
 
   const r = render({ [CFG.sun]: S("above_horizon", { elevation: 25 }) });
+  const shell = r.$(".cl-shell");
   const toolbar = r.$(".cl-toolbar.top-bar");
+  const content = r.$(".cl-content.stage-layer");
   const stage = r.$(".stage");
   const plane = r.$(".plane");
   const bar = r.$(".cw-bar");
@@ -1532,8 +1537,12 @@ group = "weather: ";
   const front = r.$(".cw-scene-front");
   check(".cw-bar is a direct child of Layer 1 toolbar, outside stage and plane",
     !!bar && !!toolbar && bar.parentNode === toolbar && !stage.querySelector(".cw-bar") && !plane.querySelector(".cw-bar"));
-  check(".cw-scene-back precedes .plane and .cw-scene-front follows .plane",
-    !!back && !!front && stage.children[0] === back && stage.children[1] === plane && stage.children[2] === front);
+  check(".cw-scene-back fills .cl-shell before .top-bar and .cw-scene-front fills .cl-content after .stage",
+    !!back && !!front && !!shell && !!content
+      && shell.children[0] === back && shell.children[1] === toolbar && shell.children[2] === content
+      && content.children[0] === stage && content.children[1] === front
+      && !stage.querySelector(".cw-scene-back, .cw-scene-front")
+      && !plane.querySelector(".cw-scene-back, .cw-scene-front"));
 
   const states = [
     ["sunny", "clear", "Sunny", "mdi:weather-sunny"],

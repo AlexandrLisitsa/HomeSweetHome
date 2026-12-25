@@ -181,9 +181,9 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
-import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.0.0";
+import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.0";
 
-const VERSION = "1.36.0";
+const VERSION = "1.36.1";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1376,7 +1376,9 @@ class FloorplanCard extends HTMLElement {
 
     this._weather = cfg.weather ? createWeatherComponent({
       entity: cfg.weather,
+      shell: split.shell,
       toolbar: this._topBar,
+      content: split.content,
       stage,
       plane,
       onOpen: () => this._moreInfo(cfg.weather),

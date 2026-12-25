@@ -1,22 +1,23 @@
 /**
  * card-weather.js -- independent weather toolbar & atmospheric backdrop for Floor Plan.
  *
- *     import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.0.0";
+ *     import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.0";
  *
  * Mounts two decoupled pieces without altering `.plane` stacking context (preserving
  * `mix-blend-mode: plus-lighter` on lamp overlays):
  *   1. `.cw-bar` inside Layer 1 `.cl-toolbar.top-bar` -- normal-flow flex pill + optional
  *      hourly forecast strip so weather controls never overlap quick-links, status chip,
  *      or the apartment plan on desktop or mobile.
- *   2. `.cw-scene-back` (before `.plane`) and `.cw-scene-front` (after `.plane`) inside
- *      `.stage` -- restrained, purposeful weather ambience around the cutaway flat.
+ *   2. `.cw-scene-back` (inside `.cl-shell` before `.cl-toolbar`) and `.cw-scene-front`
+ *      (inside `.cl-content` after `.stage`) -- full-bleed weather ambience spanning
+ *      widescreen margins with zero rectangular seams.
  *
  * Not a Lovelace resource: cards import it relative to /local/. The `?v=` in each
  * import is this file's VERSION; changing this file means bumping VERSION and every
  * card that imports it (MANIFEST.md §6).
  */
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const FORECAST_TTL_MS = 15 * 60 * 1000;
@@ -122,49 +123,64 @@ export function weatherMeta(state, attrs, day) {
   };
 }
 
-/** Deterministic rain streaks: [leftPct, variantClass, durationS, delayS]. */
+/** Deterministic rain streaks: [leftPct, variantClass, durationS, delayS].
+ *  Spawns extend past 100% so leftward-slanted rain keeps the bottom-right margin full. */
 const BACK_DROPS = [
-  [3, "", 0.86, -0.12], [7, "thin", 1.05, -0.55], [11, "long", 0.78, -0.31],
-  [16, "", 0.92, -0.68], [21, "thin", 1.08, -0.18], [26, "", 0.84, -0.47],
-  [31, "long", 0.75, -0.82], [36, "thin", 1.02, -0.05], [41, "", 0.88, -0.39],
-  [46, "thin", 1.06, -0.62], [51, "", 0.82, -0.21], [56, "long", 0.76, -0.74],
-  [61, "", 0.94, -0.14], [66, "thin", 1.04, -0.52], [71, "long", 0.79, -0.28],
-  [76, "", 0.89, -0.66], [81, "thin", 1.0, -0.09], [85, "long", 0.74, -0.43],
-  [89, "", 0.9, -0.59], [93, "thin", 1.06, -0.24], [97, "long", 0.8, -0.77],
-  [14, "", 0.95, -0.79], [28, "thin", 0.97, -0.33], [69, "", 0.83, -0.46],
-  [74, "", 0.85, -0.88], [84, "", 0.81, -0.16], [88, "thin", 0.96, -0.71],
-  [96, "", 0.77, -0.36],
+  [1, "", 0.88, -0.07], [3, "thin", 1.04, -0.51], [6, "long", 0.78, -0.29],
+  [8, "", 0.92, -0.68], [11, "thin", 1.08, -0.18], [13, "", 0.84, -0.47],
+  [16, "long", 0.75, -0.82], [19, "thin", 1.02, -0.05], [22, "", 0.88, -0.39],
+  [25, "thin", 1.06, -0.62], [28, "", 0.82, -0.21], [31, "long", 0.76, -0.74],
+  [34, "", 0.94, -0.14], [37, "thin", 1.04, -0.52], [40, "long", 0.79, -0.28],
+  [43, "", 0.89, -0.66], [46, "thin", 1.0, -0.09], [49, "long", 0.74, -0.43],
+  [52, "", 0.9, -0.59], [55, "thin", 1.06, -0.24], [58, "long", 0.8, -0.77],
+  [61, "", 0.95, -0.79], [64, "thin", 0.97, -0.33], [67, "", 0.83, -0.46],
+  [70, "", 0.85, -0.88], [73, "thin", 1.03, -0.16], [76, "long", 0.77, -0.71],
+  [79, "", 0.87, -0.36], [82, "thin", 1.01, -0.12], [85, "long", 0.76, -0.55],
+  [88, "", 0.91, -0.31], [91, "thin", 1.05, -0.64], [93, "", 0.81, -0.22],
+  [96, "long", 0.75, -0.85], [98, "thin", 0.99, -0.41], [100, "", 0.86, -0.15],
+  [102, "long", 0.78, -0.58], [104, "", 0.93, -0.27], [106, "thin", 1.07, -0.73],
+  [108, "", 0.83, -0.08], [110, "long", 0.74, -0.49], [112, "thin", 1.02, -0.34],
+  [113, "", 0.89, -0.61], [114, "long", 0.79, -0.19],
   // Extra density for pouring / thunderstorm.
-  [9, "storm-only", 0.56, -0.2], [19, "long storm-only", 0.54, -0.35],
-  [34, "storm-only", 0.58, -0.12], [49, "long storm-only", 0.55, -0.44],
-  [63, "storm-only", 0.57, -0.08], [73, "long storm-only", 0.53, -0.27],
-  [79, "storm-only", 0.56, -0.51], [86, "long storm-only", 0.54, -0.19],
-  [91, "storm-only", 0.57, -0.33], [95, "long storm-only", 0.55, -0.05],
-  [101, "storm-only", 0.56, -0.29], [105, "long storm-only", 0.54, -0.41],
+  [3, "storm-only", 0.56, -0.2], [10, "long storm-only", 0.54, -0.35],
+  [17, "storm-only", 0.58, -0.12], [26, "long storm-only", 0.55, -0.44],
+  [35, "storm-only", 0.57, -0.08], [44, "long storm-only", 0.53, -0.27],
+  [53, "storm-only", 0.56, -0.51], [62, "long storm-only", 0.54, -0.19],
+  [71, "storm-only", 0.57, -0.33], [80, "long storm-only", 0.55, -0.05],
+  [89, "storm-only", 0.56, -0.29], [97, "long storm-only", 0.54, -0.41],
+  [103, "storm-only", 0.58, -0.14], [109, "long storm-only", 0.55, -0.38],
+  [115, "storm-only", 0.57, -0.23], [120, "long storm-only", 0.54, -0.46],
 ];
 
 const FRONT_DROPS = [
-  [2, "edge", 0.74, -0.2], [5, "edge thin", 0.86, -0.6],
-  [8, "edge storm-only", 0.56, -0.15], [91, "edge", 0.7, -0.35],
-  [95, "edge thin", 0.82, -0.08], [98, "edge", 0.76, -0.49],
+  [1, "edge", 0.76, -0.2], [4, "edge thin", 0.88, -0.6],
+  [7, "edge", 0.72, -0.42], [11, "edge thin", 0.84, -0.11],
+  [14, "edge storm-only", 0.56, -0.15], [84, "edge thin", 0.86, -0.53],
+  [90, "edge", 0.7, -0.35], [96, "edge thin", 0.82, -0.08],
+  [102, "edge", 0.74, -0.49], [108, "edge storm-only", 0.55, -0.28],
 ];
 
 /** Deterministic snow flakes: [leftPct, sizePx, durationS, delayS]. */
 const BACK_FLAKES = [
-  [4, 5, 6.8, -1.2], [11, 7, 8.4, -3.8], [18, 4, 7.1, -0.5], [27, 6, 9.0, -5.1],
-  [36, 5, 6.5, -2.4], [45, 7, 9.4, -6.2], [54, 4, 7.3, -1.9], [63, 6, 8.1, -4.3],
-  [71, 5, 6.9, -0.9], [77, 7, 8.8, -3.2], [83, 4, 7.5, -2.7], [89, 6, 8.2, -5.4],
-  [93, 5, 7.8, -2.1], [96, 5, 7.0, -6.5], [14, 4, 8.0, -4.7], [68, 5, 7.6, -1.6],
+  [2, 5, 7.1, -1.2], [5, 7, 8.6, -4.4], [9, 4, 6.8, -0.5], [13, 6, 9.1, -5.3],
+  [17, 5, 7.4, -2.7], [21, 7, 8.9, -6.1], [25, 4, 6.6, -1.8], [29, 6, 8.2, -3.9],
+  [33, 5, 7.2, -0.9], [37, 4, 7.8, -4.8], [41, 6, 8.5, -2.2], [45, 5, 6.9, -5.9],
+  [49, 7, 9.4, -3.1], [53, 4, 7.3, -1.5], [57, 6, 8.1, -4.3], [61, 5, 6.7, -2.6],
+  [65, 4, 7.6, -5.7], [69, 7, 8.8, -0.8], [73, 5, 7.0, -3.4], [77, 6, 8.3, -6.3],
+  [81, 4, 7.5, -2.0], [85, 7, 9.0, -4.6], [89, 5, 6.8, -1.1], [92, 6, 8.2, -5.1],
+  [95, 4, 7.7, -2.9], [98, 5, 7.2, -6.5],
 ];
 
 const FRONT_FLAKES = [
-  [3, 5, 6.6, -0.8], [7, 4, 7.4, -5.2], [91, 6, 7.8, -2.9], [96, 4, 7.0, -4.1],
+  [2, 6, 6.9, -0.8], [6, 4, 7.6, -5.2], [10, 5, 8.1, -2.4], [14, 4, 7.3, -4.0],
+  [86, 5, 7.8, -2.9], [90, 6, 8.4, -5.6], [94, 4, 7.0, -1.7], [98, 5, 7.5, -4.3],
 ];
 
-/** Deterministic outer-margin wind ribbons: [topPct, leftPct, widthPx, durationS, delayS]. */
+/** Deterministic outer-margin wind ribbons: [topPct, widthPx, durationS, delayS]. */
 const WIND_GUSTS = [
-  [5, 0, 220, 2.5, -0.4], [13, 0, 180, 2.1, -1.3], [22, 60, 190, 1.9, -0.2],
-  [78, 38, 220, 2.3, -1.1], [86, 0, 260, 2.7, -0.9], [93, 0, 210, 2.2, -1.8],
+  [6, 220, 2.8, -0.4], [14, 180, 2.3, -1.3], [26, 240, 2.6, -0.9],
+  [39, 170, 2.2, -1.8], [56, 250, 2.9, -0.2], [69, 190, 2.4, -1.5],
+  [82, 260, 2.7, -0.7], [92, 210, 2.3, -1.9],
 ];
 
 function makeEl(tag, cls, parent) {
@@ -238,8 +254,10 @@ function pickForecastSlots(list) {
  * Independent weather bar + atmospheric backdrop component.
  * Returns `{ bar, pill, forecast, back, front, update(hass, day), destroy() }`.
  */
-export function createWeatherComponent({ entity, toolbar, stage, plane, onOpen }) {
+export function createWeatherComponent({ entity, shell, toolbar, content, stage, plane, onOpen }) {
   const open = () => { if (typeof onOpen === "function") onOpen(); };
+
+  if (shell) shell.classList.add("cw-host");
 
   // Layer 1: normal-flow weather bar inside .cl-toolbar.top-bar.
   const bar = makeEl("div", "cw-bar", toolbar);
@@ -267,7 +285,7 @@ export function createWeatherComponent({ entity, toolbar, stage, plane, onOpen }
     }
   });
 
-  // Layer 2 (back): atmospheric sky, stars, clouds, lightning, rain, snow, wind.
+  // Layer 2 (back): full-bleed atmospheric sky, stars, clouds, lightning, rain, snow, wind.
   const back = makeEl("div", "cw-scene-back");
   back.dataset.weather = "none";
   back.setAttribute("aria-hidden", "true");
@@ -275,7 +293,7 @@ export function createWeatherComponent({ entity, toolbar, stage, plane, onOpen }
   makeEl("div", "cw-stars", back);
 
   const clouds = makeEl("div", "cw-clouds", back);
-  for (const cls of ["c1", "c2", "c3", "c4"]) makeEl("div", "cw-cloud " + cls, clouds);
+  for (const cls of ["c1", "c2", "c3", "c4", "c5"]) makeEl("div", "cw-cloud " + cls, clouds);
 
   makeEl("div", "cw-flash", back);
   makeSvg("cw-bolt cw-bolt-main", "0 0 120 220", [
@@ -307,19 +325,21 @@ export function createWeatherComponent({ entity, toolbar, stage, plane, onOpen }
   }
 
   const windLayer = makeEl("div", "cw-wind", back);
-  for (const [top, left, width, dur, delay] of WIND_GUSTS) {
+  for (const [top, width, dur, delay] of WIND_GUSTS) {
     const gust = makeEl("span", "cw-gust", windLayer);
     gust.style.top = top + "%";
-    gust.style.left = left + "%";
+    gust.style.left = "-260px";
     gust.style.width = width + "px";
     gust.style.animationDuration = dur + "s";
     gust.style.animationDelay = delay + "s";
   }
 
-  stage.insertBefore(back, plane);
+  if (shell && toolbar) shell.insertBefore(back, toolbar);
+  else stage.insertBefore(back, plane);
 
-  // Layer 3 (front): sparse edge-only depth droplets/flakes, mist bands, storm rim flash.
-  const front = makeEl("div", "cw-scene-front", stage);
+  // Layer 3 (front): full-bleed edge droplets/flakes, mist bands, storm rim flash.
+  const frontParent = content || stage;
+  const front = makeEl("div", "cw-scene-front", frontParent);
   front.dataset.weather = "none";
   front.setAttribute("aria-hidden", "true");
   makeEl("div", "cw-flash-rim", front);
@@ -536,7 +556,16 @@ export const CARD_WEATHER_CSS = `
   .cw-bar.has-forecast .cw-pill { flex: none; }
 }
 
-/* --- stage weather layers (never isolate .plane) ------------------------- */
+/* --- full-bleed weather layers (never isolate .cl-content/.stage/.plane) - */
+.cl-shell.cw-host { position: relative; overflow: hidden; }
+ha-card:not(.narrow) .cl-shell.cw-host {
+  min-height: calc(100dvh - var(--header-height, 56px));
+}
+.cl-shell.cw-host > .cl-toolbar { position: relative; z-index: 1; }
+.cl-shell.cw-host > .cl-content {
+  position: relative;
+  display: flex; flex-direction: column; justify-content: center;
+}
 .cw-scene-back, .cw-scene-front {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
 }
@@ -548,28 +577,34 @@ export const CARD_WEATHER_CSS = `
   position: absolute; inset: 0; opacity: 0;
   transition: opacity 0.65s ease;
   background-image:
-    radial-gradient(1.1px 1.1px at 14% 7%, rgba(230, 240, 255, 0.65), transparent),
-    radial-gradient(1.3px 1.3px at 31% 5%, rgba(220, 235, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 60% 4%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1.2px 1.2px at 78% 10%, rgba(210, 230, 255, 0.6), transparent),
-    radial-gradient(1.1px 1.1px at 90% 18%, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1.2px 1.2px at 94% 36%, rgba(220, 235, 255, 0.45), transparent),
-    radial-gradient(1px 1px at 87% 84%, rgba(220, 235, 255, 0.5), transparent),
-    radial-gradient(1.1px 1.1px at 11% 92%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 38% 95%, rgba(215, 232, 255, 0.4), transparent);
+    radial-gradient(1.2px 1.2px at 4% 14%, rgba(230, 240, 255, 0.7), transparent),
+    radial-gradient(1.3px 1.3px at 9% 38%, rgba(220, 235, 255, 0.55), transparent),
+    radial-gradient(1.1px 1.1px at 6% 68%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 14% 88%, rgba(215, 232, 255, 0.52), transparent),
+    radial-gradient(1.1px 1.1px at 16% 24%, rgba(230, 240, 255, 0.5), transparent),
+    radial-gradient(1.3px 1.3px at 31% 7%, rgba(220, 235, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 56% 5%, rgba(255, 255, 255, 0.58), transparent),
+    radial-gradient(1.2px 1.2px at 78% 9%, rgba(210, 230, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 85% 22%, rgba(255, 255, 255, 0.58), transparent),
+    radial-gradient(1.3px 1.3px at 93% 16%, rgba(225, 238, 255, 0.68), transparent),
+    radial-gradient(1.1px 1.1px at 96% 42%, rgba(220, 235, 255, 0.5), transparent),
+    radial-gradient(1.2px 1.2px at 91% 66%, rgba(215, 232, 255, 0.55), transparent),
+    radial-gradient(1.1px 1.1px at 87% 87%, rgba(230, 240, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 42% 95%, rgba(215, 232, 255, 0.42), transparent);
 }
 .cw-clouds {
   position: absolute; inset: 0; opacity: 0; overflow: hidden;
   transition: opacity 0.6s ease;
 }
 .cw-cloud {
-  position: absolute; border-radius: 999px; filter: blur(22px);
+  position: absolute; border-radius: 999px; filter: blur(28px);
   animation: cw-drift-cloud ease-in-out infinite;
 }
-.cw-cloud.c1 { top: -2%; left: 10%; width: 38%; height: 18%; background: rgba(155, 175, 200, 0.22); animation-duration: 34s; }
-.cw-cloud.c2 { top: 6%; right: -6%; width: 34%; height: 17%; background: rgba(135, 155, 180, 0.2); animation-duration: 42s; animation-delay: -12s; }
-.cw-cloud.c3 { bottom: 2%; left: 48%; width: 42%; height: 18%; background: rgba(115, 135, 160, 0.16); animation-duration: 48s; animation-delay: -22s; }
-.cw-cloud.c4 { bottom: 10%; left: -10%; width: 30%; height: 15%; background: rgba(145, 165, 190, 0.16); animation-duration: 38s; animation-delay: -7s; }
+.cw-cloud.c1 { top: -2%; left: -4%; width: 32%; height: 22%; background: rgba(155, 175, 200, 0.22); animation-duration: 34s; }
+.cw-cloud.c2 { top: 4%; right: -6%; width: 34%; height: 24%; background: rgba(135, 155, 180, 0.2); animation-duration: 42s; animation-delay: -12s; }
+.cw-cloud.c3 { bottom: 2%; left: 56%; width: 38%; height: 22%; background: rgba(115, 135, 160, 0.16); animation-duration: 48s; animation-delay: -22s; }
+.cw-cloud.c4 { bottom: 10%; left: -8%; width: 30%; height: 22%; background: rgba(145, 165, 190, 0.18); animation-duration: 38s; animation-delay: -7s; }
+.cw-cloud.c5 { top: 36%; right: -8%; width: 28%; height: 24%; background: rgba(140, 162, 188, 0.15); animation-duration: 44s; animation-delay: -18s; }
 @keyframes cw-drift-cloud {
   0%, 100% { transform: translateX(-8%); }
   50% { transform: translateX(8%); }
@@ -578,22 +613,22 @@ export const CARD_WEATHER_CSS = `
 .cw-flash {
   position: absolute; inset: 0; opacity: 0;
   background:
-    radial-gradient(ellipse at 86% 12%, rgba(220, 236, 255, 0.9) 0%, rgba(130, 170, 255, 0.34) 30%, transparent 66%),
-    radial-gradient(ellipse at 20% 8%, rgba(165, 200, 255, 0.34) 0%, transparent 45%);
+    radial-gradient(ellipse at 90% 18%, rgba(220, 236, 255, 0.88) 0%, rgba(130, 170, 255, 0.34) 30%, transparent 66%),
+    radial-gradient(ellipse at 12% 16%, rgba(165, 200, 255, 0.48) 0%, transparent 48%);
 }
 .cw-flash-rim {
   position: absolute; inset: 0; opacity: 0;
-  background: linear-gradient(135deg, rgba(165, 205, 255, 0.2) 0%, transparent 40%, rgba(205, 228, 255, 0.24) 100%);
+  background: linear-gradient(135deg, rgba(165, 205, 255, 0.18) 0%, transparent 42%, rgba(205, 228, 255, 0.22) 100%);
   mix-blend-mode: screen;
 }
 .cw-bolt { position: absolute; opacity: 0; overflow: visible; }
 .cw-bolt-main {
-  top: -1%; right: 4%; width: 15%; height: 36%;
-  filter: drop-shadow(0 0 8px rgba(175, 215, 255, 0.95)) drop-shadow(0 0 22px rgba(110, 165, 255, 0.7));
+  top: 0; right: 5%; width: 13%; height: 48%;
+  filter: drop-shadow(0 0 8px rgba(175, 215, 255, 0.95)) drop-shadow(0 0 24px rgba(110, 165, 255, 0.72));
 }
 .cw-bolt-sec {
-  top: -1%; left: 26%; width: 10%; height: 20%;
-  filter: drop-shadow(0 0 6px rgba(175, 215, 255, 0.85)) drop-shadow(0 0 16px rgba(100, 155, 255, 0.55));
+  top: 2%; left: 6%; width: 10%; height: 34%;
+  filter: drop-shadow(0 0 6px rgba(175, 215, 255, 0.85)) drop-shadow(0 0 18px rgba(100, 155, 255, 0.58));
 }
 @keyframes cw-thunder-a {
   0%, 24%, 30%, 74%, 79%, 100% { opacity: 0; }
@@ -642,13 +677,13 @@ export const CARD_WEATHER_CSS = `
   0% { transform: translate(0, -10%) rotate(11deg); opacity: 0; }
   10% { opacity: 1; }
   88% { opacity: 0.9; }
-  100% { transform: translate(-120px, 780px) rotate(11deg); opacity: 0; }
+  100% { transform: translate(-180px, 115dvh) rotate(11deg); opacity: 0; }
 }
 @keyframes cw-drop-fall-steep {
   0% { transform: translate(0, -10%) rotate(18deg); opacity: 0; }
   10% { opacity: 1; }
   88% { opacity: 0.95; }
-  100% { transform: translate(-220px, 800px) rotate(18deg); opacity: 0; }
+  100% { transform: translate(-320px, 115dvh) rotate(18deg); opacity: 0; }
 }
 
 .cw-snow-back, .cw-snow-front {
@@ -663,9 +698,9 @@ export const CARD_WEATHER_CSS = `
 @keyframes cw-snow-fall {
   0% { transform: translate(0, -10px); opacity: 0; }
   12% { opacity: 0.92; }
-  50% { transform: translate(18px, 340px); }
+  50% { transform: translate(20px, 56dvh); }
   88% { opacity: 0.8; }
-  100% { transform: translate(-14px, 780px); opacity: 0; }
+  100% { transform: translate(-16px, 115dvh); opacity: 0; }
 }
 
 .cw-wind {
@@ -678,10 +713,10 @@ export const CARD_WEATHER_CSS = `
   animation: cw-gust-sweep linear infinite;
 }
 @keyframes cw-gust-sweep {
-  0% { transform: translateX(-130%) rotate(-4deg); opacity: 0; }
-  20% { opacity: 0.9; }
-  80% { opacity: 0.65; }
-  100% { transform: translateX(280%) rotate(-4deg); opacity: 0; }
+  0% { transform: translateX(0) rotate(-4deg); opacity: 0; }
+  18% { opacity: 0.9; }
+  82% { opacity: 0.65; }
+  100% { transform: translateX(calc(100vw + 340px)) rotate(-4deg); opacity: 0; }
 }
 
 .cw-fog {
@@ -838,13 +873,13 @@ export const CARD_WEATHER_CSS = `
 .narrow.zoomed .cw-scene-front { display: none; }
 
 /* Outage alert keeps priority over ambient weather visuals. */
-.stage.outage .cw-scene-front,
-.stage.outage .cw-sky {
+ha-card.outage .cw-scene-front,
+ha-card.outage .cw-sky {
   opacity: 0.15;
 }
-.stage.outage .cw-flash,
-.stage.outage .cw-flash-rim,
-.stage.outage .cw-bolt {
+ha-card.outage .cw-flash,
+ha-card.outage .cw-flash-rim,
+ha-card.outage .cw-bolt {
   opacity: 0 !important;
   animation: none !important;
 }
