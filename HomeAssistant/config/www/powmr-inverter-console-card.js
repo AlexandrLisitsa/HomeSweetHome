@@ -79,7 +79,7 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "2.15.1";
+const VERSION = "2.15.2";
 
 /*
  * Brand colours stay literal: they identify a leg of the diagram (amber =
@@ -741,6 +741,7 @@ select:disabled { cursor: not-allowed; color: #5C616B; }
 .erow .esub { font-family: var(--mono); font-size: calc(11px * var(--s)); color: #6E737E; }
 .erow.saved .ev { color: ${BATT_C}; }
 .erow.saved .ev small { color: #7FC493; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 
 /* --- history ------------------------------------------------------------ */
 .hhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
@@ -890,6 +891,10 @@ class PowmrInverterConsoleCard extends HTMLElement {
     this._dragging = false;
     this._viewTimer = null;
     this._drawnKey = null;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
   }
 
   setConfig(config) {
@@ -932,8 +937,42 @@ class PowmrInverterConsoleCard extends HTMLElement {
     if (this._hass) this._render();
   }
 
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      // The clock is the only thing that moves without a state change.
+      if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        this._loadPrices();
+        this._loadSavings();
+        this._render();
+      }
+      this._tick();
+    }
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
     this._loadPrices();
     this._loadSavings();
     if (this._config) this._render();
@@ -956,7 +995,7 @@ class PowmrInverterConsoleCard extends HTMLElement {
    * Energy dashboard does not do.
    */
   _loadPrices() {
-    if (this.isConnected === false || !this._hass || typeof this._hass.callWS !== "function" || this._pricesBusy) return;
+    if (this._paused || this.isConnected === false || !this._hass || typeof this._hass.callWS !== "function" || this._pricesBusy) return;
     if (this._prices && Date.now() - this._pricesAt < 3600000) return;
     const gen = this._gen;
     this._pricesBusy = true;
@@ -1009,7 +1048,7 @@ class PowmrInverterConsoleCard extends HTMLElement {
    */
   _loadSavings() {
     const c = this._config;
-    if (this.isConnected === false || !c || !this._hass || typeof this._hass.callWS !== "function" || this._savingsBusy) return;
+    if (this._paused || this.isConnected === false || !c || !this._hass || typeof this._hass.callWS !== "function" || this._savingsBusy) return;
     const now = new Date();
     const month0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     if (this._savings && this._savings.month0 === month0
@@ -1072,10 +1111,19 @@ class PowmrInverterConsoleCard extends HTMLElement {
     // module can be evaluated before <head> exists.
     installFonts();
     if (this._tipCtl) this._tipCtl.connect();
-    // The clock is the only thing that moves without a state change.
-    if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
     this._fxWire();
-    if (this._hass) {
+    if (this._hass && !this._paused) {
       this._loadPrices();
       this._loadSavings();
     }
@@ -1087,6 +1135,10 @@ class PowmrInverterConsoleCard extends HTMLElement {
     this._timer = null;
     if (this._viewTimer) window.clearTimeout(this._viewTimer);
     this._viewTimer = null;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
@@ -1520,7 +1572,7 @@ class PowmrInverterConsoleCard extends HTMLElement {
   }
 
   _tick() {
-    if (!this._built) return;
+    if (!this._built || this._paused) return;
     const el = this._el;
     if (el.clock) {
       const d = new Date();

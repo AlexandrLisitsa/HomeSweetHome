@@ -281,5 +281,113 @@ console.log("5. Snooze, corner pill, and ?meter_popup= deep link");
   check("deep link Done closes modal cleanly", dlRoot.querySelector("#mr-backdrop").hasAttribute("hidden"), true);
 }
 
+console.log("6. No-flicker modal stability across hass updates and input focus");
+{
+  const st = baseStates({ "timer.meter_popup_snooze": S("active") });
+  st["sensor.meter_readings_status"].attributes.pending = ["water"];
+  st["sensor.meter_readings_status"].attributes.pending_count = 1;
+  st["sensor.meter_readings_status"].attributes.water.window_open = true;
+  const hass = mkHass(st);
+  hass.user = { is_admin: true };
+  const { el } = mountPopup(hass);
+  const root = el.shadowRoot;
+  const dlg = root.querySelector("#mr-backdrop");
+  let showCalls = 0;
+  let closeCalls = 0;
+  dlg.open = false;
+  dlg.showModal = () => { showCalls++; dlg.open = true; };
+  dlg.close = () => { closeCalls++; dlg.open = false; };
+
+  check("starts snoozed with Water due pill", root.querySelector("#mr-pill").textContent.includes("Water due"), true);
+  fire(root.querySelector("#mr-pill"), "click");
+  check("reopen opens dialog once with same node", [
+    dlg.hasAttribute("hidden"), dlg.open, showCalls, closeCalls, root.querySelector("#mr-backdrop") === dlg,
+  ], [false, true, 1, 0, true]);
+
+  st["timer.meter_popup_snooze"] = S("idle");
+  el.hass = Object.assign({}, hass, { states: st });
+  check("timer idle keeps same open dialog", [
+    root.querySelector("#mr-backdrop") === dlg, dlg.open, showCalls, closeCalls,
+  ], [true, true, 1, 0]);
+
+  const wIn = root.querySelector("#mr-water-input");
+  for (let i = 0; i < 10; i++) {
+    st["sensor.fridge_plug_power"] = S(String(50 + i));
+    el.hass = Object.assign({}, hass, { states: st });
+  }
+  check("10 unrelated hass updates keep dialog & input stable", [
+    root.querySelector("#mr-backdrop") === dlg,
+    root.querySelector("#mr-water-input") === wIn,
+    showCalls,
+    closeCalls,
+  ], [true, true, 1, 0]);
+
+  root.activeElement = wIn;
+  wIn.value = "2875.4";
+  fire(wIn, "input");
+  st["sensor.cold_water_meter_reading"] = S("2866.0");
+  el.hass = Object.assign({}, hass, { states: st });
+  check("focused water input survives relevant hass update", [
+    dlg.open,
+    dlg.hasAttribute("hidden"),
+    closeCalls,
+    showCalls,
+    root.querySelector("#mr-water-input") === wIn,
+    wIn.value,
+  ], [true, false, 0, 1, true, "2875.4"]);
+
+  fire(root.querySelector("#mr-water-submit"), "click");
+  check("submitting while focused transitions without reopen", [
+    root.textContent.includes("Sending to Dniprovodokanal"),
+    root.querySelector("#mr-backdrop") === dlg,
+    dlg.open,
+    showCalls,
+    closeCalls,
+  ], [true, true, true, 1, 0]);
+
+  st["sensor.meter_readings_status"].attributes.pending = [];
+  st["sensor.meter_readings_status"].attributes.pending_count = 0;
+  st["sensor.meter_readings_status"].attributes.water.already_submitted = true;
+  st["sensor.meter_readings_status"].attributes.water.submitted = { value: 2875 };
+  st["sensor.meter_readings_status"].attributes.water.last_reply = "Accepted";
+  el.hass = Object.assign({}, hass, { states: st });
+  check("confirmation renders Accepted in same open dialog", [
+    root.textContent.includes("Accepted"),
+    root.querySelector("#mr-backdrop") === dlg,
+    dlg.open,
+    showCalls,
+    closeCalls,
+  ], [true, true, true, 1, 0]);
+
+  // Snooze closes dialog once and toast persists across subsequent hass updates
+  const stToast = baseStates();
+  stToast["sensor.meter_readings_status"].attributes.pending = ["water"];
+  stToast["sensor.meter_readings_status"].attributes.pending_count = 1;
+  stToast["sensor.meter_readings_status"].attributes.water.window_open = true;
+  const hToast = mkHass(stToast);
+  hToast.user = { is_admin: true };
+  const pToast = mountPopup(hToast);
+  const tRoot = pToast.el.shadowRoot;
+  const tDlg = tRoot.querySelector("#mr-backdrop");
+  let tCloseCalls = 0;
+  tDlg.open = true;
+  tDlg.showModal = () => { tDlg.open = true; };
+  tDlg.close = () => { tCloseCalls++; tDlg.open = false; };
+
+  fire(tRoot.querySelector('[data-act="snooze"][data-arg="2h"]'), "click");
+  const toast = tRoot.querySelector("#mr-toast");
+  check("snooze closes dialog once and shows toast", [
+    tCloseCalls, tDlg.open, toast.hidden, toast.textContent,
+  ], [1, false, false, "Snoozed for 2 hours"]);
+
+  stToast["sensor.fridge_plug_power"] = S("99");
+  pToast.el.hass = Object.assign({}, hToast, { states: stToast });
+  stToast["timer.meter_popup_snooze"] = S("active");
+  pToast.el.hass = Object.assign({}, hToast, { states: stToast });
+  check("toast stays visible across hass updates", [
+    tRoot.querySelector("#mr-toast") === toast, toast.hidden, toast.textContent,
+  ], [true, false, "Snoozed for 2 hours"]);
+}
+
 console.log("\n" + (failed.length ? "FAILED: " + failed.join(", ") : "all checks passed"));
 process.exit(failed.length ? 1 : 0);

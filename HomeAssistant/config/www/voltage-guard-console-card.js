@@ -11,7 +11,7 @@
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const CARD = "voltage-guard-console-card";
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const GAUGE_MIN = 160;
 const GAUGE_MAX = 260;
 
@@ -543,6 +543,51 @@ class VoltageGuardConsoleCard extends HTMLElement {
     this._confirmTimer = null;
     this._tick = null;
     this._inputs = new Map();
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._isStab = false;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    if (!this._config || !this._hass) return "";
+    const id = this._config.device;
+    const spec = this._spec();
+    const vpSt = this._state("sensor.voltage_protection");
+    const devMap = vpSt && vpSt.attributes && vpSt.attributes.devices;
+    const ids = [
+      `input_boolean.${id}_voltage_protection`,
+      `switch.${id}_plug`,
+      `sensor.${id}_plug_voltage`,
+      `sensor.${id}_plug_power`,
+      `timer.${id}_voltage_stabilize`,
+    ].concat(spec.fields.map((f) => `input_number.${id}_${f.key}`));
+    return JSON.stringify([
+      vpSt ? vpSt.state : null,
+      devMap && typeof devMap === "object" ? devMap[id] || null : null,
+    ].concat(ids.map((eid) => {
+      const st = this._state(eid);
+      return st ? [st.state, st.attributes] : null;
+    })));
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this._syncTicker(this._isStab);
+    if (!paused && this.isConnected !== false && this._deferredRender && this._config && this._hass) {
+      this._deferredRender = false;
+      const key = this._hassKey();
+      if (!this._built || key !== this._lastHassKey) {
+        this._lastHassKey = key;
+        this._render();
+      }
+    }
   }
 
   setConfig(config) {
@@ -551,6 +596,7 @@ class VoltageGuardConsoleCard extends HTMLElement {
       throw new Error("voltage-guard-console-card: device must be 'freezer' or 'fridge'");
     }
     this._config = Object.assign({}, config);
+    this._lastHassKey = null;
     if (this._built) {
       this._built = false;
       this.shadowRoot.innerHTML = "";
@@ -565,17 +611,40 @@ class VoltageGuardConsoleCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._render();
   }
 
   connectedCallback() {
     if (this._tipCtl) this._tipCtl.connect();
-    if (this._hass && this._config) this._render();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
+    if (this._hass && this._config && !this._paused) this._render();
   }
 
   disconnectedCallback() {
     this._stopTicker();
     this._clearConfirm();
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
     if (this._tipCtl) this._tipCtl.disconnect();
   }
 
@@ -823,9 +892,16 @@ class VoltageGuardConsoleCard extends HTMLElement {
   }
 
   _syncTicker(isStab) {
-    if (isStab && this.isConnected !== false) {
+    this._isStab = Boolean(isStab);
+    if (this._isStab && this.isConnected !== false && !this._paused) {
       if (this._tick == null) {
-        this._tick = window.setInterval(() => this._patch(), 1000);
+        this._tick = window.setInterval(() => {
+          if (this.isConnected === false || this._paused) {
+            this._stopTicker();
+            return;
+          }
+          this._patch();
+        }, 1000);
       }
     } else {
       this._stopTicker();

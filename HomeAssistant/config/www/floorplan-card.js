@@ -158,6 +158,7 @@
  *         panel: p2s-printer-console-card, panel_fill: true, dashboard: /dashboard-printer }
  *   day_image: /local/floorplan/base_day.png?v=1    # optional, with sun
  *   sun: sun.sun
+ *   weather: weather.forecast_home_assistant        # optional; independent toolbar + ambience
  *
  *   power:             # optional; written by make_dashboard.py from rooms.py POWER
  *     hub_entity: sensor.inverter_output, battery_entity: sensor.battery_soc,
@@ -180,8 +181,9 @@ import { cardTip } from "./card-tip.js?v=1.0.1";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
 import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
+import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
 
-const VERSION = "1.35.1";
+const VERSION = "1.36.3";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -363,6 +365,7 @@ const HELP = {
   all: "Shows the whole flat, with every control listed below under its room.\n"
     + "E.g. 5 lights and 8 devices across six rooms, each room under its own heading.\n"
     + "This phone remembers the choice.",
+  weather: WEATHER_HELP,
 };
 
 // What a tap does on anything with a console (`panel`): it replaces the help's own tap line.
@@ -391,8 +394,10 @@ class FloorplanCard extends HTMLElement {
     this._narrow = false;
     this._ar = null;
     this._day = 0;
-    // Off screen or in a hidden tab, nothing on the plan needs to move.
+    // Off screen, in a hidden tab, or covered by a fullscreen modal, nothing on the plan needs to move.
     this._offscreen = false;
+    this._deferredRender = false;
+    this._panelHassDirty = false;
     this._onVisibility = () => this._pause();
     try {
       this._room = window.localStorage.getItem(ROOM_KEY) || "all";
@@ -450,9 +455,16 @@ class FloorplanCard extends HTMLElement {
       throw new Error(CARD + ": power needs loads, each with entity and path");
     }
     const links = Array.isArray(config.links) ? config.links : [];
+    const weatherRaw = config.weather;
+    let weather = null;
+    if (weatherRaw != null && weatherRaw !== false) {
+      weather = typeof weatherRaw === "string" ? weatherRaw.trim()
+        : (weatherRaw && typeof weatherRaw.entity === "string" ? weatherRaw.entity.trim() : "");
+      if (!weather) throw new Error(CARD + ": weather must be an entity id or { entity }");
+    }
     this._config = {
       image: config.image, rooms, lights, devices, badges, presence, printers, power, links,
-      dayImage: config.day_image || null, sun: config.sun || null,
+      dayImage: config.day_image || null, sun: config.sun || null, weather,
     };
     if (this._room !== "all" && !rooms.some((r) => r.id === this._room)) this._room = "all";
     this._built = false;
@@ -462,10 +474,23 @@ class FloorplanCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    const tabHidden = !!(typeof document !== "undefined" && document.hidden);
     if (this._panel) {
-      for (const c of this._panel.cards) c.hass = hass;
+      if (tabHidden) {
+        this._panelHassDirty = true;
+      } else {
+        this._panelHassDirty = false;
+        for (const c of this._panel.cards) c.hass = hass;
+      }
     }
-    if (this._config) this._render();
+    if (this._config) {
+      if (this._isPlanPaused()) {
+        this._deferredRender = true;
+      } else {
+        this._deferredRender = false;
+        this._render();
+      }
+    }
   }
 
   connectedCallback() {
@@ -496,6 +521,8 @@ class FloorplanCard extends HTMLElement {
   disconnectedCallback() {
     this._syncVgTimer(false);
     this._closePanel();
+    if (this._weather) { this._weather.destroy(); this._weather = null; }
+    if (this._toolbarResize) { this._toolbarResize.disconnect(); this._toolbarResize = null; }
     if (this._tipCtl) this._tipCtl.disconnect();
     if (this._resize) this._resize.disconnect();
     if (this._seen) this._seen.disconnect();
@@ -504,11 +531,24 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
+  _isPlanPaused() {
+    return Boolean(this._offscreen || (typeof document !== "undefined" && document.hidden) || this._panel);
+  }
+
   /** Every animation on the plan holds still while no one can see it. */
   _pause() {
-    const hidden = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
-    if (this._card) this._card.classList.toggle("paused", hidden);
-    this._syncVgTimer(!hidden && Boolean(this._vgActive));
+    const tabHidden = !!(typeof document !== "undefined" && document.hidden);
+    const planPaused = this._isPlanPaused();
+    if (this._card) this._card.classList.toggle("paused", planPaused);
+    this._syncVgTimer(!planPaused && Boolean(this._vgActive));
+    if (!tabHidden && this._panel && this._panelHassDirty && this._hass) {
+      this._panelHassDirty = false;
+      for (const c of this._panel.cards) c.hass = this._hass;
+    }
+    if (!planPaused && this._deferredRender && this._hass && this._config) {
+      this._deferredRender = false;
+      this._render();
+    }
   }
 
   getCardSize() {
@@ -966,6 +1006,12 @@ class FloorplanCard extends HTMLElement {
           Math.round((this._num(p.remaining) || 0) * 60), this._recentFinish(p))),
       // The sun to the degree: the picture fades over twelve of them.
       cfg.sun && Math.round(Number((this._stateObj(cfg.sun) || { attributes: {} }).attributes.elevation)),
+      // Weather condition and displayed metrics.
+      cfg.weather && (() => {
+        const st = this._stateObj(cfg.weather);
+        return st ? [st.state, st.attributes.temperature, st.attributes.humidity,
+          Math.round(Number(st.attributes.wind_speed || 0)), st.attributes.wind_speed_unit] : null;
+      })(),
       // Power to the nearest 10 W, so the streams do not restyle on every watt.
       cfg.power && [
         [cfg.power.grid, cfg.power.battery_power].map((id) => Math.round((this._num(id) || 0) / 10)),
@@ -1029,20 +1075,20 @@ class FloorplanCard extends HTMLElement {
       onClose: () => {
         if (this._panel === ctrl) {
           this._panel = null;
-          if (this._stage) this._stage.classList.remove("panel-open");
+          this._pause();
         }
       },
     });
     this._panel = ctrl;
-    if (this._stage) this._stage.classList.add("panel-open");
+    this._pause();
   }
 
   _closePanel() {
     const P = this._panel;
     if (!P) return;
     this._panel = null;
-    if (this._stage) this._stage.classList.remove("panel-open");
     P.close();
+    this._pause();
   }
 
   _call(domain, service, data) {
@@ -1170,6 +1216,8 @@ class FloorplanCard extends HTMLElement {
     const cfg = this._config;
     const root = this.shadowRoot;
     this._closePanel();
+    if (this._weather) { this._weather.destroy(); this._weather = null; }
+    if (this._toolbarResize) { this._toolbarResize.disconnect(); this._toolbarResize = null; }
     root.innerHTML = "";
     this._el("style", null, root).textContent = STYLE;
 
@@ -1352,6 +1400,28 @@ class FloorplanCard extends HTMLElement {
           }
         });
       }
+    }
+
+    this._weather = cfg.weather ? createWeatherComponent({
+      entity: cfg.weather,
+      shell: split.shell,
+      toolbar: this._topBar,
+      content: split.content,
+      stage,
+      plane,
+      onOpen: () => this._moreInfo(cfg.weather),
+    }) : null;
+
+    if (window.ResizeObserver) {
+      this._toolbarResize = new ResizeObserver((entries) => {
+        const h = entries[0] && entries[0].contentRect ? entries[0].contentRect.height : 0;
+        if (h > 0 && !this._topBar.classList.contains("cl-empty")) {
+          split.shell.style.setProperty("--cl-toolbar-reserve", Math.ceil(h) + "px");
+        } else {
+          split.shell.style.removeProperty("--cl-toolbar-reserve");
+        }
+      });
+      this._toolbarResize.observe(this._topBar);
     }
 
     this._devices = cfg.devices.map((d) => {
@@ -1593,7 +1663,7 @@ class FloorplanCard extends HTMLElement {
     }
     // Switching on flashes once: not on the first paint, not while a slider is dragged.
     if (!preview) {
-      if (on && L.wasOn === false && !reducedMotion()) {
+      if (on && L.wasOn === false && !reducedMotion() && !this._isPlanPaused()) {
         L.spot.classList.remove("blooming");
         void L.spot.offsetWidth;
         L.spot.classList.add("blooming");
@@ -1733,8 +1803,7 @@ class FloorplanCard extends HTMLElement {
       }
     });
     this._vgActive = anyStab;
-    const paused = this._offscreen || !!(typeof document !== "undefined" && document.hidden);
-    this._syncVgTimer(anyStab && !paused);
+    this._syncVgTimer(anyStab && !this._isPlanPaused());
 
     this._tints.forEach((T) => {
       const tint = tintOf(this._num(T.cfg.temperature));
@@ -1797,6 +1866,8 @@ class FloorplanCard extends HTMLElement {
 
     this._printers.forEach((R) => this._paintPrinter(R));
 
+    if (this._weather) this._weather.update(this._hass, this._day);
+    if (this._splitLayout) this._splitLayout.syncToolbar();
     if (this._streams) this._renderPower();
   }
 
@@ -2028,6 +2099,9 @@ ha-card.outage {
   background-image: radial-gradient(ellipse 85% 75% at 45% 42%, rgba(92, 34, 30, 0.52) 0%, #090608 78%);
 }
 ${CARD_LAYOUT_CSS}
+${CARD_WEATHER_CSS}
+/* Never set transform, filter, or isolation on .stage: mix-blend-mode: plus-lighter
+   lamp overlays must blend directly against ha-card without painting a black box. */
 .stage {
   --ar: 1.4928;
   position: relative;
@@ -2039,9 +2113,7 @@ ${CARD_LAYOUT_CSS}
   margin: 0 auto;
   user-select: none;
   -webkit-user-select: none;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
-.stage.panel-open { transform: scale(1.025); filter: blur(5px) brightness(0.65); }
 .narrow .stage { width: 100%; }
 .plane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 /* Off screen or in a hidden tab: every loop holds where it is. */
@@ -2239,8 +2311,7 @@ ${CARD_MODAL_CSS}
 .narrow:not(.zoomed) .spot.presence .ripple { top: 12px; width: 24px; height: 24px; margin: -12px 0 0 -12px; }
 .narrow:not(.zoomed) .bloom { top: 12px; }
 @media (prefers-reduced-motion: reduce) {
-  .stage, .stage.panel-open, dialog.panel, .lamp, .badge, .panel-close, .panel-tab, .quick-link { transition: none; }
-  .stage.panel-open { transform: none; }
+  dialog.panel, .lamp, .badge, .panel-close, .panel-tab, .quick-link { transition: none; }
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }

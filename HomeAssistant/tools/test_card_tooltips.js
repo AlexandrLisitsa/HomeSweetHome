@@ -298,6 +298,12 @@ const FIXTURES = {
       });
     });
     if (cfg.sun) out[cfg.sun] = S("above_horizon", { elevation: 25 });
+    if (cfg.weather) {
+      out[cfg.weather] = S("rainy", {
+        temperature: 3.5, temperature_unit: "°C", humidity: 86,
+        wind_speed: 13, wind_speed_unit: "km/h",
+      });
+    }
     // An outage: on battery with hours left, the LED strip stepped down and an
     // A/C plug cut by load shedding, so every outage tooltip is checked.
     const P = cfg.power;

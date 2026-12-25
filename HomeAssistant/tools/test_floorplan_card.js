@@ -78,6 +78,12 @@ function house(over) {
   for (const p of CFG.printers || []) Object.assign(st, printer(p, { online: "off", status: "offline" }));
   // Night: the noon picture hidden.
   st[CFG.sun] = S("below_horizon", { elevation: -30 });
+  if (CFG.weather) {
+    st[CFG.weather] = S("sunny", {
+      temperature: 19, temperature_unit: "°C", humidity: 44,
+      wind_speed: 8, wind_speed_unit: "km/h",
+    });
+  }
   Object.assign(st, {
     [P.hub_entity]: S("376", W),
     [P.battery_entity]: S("64", { unit_of_measurement: "%" }),
@@ -1423,6 +1429,11 @@ group = "living cct lamp: ";
     /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.0";$/m.test(src));
   check("floorplan-card interpolates CARD_MODAL_CSS", src.includes("${CARD_MODAL_CSS}"));
   check("floorplan-card defines no shrunken .compact dialog", !/dialog\.panel\.compact/.test(src));
+  check("floorplan-card defines no .stage.panel-open isolation rule", !/\.stage\.panel-open\b/.test(src));
+  const stageCss = /\n\.stage \{([^}]*)\}/.exec(src);
+  check(".stage creates no stacking context (no transform/filter/isolation/z-index)",
+    !!stageCss && !/\b(transform|filter|isolation|z-index|will-change)\b/.test(stageCss[1]),
+    stageCss ? stageCss[1] : "missing .stage rule");
   check("dashboard_home.json contains no panel_compact", !JSON.stringify(CFG).includes("panel_compact"));
 
   const L = loadCard("floorplan-card.js");
@@ -1441,7 +1452,11 @@ group = "living cct lamp: ";
     !!rDlg && rDlg.classList.contains("cm-dialog") && !rDlg.classList.contains("compact")
       && !!rLeft && rLeft.children[0].classList.contains("panel-close")
       && rLeft.children[1].classList.contains("cm-head-sep"));
+  check(".stage does not get panel-open class while modal is open",
+    !card._stage.classList.contains("panel-open"));
   card._closePanel();
+  check(".stage does not have panel-open class after modal closes",
+    !card._stage.classList.contains("panel-open"));
 
   const climateDev = card._devices.find((x) => x.cfg.panel === "climate-console-card");
   fire(climateDev.btn, "pointerdown", { button: 0 });
@@ -1475,19 +1490,23 @@ group = "living cct lamp: ";
   const toolbar = shell && shell.querySelector(".cl-toolbar.top-bar");
   const content = shell && shell.querySelector(".cl-content.stage-layer");
   const stage = content && content.querySelector(".stage");
+  const backEl = shell && shell.querySelector(".cw-scene-back");
   check("split layout separates .top-bar and .stage into independent sibling layers",
     !!shell && !!toolbar && !!content && !!stage
-      && shell.children[0] === toolbar
-      && shell.children[1] === content
+      && toolbar.parentNode === shell
+      && content.parentNode === shell
+      && shell.children.indexOf(toolbar) < shell.children.indexOf(content)
+      && (!backEl || shell.children.indexOf(backEl) < shell.children.indexOf(toolbar))
       && !stage.querySelector(".top-bar"));
   check("quick-links live inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".quick-links"));
   check("status chip lives inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".status"));
   check("toolbar is visible when links exist", !toolbar.classList.contains("cl-empty"));
   card.disconnectedCallback();
 
-  // Config without links: toolbar collapses when status is hidden and expands when shown.
+  // Config without links or weather: toolbar collapses when status is hidden and expands when shown.
   const noLinksCfg = JSON.parse(JSON.stringify(CFG));
   delete noLinksCfg.links;
+  delete noLinksCfg.weather;
   const L2 = loadCard("floorplan-card.js");
   const c2 = new L2.Card();
   c2.setConfig(noLinksCfg);
@@ -1504,6 +1523,97 @@ group = "living cct lamp: ";
     [tb2.classList.contains("cl-empty"), sh2.classList.contains("cl-toolbar-empty")],
     [false, false]);
   c2.disconnectedCallback();
+}
+
+/* --- independent weather component (card-weather.js) ----------------------- */
+
+group = "weather: ";
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-weather.js",
+    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.1\.1";$/m.test(src));
+  check("floorplan-card interpolates CARD_WEATHER_CSS", src.includes("${CARD_WEATHER_CSS}"));
+  eq("dashboard configures weather.forecast_home_assistant", CFG.weather, "weather.forecast_home_assistant");
+
+  const r = render({ [CFG.sun]: S("above_horizon", { elevation: 25 }) });
+  const shell = r.$(".cl-shell");
+  const toolbar = r.$(".cl-toolbar.top-bar");
+  const content = r.$(".cl-content.stage-layer");
+  const stage = r.$(".stage");
+  const plane = r.$(".plane");
+  const bar = r.$(".cw-bar");
+  const back = r.$(".cw-scene-back");
+  const front = r.$(".cw-scene-front");
+  check(".cw-bar is a direct child of Layer 1 toolbar, outside stage and plane",
+    !!bar && !!toolbar && bar.parentNode === toolbar && !stage.querySelector(".cw-bar") && !plane.querySelector(".cw-bar"));
+  check(".cw-scene-back fills .cl-shell before .top-bar and .cw-scene-front fills .cl-content after .stage",
+    !!back && !!front && !!shell && !!content
+      && shell.children[0] === back && shell.children[1] === toolbar && shell.children[2] === content
+      && content.children[0] === stage && content.children[1] === front
+      && !stage.querySelector(".cw-scene-back, .cw-scene-front")
+      && !plane.querySelector(".cw-scene-back, .cw-scene-front"));
+
+  const states = [
+    ["sunny", "clear", "Sunny", "mdi:weather-sunny"],
+    ["clear-night", "clear-night", "Clear", "mdi:weather-night"],
+    ["cloudy", "cloudy", "Cloudy", "mdi:weather-cloudy"],
+    ["rainy", "rain", "Rainy", "mdi:weather-rainy"],
+    ["lightning-rainy", "storm", "Thunderstorm", "mdi:weather-lightning-rainy"],
+    ["snowy", "snow", "Snowy", "mdi:weather-snowy"],
+    ["fog", "fog", "Fog", "mdi:weather-fog"],
+    ["windy", "wind", "Windy", "mdi:weather-windy"],
+    ["unavailable", "none", "Unavailable", "mdi:weather-cloudy-alert"],
+  ];
+  for (const [st, visual, label, icon] of states) {
+    const x = render({
+      [CFG.sun]: S("above_horizon", { elevation: 25 }),
+      [CFG.weather]: S(st, st === "unavailable" ? {} : {
+        temperature: 4.2, temperature_unit: "°C", humidity: 80, wind_speed: 12, wind_speed_unit: "km/h",
+      }),
+    });
+    eq(st + " updates data-weather, label and icon",
+      [x.$(".cw-bar").dataset.weather, x.$(".cw-scene-back").dataset.weather,
+        x.$(".cw-scene-front").dataset.weather, x.$(".cw-cond").textContent,
+        x.$(".cw-icon").getAttribute("icon")],
+      [visual, visual, visual, label, icon]);
+    const tipLines = x.$(".cw-pill").dataset.tip.split("\n");
+    check(st + " tooltip format valid",
+      tipLines.length === 4 && tipLines.every((l) => l.length <= 90) && /^E\.g\. /.test(tipLines[2]),
+      tipLines);
+  }
+
+  // Click on weather pill opens hass-more-info for the weather entity.
+  const opened = [];
+  r.card.addEventListener("hass-more-info", (e) => opened.push(e.detail.entityId));
+  fire(r.$(".cw-pill"), "click");
+  eq("clicking .cw-pill opens weather entity dialog", opened, [CFG.weather]);
+  r.card.disconnectedCallback();
+
+  // Weather alone (without links and with hidden status) keeps toolbar expanded.
+  const weatherOnlyCfg = JSON.parse(JSON.stringify(CFG));
+  delete weatherOnlyCfg.links;
+  const Lw = loadCard("floorplan-card.js");
+  const cw = new Lw.Card();
+  cw.setConfig(weatherOnlyCfg);
+  cw.hass = mkHass(house({}));
+  Lw.flushTimers();
+  eq("weather alone keeps toolbar expanded",
+    [cw.shadowRoot.querySelector(".cl-toolbar.top-bar").classList.contains("cl-empty"),
+      cw.shadowRoot.querySelector(".cl-shell").classList.contains("cl-toolbar-empty")],
+    [false, false]);
+  cw.disconnectedCallback();
+
+  // Config without weather creates no .cw-bar or .cw-scene-* elements.
+  const noWeatherCfg = JSON.parse(JSON.stringify(CFG));
+  delete noWeatherCfg.weather;
+  const Ln = loadCard("floorplan-card.js");
+  const cn = new Ln.Card();
+  cn.setConfig(noWeatherCfg);
+  cn.hass = mkHass(house({}));
+  Ln.flushTimers();
+  check("no weather config creates no weather nodes",
+    !cn.shadowRoot.querySelector(".cw-bar, .cw-scene-back, .cw-scene-front"));
+  cn.disconnectedCallback();
 }
 
 /* --- report ---------------------------------------------------------------- */

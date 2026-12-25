@@ -17,7 +17,7 @@
 import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
 
 const TAG = "meter-reading-popup";
-const VERSION = "1.1.0";
+const VERSION = "1.1.2";
 const FONT_STYLE_ID = "meter-reading-popup-fonts";
 
 const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, "
@@ -467,6 +467,18 @@ ${CARD_MODAL_CSS}
 `;
 
 const METERS = ["electricity", "gas", "water"];
+const WATCHED_ENTITIES = [
+  "timer.meter_popup_snooze",
+  "script.electricity_submit_send",
+  "script.gas_submit_send",
+  "script.water_submit_send",
+  "sensor.electricity_meter_register_day",
+  "sensor.electricity_meter_register_night",
+  "sensor.gas_meter_reading",
+  "sensor.cold_water_meter_reading",
+  "input_number.water_meter_cold_camera_reading",
+];
+const BOOTSTRAP_ENTITIES = WATCHED_ENTITIES.concat(["sensor.meter_readings_status"]);
 const LABELS = {
   electricity: { icon: "⚡", title: "Electricity", sendTitle: "Submit electricity to YASNO?", doneTitle: "Electricity submitted", service: "YASNO (@Yasnoonlinebot)", script: "electricity" },
   gas: { icon: "🔥", title: "Gas", sendTitle: "Submit gas to Gazmerezhi?", doneTitle: "Gas submitted", service: "Gazmerezhi (@mygrmu_bot)", script: "gas" },
@@ -586,7 +598,9 @@ class MeterReadingPopup extends HTMLElement {
     this._localSending = {};
     this._sessionMeters = {};
     this._sessionDone = {};
-    this._lastStatusKey = "";
+    this._dom = null;
+    this._lastHassKey = "";
+    this._lastModalHtml = "";
     this._eventsBound = false;
     this._toastTimer = null;
     this._deepLinkConsumed = false;
@@ -600,10 +614,31 @@ class MeterReadingPopup extends HTMLElement {
     this._render();
   }
 
+  _isModalOpen() {
+    return Boolean(this._dom && this._dom.backdrop && !this._dom.backdrop.hidden);
+  }
+
+  _hassKey(hass) {
+    if (!hass || !hass.user || hass.user.is_admin !== true) return "no-admin";
+    const states = hass.states || {};
+    const parts = ["1"];
+    for (const eid of WATCHED_ENTITIES) {
+      const st = states[eid];
+      parts.push(st ? String(st.state) : "");
+    }
+    const status = states["sensor.meter_readings_status"];
+    parts.push(status ? String(status.state) : "");
+    parts.push(status && status.attributes ? JSON.stringify(status.attributes) : "");
+    return parts.join("\u001f");
+  }
+
   set hass(hass) {
     this._hass = hass;
+    const key = this._hassKey(hass);
+    if (key === this._lastHassKey && this._dom) return;
+    this._lastHassKey = key;
     this._syncWithHass();
-    this._render();
+    this._render(true);
   }
 
   get hass() {
@@ -611,7 +646,7 @@ class MeterReadingPopup extends HTMLElement {
   }
 
   _checkDeepLink() {
-    if (this._deepLinkConsumed || typeof window === "undefined" || !window.location) return;
+    if (this._deepLinkConsumed || typeof window === "undefined" || !window.location) return false;
     try {
       const params = new URLSearchParams(window.location.search || "");
       const target = params.get("meter_popup");
@@ -627,10 +662,12 @@ class MeterReadingPopup extends HTMLElement {
           const next = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
           window.history.replaceState(null, "", next);
         }
+        return true;
       }
     } catch (_err) {
       /* ignore URL parse failures */
     }
+    return false;
   }
 
   _statusSnapshot() {
@@ -873,8 +910,26 @@ class MeterReadingPopup extends HTMLElement {
     this._showToast(mode === "tomorrow" ? "Snoozed until tomorrow 10:00" : "Snoozed for 2 hours");
   }
 
+  _ensureDom() {
+    if (this._dom) return this._dom;
+    const root = this._root;
+    root.innerHTML = [
+      "<style>" + STYLE + "</style>",
+      '<dialog class="cm-dialog backdrop" id="mr-backdrop" hidden></dialog>',
+      '<button type="button" class="pill" id="mr-pill" data-act="reopen" hidden><span class="dot"></span><span id="mr-pill-text"></span></button>',
+      '<div class="toast" id="mr-toast" hidden></div>',
+    ].join("\n");
+    this._dom = {
+      backdrop: root.querySelector("#mr-backdrop"),
+      pill: root.querySelector("#mr-pill"),
+      pillText: root.querySelector("#mr-pill-text"),
+      toast: root.querySelector("#mr-toast"),
+    };
+    return this._dom;
+  }
+
   _showToast(msg) {
-    const toast = this._root.querySelector("#mr-toast");
+    const toast = this._ensureDom().toast;
     if (!toast) return;
     toast.textContent = msg;
     toast.hidden = false;
@@ -944,20 +999,29 @@ class MeterReadingPopup extends HTMLElement {
     return icons + " " + pending.length + " readings due";
   }
 
-  _render() {
+  _render(fromHass) {
     const root = this._root;
     const hass = this._hass;
-    const prevBackdrop = root.querySelector("#mr-backdrop");
-    if (prevBackdrop) syncModalDialog(prevBackdrop, false);
+    const dom = this._ensureDom();
     if (!hass || !hass.user || hass.user.is_admin !== true) {
-      root.innerHTML = "<style>" + STYLE + "</style><dialog class=\"cm-dialog backdrop\" id=\"mr-backdrop\" hidden></dialog><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
+      syncModalDialog(dom.backdrop, false);
+      if (this._lastModalHtml) {
+        dom.backdrop.innerHTML = "";
+        this._lastModalHtml = "";
+      }
+      dom.pill.hidden = true;
       return;
     }
 
     const { attrs, pending } = this._statusSnapshot();
     const visible = this._visibleTabs(attrs, pending);
     if (visible.length === 0) {
-      root.innerHTML = "<style>" + STYLE + "</style><dialog class=\"cm-dialog backdrop\" id=\"mr-backdrop\" hidden></dialog><button type=\"button\" class=\"pill\" id=\"mr-pill\" hidden></button><div class=\"toast\" id=\"mr-toast\" hidden></div>";
+      syncModalDialog(dom.backdrop, false);
+      if (this._lastModalHtml) {
+        dom.backdrop.innerHTML = "";
+        this._lastModalHtml = "";
+      }
+      dom.pill.hidden = true;
       return;
     }
 
@@ -971,12 +1035,23 @@ class MeterReadingPopup extends HTMLElement {
     const haSnoozed = !!(timer && timer.state === "active");
     const isSnoozed = !this._forceOpen && (this._localSnoozed || haSnoozed);
 
-    // Avoid rebuilding the DOM while user has an input focused in Edit / Manual water mode.
-    const activeInput = root.activeElement;
-    if (!isSnoozed && activeInput && (activeInput.id === "mr-edit-day" || activeInput.id === "mr-edit-night"
-        || activeInput.id === "mr-edit-gas" || activeInput.id === "mr-water-input")) {
+    if (isSnoozed) {
+      syncModalDialog(dom.backdrop, false);
+      if (this._lastModalHtml) {
+        dom.backdrop.innerHTML = "";
+        this._lastModalHtml = "";
+      }
+      if (pending.length > 0) {
+        const txt = this._pillText(pending);
+        if (dom.pillText.textContent !== txt) dom.pillText.textContent = txt;
+        dom.pill.hidden = false;
+      } else {
+        dom.pill.hidden = true;
+      }
       return;
     }
+
+    dom.pill.hidden = true;
 
     const doneInfo = this._sessionDone[active] || (
       active === this._deepLinkMeter && info.already_submitted
@@ -985,6 +1060,17 @@ class MeterReadingPopup extends HTMLElement {
     );
     const sendEnt = hass.states && hass.states["script." + active + "_submit_send"];
     const isSending = !!(this._localSending[active] || (sendEnt && sendEnt.state === "on"));
+
+    // Avoid rebuilding the DOM while user has an input focused in Edit / Manual water mode.
+    const activeInput = root.activeElement;
+    const inputFocused = Boolean(activeInput && (
+      activeInput.id === "mr-edit-day" || activeInput.id === "mr-edit-night"
+      || activeInput.id === "mr-edit-gas" || activeInput.id === "mr-water-input"
+    ));
+    if (fromHass && inputFocused && !doneInfo && !isSending) {
+      syncModalDialog(dom.backdrop, true, () => this._snooze("2h"));
+      return;
+    }
 
     const deadlineClass = doneInfo
       ? "deadline ok"
@@ -1023,18 +1109,11 @@ class MeterReadingPopup extends HTMLElement {
       bodyHtml: '<div class="mr-inner"><div class="body">' + content.body + '</div><div class="footer">' + content.footer + "</div></div>",
     });
 
-    root.innerHTML = [
-      "<style>" + STYLE + "</style>",
-      '<dialog class="cm-dialog backdrop" id="mr-backdrop"' + (isSnoozed ? " hidden" : "") + ">",
-      modalHtml,
-      "</dialog>",
-      "<button type=\"button\" class=\"pill\" id=\"mr-pill\" data-act=\"reopen\"" + (isSnoozed && pending.length > 0 ? "" : " hidden") + ">",
-      "  <span class=\"dot\"></span>",
-      "  <span>" + esc(this._pillText(pending)) + "</span>",
-      "</button>",
-      "<div class=\"toast\" id=\"mr-toast\" hidden></div>",
-    ].join("\n");
-    syncModalDialog(root.querySelector("#mr-backdrop"), !isSnoozed, () => this._snooze("2h"));
+    if (modalHtml !== this._lastModalHtml) {
+      dom.backdrop.innerHTML = modalHtml;
+      this._lastModalHtml = modalHtml;
+    }
+    syncModalDialog(dom.backdrop, true, () => this._snooze("2h"));
   }
 
   _snoozeFooterHtml() {
@@ -1352,27 +1431,98 @@ function bootstrap() {
     el = document.createElement(TAG);
     document.body.appendChild(el);
   }
-  const sync = () => {
-    const ha = document.querySelector("home-assistant");
-    if (ha && ha.hass && el._lastHassRef !== ha.hass) {
-      el._lastHassRef = ha.hass;
-      el.hass = ha.hass;
+  let haEl = null;
+  let prevAdmin = null;
+  let prevRefs = null;
+  let timer = null;
+  let pollMs = 0;
+
+  const fastUnchanged = (hass) => {
+    const admin = !!(hass && hass.user && hass.user.is_admin === true);
+    const states = (hass && hass.states) || {};
+    if (prevRefs !== null && admin === prevAdmin) {
+      let same = true;
+      for (let i = 0; i < BOOTSTRAP_ENTITIES.length; i++) {
+        if (states[BOOTSTRAP_ENTITIES[i]] !== prevRefs[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return true;
     }
+    prevAdmin = admin;
+    prevRefs = BOOTSTRAP_ENTITIES.map((eid) => states[eid]);
+    return false;
   };
+
+  const stop = () => {
+    if (timer !== null && typeof window !== "undefined") {
+      window.clearInterval(timer);
+    }
+    timer = null;
+    pollMs = 0;
+  };
+
+  const schedule = () => {
+    if (typeof window === "undefined") return;
+    if (typeof document !== "undefined" && document.hidden) {
+      stop();
+      return;
+    }
+    const wantMs = el._isModalOpen() || Object.keys(el._localSending || {}).length > 0 ? 400 : 2000;
+    if (timer !== null && pollMs === wantMs) return;
+    stop();
+    pollMs = wantMs;
+    timer = window.setInterval(sync, wantMs);
+  };
+
+  const sync = () => {
+    if (typeof document !== "undefined" && document.hidden) {
+      stop();
+      return;
+    }
+    if (!haEl || haEl.isConnected === false) {
+      haEl = document.querySelector("home-assistant");
+    }
+    if (haEl && haEl.hass && el._lastHassRef !== haEl.hass) {
+      el._lastHassRef = haEl.hass;
+      if (!fastUnchanged(haEl.hass)) {
+        el.hass = haEl.hass;
+      }
+    }
+    schedule();
+  };
+
   sync();
   if (typeof window !== "undefined") {
-    window.setInterval(sync, 400);
+    el.addEventListener("click", () => {
+      if (typeof document === "undefined" || !document.hidden) schedule();
+    });
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stop();
+        else sync();
+      });
+    }
     window.addEventListener("location-changed", () => {
       el._deepLinkConsumed = false;
-      el._checkDeepLink();
-      el._render();
+      if (el._checkDeepLink()) {
+        el._render();
+        schedule();
+      }
     });
     window.addEventListener("popstate", () => {
       el._deepLinkConsumed = false;
-      el._checkDeepLink();
-      el._render();
+      if (el._checkDeepLink()) {
+        el._render();
+        schedule();
+      }
     });
   }
+}
+
+if (typeof globalThis !== "undefined") {
+  globalThis.__METER_POPUP_BOOTSTRAP__ = bootstrap;
 }
 
 if (typeof console !== "undefined" && console.info) {

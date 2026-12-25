@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS
+from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS, WEATHER
 from sh3d_camera import load, projector
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -263,7 +263,7 @@ for rid, room in ROOMS.items():
     rooms.append(entry)
 
 card = {"type": "custom:floorplan-card", "image": url("base"),
-        "day_image": url(DAY["image"]), "sun": DAY["sun"], "rooms": rooms,
+        "day_image": url(DAY["image"]), "sun": DAY["sun"], "weather": WEATHER, "rooms": rooms,
         "lights": [], "devices": [], "badges": [], "presence": [], "printers": []}
 for item in ITEMS:
     x, y = pos[item["spot"]]

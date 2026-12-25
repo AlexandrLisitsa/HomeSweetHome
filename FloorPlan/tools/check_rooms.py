@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS  # noqa: E402
+from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS, WEATHER  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 WWW = ROOT / "HomeAssistant" / "config" / "www" / "floorplan"
@@ -124,6 +124,7 @@ check("printer overlays", [re.sub(r"\.png\?.*", "", p["overlay"].rsplit("/", 1)[
       == [i["overlay"] for i in by_kind("printer")])
 check("day image and sun", (card.get("day_image", "").startswith("/local/floorplan/%s.png?" % DAY["image"]),
                             card.get("sun")) == (True, DAY["sun"]))
+check("weather", card.get("weather") == WEATHER, str(card.get("weather")))
 check("tints", {r["id"]: r.get("temperature") for r in card["rooms"] if "tint" in r} == badge_rooms)
 power = card.get("power", {})
 want = {k: v for k, v in POWER.items() if k not in ("hub", "grid_in", "battery")}
@@ -142,6 +143,8 @@ for i in ITEMS:
     entities.update([i["value"]] if "value" in i else [])
     entities.update(i.get("printer", {}).values())
 entities.update(v for k, v in POWER.items() if "." in str(v))
+if WEATHER:
+    entities.add(WEATHER)
 # DAY["sun"] is left out: sun.sun has no unique id, so it is never in the registry.
 if REGISTRY.is_file():
     known = {e["entity_id"] for e in json.loads(REGISTRY.read_text(encoding="utf-8"))["data"]["entities"]}
