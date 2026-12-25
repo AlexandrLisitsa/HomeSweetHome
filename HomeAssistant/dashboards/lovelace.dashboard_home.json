@@ -139,8 +139,7 @@
                     "preset_entity": "input_select.living_room_light_preset",
                     "preset_script": "living_room_light_apply_preset",
                     "cap_pct": 60
-                  },
-                  "panel_compact": true
+                  }
                 },
                 {
                   "entity": "media_player.living_room_tv_samsung_7_series_43",
@@ -313,7 +312,6 @@
                   "panel_config": {
                     "dashboard": "/dashboard-climate/purifier"
                   },
-                  "panel_compact": true,
                   "dashboard": "/dashboard-climate/purifier",
                   "panel_title": "Climate",
                   "panel_icon": "mdi:home-thermometer",
@@ -845,7 +843,6 @@
                   "room": "hallway",
                   "auto_entity": "input_boolean.hallway_light_sensor",
                   "panel": "motion-console-card",
-                  "panel_compact": true,
                   "panel_config": {
                     "tab": "hall"
                   }
@@ -859,7 +856,6 @@
                   "room": "bathroom",
                   "auto_entity": "input_boolean.bathroom_light_sensor",
                   "panel": "motion-console-card",
-                  "panel_compact": true,
                   "panel_config": {
                     "tab": "bath"
                   }

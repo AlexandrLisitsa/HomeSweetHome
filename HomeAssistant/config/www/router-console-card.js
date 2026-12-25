@@ -37,7 +37,7 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 
 const DEFAULTS = {
@@ -250,7 +250,7 @@ ha-card {
   border: 1px solid ${EDGE}; border-radius: 14px; box-shadow: none;
 }
 .root { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
-.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 44px; }
+.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .eyebrow { font: 500 11px 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; color: ${DIM};
   text-transform: uppercase; }
 h1 { margin: 2px 0 0; font: 600 26px/1.15 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: -.01em; }

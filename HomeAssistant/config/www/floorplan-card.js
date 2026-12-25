@@ -178,8 +178,10 @@
 const CARD = "floorplan-card";
 import { cardTip } from "./card-tip.js?v=1.0.1";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
+import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
+import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
 
-const VERSION = "1.34.3";
+const VERSION = "1.35.1";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -1013,102 +1015,26 @@ class FloorplanCard extends HTMLElement {
       return;
     }
     this._closePanel();
-    const isFill = !!(activeTab ? activeTab.panel_fill : p.panel_fill);
-    const isCompact = !tabs && !!p.panel_compact;
-    const cls = "panel" + (isFill ? " fill" : "") + (isCompact ? " compact" : "") + (tabs ? " tabbed" : "");
-    const dialog = this._el("dialog", cls, this.shadowRoot);
-    dialog.setAttribute("aria-label", p.panel_title || p.name || "Console");
-
-    let head = null;
-    const tabBtns = [];
-    if (tabs) {
-      head = this._el("div", "panel-head", dialog);
-      const hLeft = this._el("div", "panel-head-left", head);
-      if (p.panel_icon) {
-        const ico = this._el("ha-icon", "panel-head-icon", hLeft);
-        ico.setAttribute("icon", p.panel_icon);
-      }
-      const title = this._el("span", "panel-head-title", hLeft);
-      title.textContent = p.panel_title || p.name || "";
-      const tabBar = this._el("div", "panel-tabs", head);
-      tabBar.setAttribute("role", "tablist");
-      for (const t of tabs) {
-        const btn = this._el("button", "panel-tab", tabBar);
-        btn.type = "button";
-        btn.setAttribute("role", "tab");
-        btn.dataset.tab = t.id;
-        btn.textContent = t.label;
-        btn.addEventListener("click", () => mountTab(t));
-        tabBtns.push({ id: t.id, btn });
-      }
-    }
-
-    const close = this._el("button", "panel-close", head || dialog);
-    close.type = "button";
-    close.setAttribute("aria-label", "Close");
-    this._el("ha-icon", null, close).setAttribute("icon", "mdi:close");
-    close.addEventListener("click", () => this._closePanel());
-
-    // A phone's click after the opening tap lands on whatever is under the finger by
-    // now: the console. Swallow every click for GHOST_MS, before anything inside sees it.
-    const opened = Date.now();
-    const fresh = () => Date.now() - opened < GHOST_MS;
-    dialog.addEventListener("click", (ev) => {
-      if (!fresh()) return;
-      if (head && ev.target && typeof head.contains === 'function' && head.contains(ev.target)) return;
-      ev.stopPropagation();
-      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-      ev.preventDefault();
-    }, true);
-
-    const body = this._el("div", "panel-body", dialog);
-    const panelState = { dialog, card: null, cards: [] };
-
-    const mountTab = (tab) => {
-      body.innerHTML = "";
-      panelState.cards = [];
-      panelState.card = null;
-      dialog.classList.toggle("fill", !!tab.panel_fill);
-      for (const tb of tabBtns) {
-        const active = tb.id === tab.id;
-        tb.btn.classList.toggle("active", active);
-        tb.btn.setAttribute("aria-selected", active ? "true" : "false");
-      }
-      const defs = Array.isArray(tab.cards) && tab.cards.length
-        ? tab.cards
-        : [{ panel: tab.panel, panel_config: tab.panel_config }];
-      const container = defs.length > 1 ? this._el("div", "panel-stack", body) : body;
-      for (const def of defs) {
-        if (!def.panel || !window.customElements || !window.customElements.get(def.panel)) continue;
-        const c = document.createElement(def.panel);
-        c.addEventListener("close-panel", () => this._closePanel());
-        if (typeof c.setConfig === "function") c.setConfig(def.panel_config || {});
-        container.appendChild(c);
-        if (this._hass) c.hass = this._hass;
-        panelState.cards.push(c);
-      }
-      panelState.card = panelState.cards[0] || null;
-      body.scrollTop = 0;
-    };
-
-    if (activeTab) {
-      mountTab(activeTab);
-    } else {
-      mountTab({ id: "main", panel: p.panel, panel_config: p.panel_config, panel_fill: p.panel_fill });
-    }
-
-    // A click on the backdrop lands on the dialog itself; one inside lands on the body.
-    dialog.addEventListener("click", (ev) => { if (ev.target === dialog && !fresh()) this._closePanel(); });
-    // Esc closes a modal dialog by itself; the card still has to go. The event comes a
-    // task later, also after _closePanel's own close(): by then another modal may be
-    // open, so it only ever closes its own.
-    dialog.addEventListener("close", () => {
-      if (this._panel && this._panel.dialog === dialog) this._closePanel();
+    let ctrl = null;
+    ctrl = openCardModal(this.shadowRoot, {
+      title: p.panel_title || p.name || "Console",
+      icon: p.panel_icon || p.icon || null,
+      tabs,
+      activeTabId: p.panel_tab,
+      panel: p.panel,
+      panel_config: p.panel_config,
+      fill: !!p.panel_fill,
+      ghostMs: GHOST_MS,
+      hass: this._hass,
+      onClose: () => {
+        if (this._panel === ctrl) {
+          this._panel = null;
+          if (this._stage) this._stage.classList.remove("panel-open");
+        }
+      },
     });
-    this._panel = panelState;
+    this._panel = ctrl;
     if (this._stage) this._stage.classList.add("panel-open");
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
   }
 
   _closePanel() {
@@ -1116,8 +1042,7 @@ class FloorplanCard extends HTMLElement {
     if (!P) return;
     this._panel = null;
     if (this._stage) this._stage.classList.remove("panel-open");
-    if (P.dialog.open && typeof P.dialog.close === "function") P.dialog.close();
-    if (P.dialog.parentNode) P.dialog.parentNode.removeChild(P.dialog);
+    P.close();
   }
 
   _call(domain, service, data) {
@@ -1250,10 +1175,18 @@ class FloorplanCard extends HTMLElement {
 
     const card = this._el("ha-card", null, root);
     this._card = card;
+    // Two independent flex layers: toolbar (status + quick links) sits strictly
+    // above the content layer holding the stage, so they never overlap.
+    const split = createToolbarSplitLayout(card, {
+      toolbarClass: "top-bar",
+      contentClass: "stage-layer",
+    });
+    this._splitLayout = split;
+    this._topBar = split.toolbar;
     // The stage is the window onto the picture; the plane is the picture with
     // everything pinned to it. Zooming moves and scales the plane, so the icons
     // and badges, placed in % of the plane, stay on the pixels they belong to.
-    const stage = this._el("div", "stage", card);
+    const stage = this._el("div", "stage", split.content);
     const plane = this._el("div", "plane", stage);
     const base = this._el("img", "base", plane);
     base.src = cfg.image;
@@ -1357,8 +1290,8 @@ class FloorplanCard extends HTMLElement {
     this._air = air;
 
     // The power path, under the A/Cs' air: what feeds the inverter, and a stream
-    // from it to every load. A status chip over the stage, not the plane, so it
-    // stays put when a phone zooms to a room.
+    // from it to every load. Its status chip lives in Layer 1 (split.toolbar),
+    // independent of the stage and zoomed plane.
     this._streams = null;
     if (cfg.power) {
       const P = cfg.power;
@@ -1370,7 +1303,6 @@ class FloorplanCard extends HTMLElement {
         battery: this._stream(g, P.battery_path, "vestibule", 1),
         loads: P.loads.map((l, i) => Object.assign({ cfg: l }, this._stream(g, l.path, l.room, i + 2))),
       };
-      this._topBar = this._el("div", "top-bar", stage);
       this._status = this._el("div", "status", this._topBar);
       this._status.tabIndex = 0;
       this._status.setAttribute("role", "button");
@@ -1385,7 +1317,7 @@ class FloorplanCard extends HTMLElement {
         } else if (s === "printer_error" && fault && fault.panel) {
           // The faulty printer's console; without it, its dashboard, else the HMS dialog.
           this._openPanel({ panel: fault.panel, panel_config: fault.panel_config, panel_fill: fault.panel_fill,
-            dashboard: fault.dashboard, entity: entity, name: fault.name });
+            dashboard: fault.dashboard, entity: entity, name: fault.name, icon: fault.icon });
         } else {
           this._moreInfo(entity);
         }
@@ -1393,9 +1325,7 @@ class FloorplanCard extends HTMLElement {
     }
 
     if (Array.isArray(cfg.links) && cfg.links.length) {
-      const bar = this._topBar || this._el("div", "top-bar", stage);
-      this._topBar = bar;
-      const nav = this._el("nav", "quick-links", bar);
+      const nav = this._el("nav", "quick-links", this._topBar);
       nav.setAttribute("aria-label", "Quick links");
       for (const link of cfg.links) {
         if (!link || !link.label || !link.path) continue;
@@ -1593,6 +1523,7 @@ class FloorplanCard extends HTMLElement {
     this._plane = plane;
     this._groups = groups;
     this._built = true;
+    split.syncToolbar();
     this._pause();
     this._layout();
   }
@@ -2004,6 +1935,7 @@ class FloorplanCard extends HTMLElement {
         tip: name + " — " + faulty.look.text };
     }
     this._status.hidden = !status;
+    if (this._splitLayout) this._splitLayout.syncToolbar();
     this._status.dataset.kind = status ? status.kind : "";
     this._status.className = "status" + (status ? " " + status.kind : "");
     this._status.textContent = status ? status.text : "";
@@ -2095,13 +2027,14 @@ ha-card {
 ha-card.outage {
   background-image: radial-gradient(ellipse 85% 75% at 45% 42%, rgba(92, 34, 30, 0.52) 0%, #090608 78%);
 }
+${CARD_LAYOUT_CSS}
 .stage {
   --ar: 1.4928;
   position: relative;
   overflow: hidden;
   /* Whichever is smaller: the card's width, or the width at which the whole
-     picture fits the height left under the toolbar. */
-  width: min(100%, calc((100vh - var(--header-height, 56px) - 16px) * var(--ar)));
+     picture fits the height left under HA's header and the split toolbar. */
+  width: min(100%, calc((100dvh - var(--header-height, 56px) - var(--cl-toolbar-reserve, 0px) - 16px) * var(--ar)));
   aspect-ratio: var(--ar);
   margin: 0 auto;
   user-select: none;
@@ -2139,12 +2072,9 @@ ha-card.outage {
 .base, .tint { transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease; }
 .stage.outage .base, .stage.outage .tint { filter: brightness(0.6); }
 .top-bar {
-  position: absolute; left: 10px; top: 10px; right: 10px; z-index: 2;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  pointer-events: none;
+  align-items: center;
 }
 .status {
-  pointer-events: auto;
   padding: 5px 13px; border-radius: 14px; cursor: pointer;
   color: var(--fp-on-plan); background: var(--fp-pill);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
@@ -2159,10 +2089,8 @@ ha-card.outage {
 .status.printer_error { --status: var(--error-color, #db4437); }
 .quick-links {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  pointer-events: none;
 }
 .quick-link {
-  pointer-events: auto;
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 12px; border-radius: 14px; cursor: pointer;
   text-decoration: none;
@@ -2176,10 +2104,9 @@ ha-card.outage {
 .quick-link ha-icon { --mdc-icon-size: 15px; opacity: 0.88; pointer-events: none; }
 .quick-link:hover { border-color: rgba(255, 255, 255, 0.34); background: rgba(30, 36, 48, 0.88); transform: translateY(-1px); }
 .quick-link:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
-.narrow .top-bar { left: 6px; top: 6px; right: 6px; gap: 4px; }
-.narrow .status { padding: 2px 10px; font-size: 12px; }
-.narrow .quick-link { padding: 3px 9px; font-size: 11px; gap: 4px; }
-.narrow .quick-link ha-icon { --mdc-icon-size: 13px; }
+.narrow .status { padding: 4px 10px; font-size: 12px; }
+.narrow .quick-link { padding: 4px 10px; font-size: 12px; gap: 4px; }
+.narrow .quick-link ha-icon { --mdc-icon-size: 14px; }
 .air {
   position: absolute; inset: 0; width: 100%; height: 100%;
   overflow: visible; pointer-events: none;
@@ -2234,94 +2161,8 @@ ha-card.outage {
   .stream path.current { animation: none; }
 }
 .narrow:not(.zoomed) .flow path { stroke-width: 4; }
-/* A console over the plan. By default the dialog is as tall as its card, up to 90% of
-   the screen, and scrolls past that (the climate console). A .fill one is a fixed box
-   its card fills: --p2s-height sets the printer console's height. */
-dialog.panel {
-  position: fixed; inset: 0; margin: 0;
-  width: 100vw; height: 100dvh;
-  max-width: none; max-height: none;
-  padding: 0; border: 0; border-radius: 0;
-  overflow: hidden; background: var(--fp-surface); color: var(--fp-text);
-  box-shadow: none;
-  opacity: 1; transform: scale(1);
-  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-@starting-style {
-  dialog.panel[open] { opacity: 0; transform: scale(0.985); }
-}
-dialog.panel[open] { display: flex; flex-direction: column; }
-dialog.panel.fill { height: 100dvh; max-height: none; }
-dialog.panel.compact {
-  inset: 0; margin: auto;
-  width: min(600px, 94vw); height: fit-content; max-height: 92dvh;
-  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
-  background: #0f1214;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
-}
-dialog.panel.compact .panel-close { top: 10px; right: 12px; width: 32px; height: 32px; }
-dialog.panel::backdrop {
-  background: rgba(5, 7, 12, 0.72);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-}
-.panel-head {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 10px 16px; padding: 10px 18px;
-  background: rgba(12, 15, 22, 0.96);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-}
-.panel-head-left {
-  display: flex; align-items: center; gap: 9px; min-width: 0;
-  color: var(--fp-text);
-  font: 600 15px/20px var(--paper-font-body1_-_font-family, sans-serif);
-}
-.panel-head-icon { --mdc-icon-size: 20px; color: rgba(255, 255, 255, 0.78); flex: none; }
-.panel-head-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel-tabs {
-  display: flex; align-items: center; gap: 4px; padding: 3px;
-  border-radius: 11px; overflow-x: auto; scrollbar-width: none;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.panel-tabs::-webkit-scrollbar { display: none; }
-.panel-tab {
-  appearance: none; border: 0; border-radius: 8px; padding: 6px 14px;
-  background: transparent; color: rgba(255, 255, 255, 0.66); cursor: pointer;
-  white-space: nowrap; font: 500 13px/18px var(--paper-font-body1_-_font-family, sans-serif);
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.panel-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
-.panel-tab.active { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 600; }
-.panel-tab:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 1px; }
-.panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.panel-body > * { display: block; width: 100%; }
-dialog.panel.tabbed:not(.fill) .panel-body { padding: 12px 16px 24px; box-sizing: border-box; }
-.panel-stack { display: flex; flex-direction: column; gap: 12px; width: 100%; }
-.panel-stack > * { display: block; width: 100%; }
-.fill .panel-body { --p2s-height: 100%; overflow: hidden; padding: 0; }
-.fill .panel-body > * { height: 100%; }
-.panel-close {
-  position: absolute; top: 10px; right: 20px; z-index: 2; /* clear of a scrollbar */
-  width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16); cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--fp-pill); color: var(--fp-on-plan);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-  transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
-}
-.panel-head .panel-close { position: static; flex: none; width: 34px; height: 34px; box-shadow: none; }
-.panel-close:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.32); transform: scale(1.06); }
-.panel-close:focus-visible { outline: 2px solid var(--fp-on-plan); outline-offset: 2px; }
-@media (max-width: 720px) {
-  .panel-head { padding: 8px 12px; gap: 8px; }
-  .panel-tabs { order: 3; width: 100%; }
-  dialog.panel.tabbed:not(.fill) .panel-body { padding: 8px 8px 20px; }
-}
-@media (max-width: 600px) {
-  dialog.panel.compact { width: min(560px, calc(100vw - 16px)); height: fit-content; max-height: 92dvh; border-radius: 16px; }
-}
+/* A console over the plan: shared fullscreen modal wrapper (card-modal.js). */
+${CARD_MODAL_CSS}
 .spot, .row {
   --level: 0;
   --glow: rgb(255, 180, 107);
