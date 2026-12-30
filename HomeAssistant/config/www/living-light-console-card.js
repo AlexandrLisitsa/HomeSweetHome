@@ -6,10 +6,10 @@
  * 5 lighting presets, quick warmth swatches, fine sliders, and a 100% thermal
  * boost toggle that auto-resets when the lamp turns off.
  */
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const CARD = "living-light-console-card";
-const VERSION = "1.0.4";
+const VERSION = "1.0.5";
 const DEFAULT_CAP = 60;
 const MIN_K = 2000;
 const MAX_K = 6500;
@@ -434,7 +434,27 @@ class LivingLightConsoleCard extends HTMLElement {
   _hassKey() {
     const cfg = this._config;
     if (!cfg || !this._hass) return "";
-    return JSON.stringify([cfg.entity, cfg.boost_entity, cfg.preset_entity].map((id) => {
+    const ids = [cfg.entity, cfg.boost_entity, cfg.preset_entity];
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i++) {
+        const st = this._state(ids[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    this._lastRefs = ids.map((id) => {
+      const st = this._state(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+    return JSON.stringify(ids.map((id) => {
       const st = this._state(id);
       return st ? [st.state, st.attributes] : null;
     }));

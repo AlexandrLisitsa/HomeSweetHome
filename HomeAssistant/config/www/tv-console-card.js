@@ -11,10 +11,10 @@
  * - Memoizes rendered app tiles and settings DOM so frequent HA state updates
  *   never recreate <img> elements or cause icon blinking.
  */
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const CARD = "tv-console-card";
-const VERSION = "1.1.3";
+const VERSION = "1.1.4";
 const DEFAULT_ENTITY = "media_player.living_room_tv_samsung_7_series_43";
 const DEFAULT_PREFIX = "living_room_tv_samsung_7_series_43";
 
@@ -834,6 +834,25 @@ class TvConsoleCard extends HTMLElement {
       this._entityId("binary_sensor", "local_control"),
       this._entityId("update", "samstream_tv_app"),
     ];
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i++) {
+        const st = this._st(ids[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    this._lastRefs = ids.map((id) => {
+      const st = this._st(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
     return JSON.stringify(ids.map((id) => {
       const st = this._st(id);
       return st ? [st.state, st.attributes] : null;

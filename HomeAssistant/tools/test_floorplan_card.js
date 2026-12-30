@@ -639,7 +639,8 @@ group = "pause: ";
     observe() {}
     disconnect() {}
   };
-  L.sandbox.document.addEventListener = (type, fn) => { if (type === "visibilitychange") L.sandbox.onVis = fn; };
+  const vis = [];
+  L.sandbox.document.addEventListener = (type, fn) => { if (type === "visibilitychange") vis.push(fn); };
   L.sandbox.document.removeEventListener = () => {};
   const card = new L.Card();
   card.setConfig(JSON.parse(JSON.stringify(CFG)));
@@ -652,10 +653,10 @@ group = "pause: ";
   seen[0].fn([{ isIntersecting: true }]);
   check("back in view: moving", !paused());
   L.sandbox.document.hidden = true;
-  L.sandbox.onVis();
+  vis.forEach((fn) => fn());
   check("tab hidden: still", paused());
   L.sandbox.document.hidden = false;
-  L.sandbox.onVis();
+  vis.forEach((fn) => fn());
   check("tab back: moving", !paused());
 }
 
@@ -1426,7 +1427,7 @@ group = "living cct lamp: ";
 {
   const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
   check("floorplan-card imports card-modal.js",
-    /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.0";$/m.test(src));
+    /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.1";$/m.test(src));
   check("floorplan-card interpolates CARD_MODAL_CSS", src.includes("${CARD_MODAL_CSS}"));
   check("floorplan-card defines no shrunken .compact dialog", !/dialog\.panel\.compact/.test(src));
   check("floorplan-card defines no .stage.panel-open isolation rule", !/\.stage\.panel-open\b/.test(src));
@@ -1531,7 +1532,20 @@ group = "weather: ";
 {
   const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
   check("floorplan-card imports card-weather.js",
-    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.1\.1";$/m.test(src));
+    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.2\.0";$/m.test(src));
+  check("floorplan-card CSS has zero backdrop-filter", !/backdrop-filter/i.test(src));
+  check("floorplan-card .flow path and .stream path.current have zero drop-shadow",
+    !/\.flow path \{[^}]*drop-shadow/.test(src) && !/\.stream path\.current \{[^}]*drop-shadow/.test(src));
+  check("floorplan-card @keyframes printer-glow is GPU opacity-only",
+    /@keyframes printer-glow \{[^}]*opacity:/.test(src) && !/@keyframes printer-glow \{[^}]*box-shadow/.test(src));
+  {
+    const lamp = CFG.lights[0];
+    const offR = render({ [lamp.entity]: S("off", { supported_color_modes: ["onoff"] }) });
+    const onR = render({ [lamp.entity]: S("on", { supported_color_modes: ["onoff"] }) });
+    check(".overlay.lit toggles cleanly with lamp state",
+      !offR.card._lights[0].overlay.classList.contains("lit")
+        && onR.card._lights[0].overlay.classList.contains("lit"));
+  }
   check("floorplan-card interpolates CARD_WEATHER_CSS", src.includes("${CARD_WEATHER_CSS}"));
   eq("dashboard configures weather.forecast_home_assistant", CFG.weather, "weather.forecast_home_assistant");
 

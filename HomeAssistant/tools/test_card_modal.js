@@ -91,6 +91,7 @@ function loadModal(extra) {
     /\.cm-body \{[^}]*--tv-safe-top:\s*0px;[^}]*--tv-safe-bottom:\s*0px;/.test(css));
   check("fill mode passes --p2s-height: 100%",
     /dialog\.cm-dialog\.fill \.cm-body,[\s\S]*--p2s-height:\s*100%;/.test(css));
+  check("zero backdrop-filter in CARD_MODAL_CSS", !/backdrop-filter/i.test(css));
 }
 
 /* --- detectMobileAppSafeTop ------------------------------------------------ */

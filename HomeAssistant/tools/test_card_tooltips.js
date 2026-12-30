@@ -595,9 +595,9 @@ Object.values(FILES).concat(["motion-console-card.js", "tv-console-card.js"]).fo
     clearTimeout: () => {},
     requestAnimationFrame: (fn) => fn(),
     MutationObserver: class {
-      constructor(cb) { this.cb = cb; observers.push(this); }
-      observe() {}
-      disconnect() { this.disconnected = true; }
+      constructor(cb) { this.cb = cb; this.observing = false; this.observeCalls = 0; observers.push(this); }
+      observe() { this.observing = true; this.observeCalls++; }
+      disconnect() { this.observing = false; this.disconnected = true; }
     },
   };
   vm.createContext(sb);
@@ -625,11 +625,19 @@ Object.values(FILES).concat(["motion-console-card.js", "tv-console-card.js"]).fo
 
   const c1 = mkHost("A — 1\nDesc\nE.g. x", "B — 2\nDesc\nE.g. y");
   const c2 = mkHost("C — 3\nDesc\nE.g. z");
+  checked++;
+  if (c1.mo.observeCalls !== 0 || c2.mo.observeCalls !== 0) {
+    fail("card-tip.js", "lazy MutationObserver", ["expected 0 observe() calls before open, got " + JSON.stringify([c1.mo.observeCalls, c2.mo.observeCalls])]);
+  }
 
   // 1. Open on c1.t1
   (c1.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 10, clientY: 10 }));
   if (timers.length) timers.pop()();
   const tipBox = doc.getElementById("card-tip");
+  checked++;
+  if (!c1.mo.observing || c1.mo.observeCalls !== 1) {
+    fail("card-tip.js", "lazy MutationObserver open", ["expected mo.observe() once when tooltip opens"]);
+  }
   checked++;
   if (!tipBox || tipBox.getAttribute("popover") !== "manual") {
     fail("card-tip.js", "popover attr", ["expected popover=\"manual\" on #card-tip"]);
@@ -668,7 +676,7 @@ Object.values(FILES).concat(["motion-console-card.js", "tv-console-card.js"]).fo
   // 5. disconnect() hides the popover and leaves :popover-open false
   c2.ctl.disconnect();
   checked++;
-  if (calls.length !== 6 || calls[5][0] !== "hide" || tipBox._mockPopOpen || tipBox.style.display !== "none" || !c2.mo.disconnected) {
+  if (calls.length !== 6 || calls[5][0] !== "hide" || tipBox._mockPopOpen || tipBox.style.display !== "none" || !c2.mo.disconnected || c2.mo.observing) {
     fail("card-tip.js", "popover disconnect", ["expected hidePopover() and display=none, got " + JSON.stringify({ calls, popOpen: tipBox._mockPopOpen, display: tipBox.style.display })]);
   }
 }

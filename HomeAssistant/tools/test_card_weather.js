@@ -20,13 +20,119 @@ function eq(label, got, want) {
   check(label, JSON.stringify(got) === JSON.stringify(want), { got, want });
 }
 
-function loadWeather() {
+function makeMockEnv(opts) {
+  const o = opts || {};
+  const rafQueue = new Map();
+  let nextRaf = 1;
+  let canceled = 0;
+  let roDisconnected = 0;
+  let roCb = null;
+  let motionMatches = Boolean(o.reducedMotion);
+  const motionListeners = new Set();
+  const docListeners = new Map();
+
+  const ctxCalls = { beginPath: 0, stroke: 0, fill: 0, clearRect: 0, setTransform: [] };
+  const makeCtx = () => ({
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    beginPath: () => { ctxCalls.beginPath++; },
+    moveTo: () => {},
+    lineTo: () => {},
+    arc: () => {},
+    stroke: () => { ctxCalls.stroke++; },
+    fill: () => { ctxCalls.fill++; },
+    clearRect: () => { ctxCalls.clearRect++; },
+    setTransform: (...args) => { ctxCalls.setTransform.push(args); },
+  });
+
+  const doc = {
+    hidden: false,
+    createElement: (t) => {
+      const el = new Element(t);
+      if (t === "canvas" && o.withCanvas) {
+        el.getContext = (kind) => (kind === "2d" ? makeCtx() : null);
+      }
+      return el;
+    },
+    createElementNS: (_ns, t) => new Element(t),
+    addEventListener: (t, fn) => {
+      if (!docListeners.has(t)) docListeners.set(t, new Set());
+      docListeners.get(t).add(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const set = docListeners.get(t);
+      if (set) set.delete(fn);
+    },
+  };
+
+  const win = {
+    devicePixelRatio: o.dpr != null ? o.dpr : 1,
+    matchMedia: (q) => ({
+      get matches() { return q.includes("prefers-reduced-motion") ? motionMatches : false; },
+      addEventListener: (ev, fn) => { if (ev === "change") motionListeners.add(fn); },
+      removeEventListener: (ev, fn) => { if (ev === "change") motionListeners.delete(fn); },
+    }),
+  };
+
+  const ro = class {
+    constructor(cb) { roCb = cb; }
+    observe() {}
+    disconnect() { roDisconnected++; }
+  };
+
+  const requestAnimationFrame = (fn) => {
+    const id = nextRaf++;
+    rafQueue.set(id, fn);
+    return id;
+  };
+  const cancelAnimationFrame = (id) => {
+    if (rafQueue.delete(id)) canceled++;
+  };
+
+  const stepRaf = (ts) => {
+    const entries = Array.from(rafQueue.entries());
+    rafQueue.clear();
+    for (const [, fn] of entries) fn(ts);
+  };
+
+  const setReducedMotion = (val) => {
+    motionMatches = Boolean(val);
+    motionListeners.forEach((fn) => fn({ matches: motionMatches }));
+  };
+
+  const setResize = (w, h) => {
+    if (roCb) roCb([{ contentRect: { width: w, height: h } }]);
+  };
+
+  return {
+    doc,
+    win,
+    ro,
+    rafQueue,
+    ctxCalls,
+    requestAnimationFrame,
+    cancelAnimationFrame,
+    stepRaf,
+    setReducedMotion,
+    setResize,
+    getCanceled: () => canceled,
+    getRoDisconnected: () => roDisconnected,
+  };
+}
+
+function loadWeather(env) {
   const src = fs.readFileSync(path.join(WWW, "card-weather.js"), "utf8").replace(/^export /gm, "");
   const sandbox = {
-    document: {
+    document: env ? env.doc : {
       createElement: (t) => new Element(t),
       createElementNS: (_ns, t) => new Element(t),
     },
+    window: env ? env.win : undefined,
+    ResizeObserver: env ? env.ro : undefined,
+    requestAnimationFrame: env ? env.requestAnimationFrame : undefined,
+    cancelAnimationFrame: env ? env.cancelAnimationFrame : undefined,
     console,
     Date,
     Math,
@@ -69,18 +175,26 @@ check("VERSION is semver", /^\d+\.\d+\.\d+$/.test(mod.VERSION), mod.VERSION);
   check(".cw-forecast uses --fp-pill and --fp-on-plan",
     /background:\s*var\(--fp-pill\)/.test(fcRule) && /color:\s*var\(--fp-on-plan\)/.test(fcRule));
   check("zero repeating-linear-gradient stripes anywhere", !/repeating-linear-gradient/.test(css));
+  check("zero blur() anywhere in CARD_WEATHER_CSS", !/\bblur\(/i.test(css));
+  check("zero backdrop-filter anywhere in CARD_WEATHER_CSS", !/backdrop-filter/i.test(css));
+  check("zero drop-shadow anywhere in CARD_WEATHER_CSS", !/drop-shadow/i.test(css));
+  check("zero mix-blend-mode anywhere in CARD_WEATHER_CSS", !/mix-blend-mode/i.test(css));
+  check("zero dvh keyframes anywhere in CARD_WEATHER_CSS", !/@keyframes[^}]+dvh/.test(css));
   check("no forbidden HA theme text variables", !/--(primary|secondary|disabled)-text-color/.test(css));
   check(".narrow .cw-bar gets its own full-width row",
     /\.narrow \.cw-bar \{[^}]*flex:\s*1 1 100%[^}]*width:\s*100%/.test(css));
   check("mobile zoomed room hides .cw-scene-front",
     /\.narrow\.zoomed \.cw-scene-front \{\s*display:\s*none;\s*\}/.test(css));
-  check("prefers-reduced-motion disables weather animations",
-    /@media \(prefers-reduced-motion: reduce\)/.test(css));
+  check("prefers-reduced-motion disables weather animations and canvas",
+    /@media \(prefers-reduced-motion: reduce\)/.test(css) && /\.cw-canvas \{\s*display:\s*none !important;\s*\}/.test(css));
   check("outage hides lightning bolts and flashes completely",
     /ha-card\.outage \.cw-bolt \{\s*opacity:\s*0 !important;/.test(css));
-  check("rain and snow travel full viewport height (115dvh)",
-    /translate\(-180px, 115dvh\)/.test(css) && /translate\(-320px, 115dvh\)/.test(css)
-      && /translate\(-16px, 115dvh\)/.test(css));
+  check("scene layers use CSS containment",
+    /\.cw-scene-back, \.cw-scene-front \{[^}]*contain:\s*layout style paint;/.test(css));
+  for (const sel of [".cw-sky", ".cw-stars", ".cw-clouds", ".cw-flash", ".cw-flash-rim", ".cw-bolt", ".cw-canvas", ".cw-fog"]) {
+    const m = new RegExp("\\n" + sel.replace(/\./g, "\\.") + " \\{([^}]*)\\}").exec(css);
+    check(sel + " defaults to display: none", !!m && /display:\s*none;/.test(m[1]), m && m[1]);
+  }
   check("no giant sun orb rules", !/\.cw-sun|celestial|pulse-ring/.test(css));
 }
 
@@ -122,6 +236,87 @@ check("VERSION is semver", /^\d+\.\d+\.\d+$/.test(mod.VERSION), mod.VERSION);
   eq("unknown maps cleanly", unknown.visual, "none");
 }
 
+/* --- Canvas 2D lifecycle, DPR cap, 30 FPS throttle, pause, reduced-motion -- */
+{
+  const env = makeMockEnv({ withCanvas: true, dpr: 3.5 });
+  const cmod = loadWeather(env);
+  const shell = new Element("div");
+  const toolbar = new Element("header");
+  const content = new Element("div");
+  const stage = new Element("div");
+  const plane = new Element("div");
+  stage.appendChild(plane);
+  content.appendChild(stage);
+  shell.appendChild(toolbar);
+  shell.appendChild(content);
+
+  const comp = cmod.createWeatherComponent({
+    entity: "weather.canvas_test", shell, toolbar, content, stage, plane,
+  });
+  check("single .cw-canvas mounted inside .cw-scene-back",
+    comp.back.querySelectorAll(".cw-canvas").length === 1 && comp.canvas.parentNode === comp.back);
+  eq("DPR clamped to 1.5 when devicePixelRatio is 3.5",
+    [comp.canvas.width, comp.canvas.height, env.ctxCalls.setTransform[0]],
+    [1200, 900, [1.5, 0, 0, 1.5, 0, 0]]);
+  env.setResize(400, 500);
+  eq("ResizeObserver resizes canvas with clamped DPR 1.5",
+    [comp.canvas.width, comp.canvas.height],
+    [600, 750]);
+
+  const setState = (st) => comp.update({ states: { "weather.canvas_test": { state: st, attributes: { temperature: 5 } } } }, 1);
+  setState("sunny");
+  eq("clear weather schedules 0 rAF frames", env.rafQueue.size, 0);
+  setState("cloudy");
+  eq("cloudy weather schedules 0 rAF frames", env.rafQueue.size, 0);
+  setState("unavailable");
+  eq("unavailable weather schedules 0 rAF frames", env.rafQueue.size, 0);
+
+  // Rain: starts rAF, draws in 2 batched stroke calls, throttles at 30 FPS.
+  setState("rainy");
+  eq("rain schedules 1 rAF frame", env.rafQueue.size, 1);
+  env.ctxCalls.stroke = 0;
+  env.stepRaf(1000);
+  eq("rain first frame batches into 2 stroke calls", env.ctxCalls.stroke, 2);
+  env.stepRaf(1010);
+  eq("rain skips frame when dt < 33.3ms (30 FPS cap)", env.ctxCalls.stroke, 2);
+  env.stepRaf(1040);
+  eq("rain draws next frame after >= 33.3ms", env.ctxCalls.stroke, 4);
+
+  // Pause & resume.
+  const canceledBefore = env.getCanceled();
+  comp.setPaused(true);
+  eq("setPaused(true) cancels active rAF immediately", [env.rafQueue.size, env.getCanceled()], [0, canceledBefore + 1]);
+  comp.setPaused(false);
+  eq("setPaused(false) resumes rAF loop", env.rafQueue.size, 1);
+
+  // Snow, sleet, wind, pouring, storm all draw properly.
+  env.ctxCalls.fill = 0;
+  setState("snowy");
+  env.stepRaf(2000);
+  eq("snow batches into 2 fill calls", env.ctxCalls.fill, 2);
+
+  env.ctxCalls.stroke = 0;
+  env.ctxCalls.fill = 0;
+  setState("snowy-rainy");
+  env.stepRaf(3000);
+  check("sleet batches both rain strokes and snow fills", env.ctxCalls.stroke === 2 && env.ctxCalls.fill === 2);
+
+  env.ctxCalls.stroke = 0;
+  setState("windy");
+  env.stepRaf(4000);
+  check("wind draws ribbon strokes", env.ctxCalls.stroke > 0);
+
+  // Reduced motion stops rAF.
+  env.setReducedMotion(true);
+  eq("prefers-reduced-motion stops canvas rAF", env.rafQueue.size, 0);
+  env.setReducedMotion(false);
+  eq("clearing reduced-motion resumes canvas rAF", env.rafQueue.size, 1);
+
+  // Destroy cancels rAF and disconnects ResizeObserver.
+  comp.destroy();
+  eq("destroy cancels rAF and disconnects ResizeObserver", [env.rafQueue.size, env.getRoDisconnected()], [0, 1]);
+}
+
 /* --- createWeatherComponent DOM placement, click, forecast, destroy -------- */
 (async () => {
   const shell = new Element("div");
@@ -155,11 +350,14 @@ check("VERSION is semver", /^\d+\.\d+\.\d+$/.test(mod.VERSION), mod.VERSION);
     content.children[0] === stage && content.children[1] === comp.front);
   check("stage contains no weather nodes", !stage.querySelector(".cw-scene-back, .cw-scene-front"));
   check("no sun orb element in DOM", !comp.back.querySelector(".sun, .celestial, .cw-sun"));
-  check("back rain drops span past 100% for slanted corner fill",
-    comp.back.querySelectorAll(".cw-drop").length === 60
-      && comp.back.querySelectorAll(".cw-drop").some((d) => parseFloat(d.style.left) > 100));
-  check("front edge drops created", comp.front.querySelectorAll(".cw-drop").length === 10);
-  check("lightning SVG bolts created", comp.back.querySelectorAll(".cw-bolt").length === 2);
+  check("zero DOM particle spans (.cw-drop, .cw-flake, .cw-gust)",
+    comp.back.querySelectorAll(".cw-drop, .cw-flake, .cw-gust").length === 0
+      && comp.front.querySelectorAll(".cw-drop, .cw-flake, .cw-gust").length === 0);
+  check("single canvas element created in back layer",
+    comp.back.querySelectorAll("canvas.cw-canvas").length === 1);
+  check("lightning SVG bolts created with glow backing strokes",
+    comp.back.querySelectorAll(".cw-bolt").length === 2
+      && comp.back.querySelector(".cw-bolt-main").querySelectorAll("path").length === 6);
 
   const now = new Date();
   now.setMinutes(0, 0, 0);

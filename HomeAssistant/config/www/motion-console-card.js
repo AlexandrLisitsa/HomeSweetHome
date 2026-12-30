@@ -5,10 +5,10 @@
  * - Hallway PIR sensor + input_boolean.hallway_light_sensor + hardware tuning
  * - Bathroom mmWave sensor + input_boolean.bathroom_light_sensor + tuning/lux
  */
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const CARD = "motion-console-card";
-const VERSION = "1.0.6";
+const VERSION = "1.0.7";
 
 const DEFAULTS = {
   tab: "hall",
@@ -351,13 +351,32 @@ class MotionConsoleCard extends HTMLElement {
   _hassKey() {
     const cfg = this._config;
     if (!cfg || !this._hass) return "";
-    const parts = [];
-    Object.keys(DEFAULTS).forEach((k) => {
-      if (typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0) {
-        const st = this._st(cfg[k]);
-        parts.push(st ? [st.state, st.attributes] : null);
+    const keys = this._mcKeys || (this._mcKeys = Object.keys(DEFAULTS).filter(
+      (k) => typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0
+    ));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === keys.length) {
+      let same = true;
+      for (let i = 0; i < keys.length; i++) {
+        const st = this._st(cfg[keys[i]]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
       }
-    });
+      if (same) return this._lastHassKey;
+    }
+    const parts = [];
+    const nextRefs = [];
+    for (let i = 0; i < keys.length; i++) {
+      const st = this._st(cfg[keys[i]]);
+      nextRefs.push(st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null });
+      parts.push(st ? [st.state, st.attributes] : null);
+    }
+    this._lastRefs = nextRefs;
     return JSON.stringify(parts);
   }
 

@@ -75,11 +75,11 @@
  */
 
 const CARD = "powmr-inverter-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.2";
-import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
-const VERSION = "2.15.3";
+const VERSION = "2.15.4";
 
 /*
  * Brand colours stay literal: they identify a leg of the diagram (amber =
@@ -509,15 +509,16 @@ const FX_STYLE = `
 :host([data-fx~="power_glow"]) .tile.t-inv { --fxgc: 154,160,171; }
 :host([data-fx~="power_glow"]) .tile {
   box-shadow: 0 0 calc(var(--fxg, 0) * 34px) calc(var(--fxg, 0) * 2px) rgba(var(--fxgc, 154,160,171), calc(var(--fxg, 0) * .45)); }
-:host([data-fx~="power_glow"]) .run.x i { height: calc(2px + var(--fxg, 0) * 3px);
-  filter: drop-shadow(0 0 calc(var(--fxg, 0) * 6px) var(--c)); }
-:host([data-fx~="power_glow"]) .run.y i { width: calc(2px + var(--fxg, 0) * 3px);
-  filter: drop-shadow(0 0 calc(var(--fxg, 0) * 6px) var(--c)); }
+:host([data-fx~="power_glow"]) .run.x i { height: calc(2px + var(--fxg, 0) * 3px); }
+:host([data-fx~="power_glow"]) .run.y i { width: calc(2px + var(--fxg, 0) * 3px); }
 /* chart_polish */
 .fx-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
-  background: var(--fxc, ${OK}); pointer-events: none; animation: fxRing 1.8s ease-out infinite; }
-@keyframes fxRing { 0% { box-shadow: 0 0 0 0 var(--fxc, ${OK}); } 100% { box-shadow: 0 0 0 10px transparent; } }
-@media (prefers-reduced-motion: reduce) { .fx-dot { animation: none !important; } }
+  background: var(--fxc, ${OK}); pointer-events: none; }
+.fx-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--fxc, ${OK}); pointer-events: none;
+  animation: fxRing 1.8s ease-out infinite; }
+@keyframes fxRing { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fx-dot::after { animation: none !important; opacity: 0; } }
 `;
 
 const STYLE = `
@@ -575,7 +576,7 @@ ha-card {
 .seg:hover { color: #B9BEC7; }
 .seg[aria-pressed="true"] { background: #1B1E25; color: #E8EAED; box-shadow: 0 1px 0 #262A33 inset; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 8px; border-radius: 11px;
+.chip { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 8px; border-radius: 11px;
   font-family: inherit; font-size: calc(13px * var(--s)); transition: all .16s;
   border: 1px solid #1F2229; background: #0C0E11; color: #616671; }
 .chip.on { border-color: var(--cb); background: var(--cf); color: var(--cc); }
@@ -593,7 +594,8 @@ ha-card {
 .chip .dw:hover { background: #ffffff14; }
 .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #2A2E36; }
 .chip.on .dot { background: var(--cc); box-shadow: 0 0 8px var(--cs); }
-.chip.on.live { animation: pmchip 2s ease-in-out infinite; }
+.chip.on.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none; box-shadow: 0 0 14px -2px var(--cs); animation: pmchip 2s ease-in-out infinite; }
 .chip.on.live .dot { animation: pmpulse 2s ease-in-out infinite; }
 /* AC charge's feature toggles are icons (AC_DOTS). Each keeps its own state,
    whatever the chip's switch is doing: --dc is its colour, --ds its glow. */
@@ -605,7 +607,7 @@ ha-card {
 .chip.on.live.nodot .ic ha-icon { animation: pmpulse 2s ease-in-out infinite; }
 .chip .dw.i.dis { cursor: not-allowed; opacity: .35; }
 .chip .dw.i.dis:hover { background: transparent; }
-@keyframes pmchip { 0%, 100% { box-shadow: 0 0 0 0 transparent } 50% { box-shadow: 0 0 14px -2px var(--cs) } }
+@keyframes pmchip { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 
 /* --- panels ------------------------------------------------------------- */
 .cols { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: stretch; }
@@ -693,9 +695,11 @@ ha-card {
  * removing and re-adding it would restart the phase, which is the stutter this
  * design is trying to avoid.
  */
-.run { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.run { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; position: relative; }
+.run.x { justify-content: flex-start; }
+.run.y { height: 34px; align-items: flex-start; }
 .run i {
-  display: block;
+  display: block; flex: none;
   animation-name: flowX;
   animation-duration: var(--dur, 2.4s);
   animation-timing-function: linear;
@@ -705,12 +709,12 @@ ha-card {
   opacity: var(--op, .85);
   transition: opacity .35s;
 }
-.run.x i { height: 2px; width: 100%;
+.run.x i { height: 2px; width: calc(100% + ${DASH}px);
   background-image: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px ${DASH}px); }
-.run.y i { width: 2px; height: 34px; animation-name: flowY;
+.run.y i { width: 2px; height: calc(34px + ${DASH}px); animation-name: flowY;
   background-image: repeating-linear-gradient(180deg, var(--c) 0 6px, transparent 6px ${DASH}px); }
-@keyframes flowX { from { background-position: 0 0 } to { background-position: ${DASH}px 0 } }
-@keyframes flowY { from { background-position: 0 0 } to { background-position: 0 ${DASH}px } }
+@keyframes flowX { from { transform: translate3d(-${DASH}px, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes flowY { from { transform: translate3d(0, -${DASH}px, 0); } to { transform: translate3d(0, 0, 0); } }
 
 /* --- controls ----------------------------------------------------------- */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -822,7 +826,8 @@ svg.ch { width: 100%; height: ${CH_H}px; display: block; }
   .battwrap { gap: 10px; }
   .battwrap > .t-batt { order: 1; }
   .battwrap > .direct { order: 2; }
-  .flowrow > .run.x i { width: 2px; height: 28px; animation-name: flowY;
+  .flowrow > .run.x { height: 28px; align-items: flex-start; justify-content: center; }
+  .flowrow > .run.x i { width: 2px; height: calc(28px + ${DASH}px); animation-name: flowY;
     background-image: repeating-linear-gradient(180deg, var(--c) 0 6px, transparent 6px ${DASH}px); }
   .title { font-size: calc(24px * var(--s)); }
   .root { padding: 18px 14px 22px; }
@@ -838,7 +843,7 @@ svg.ch { width: 100%; height: ${CH_H}px; display: block; }
  * direction and the dimming, and every value is on screen as a number anyway.
  */
 @media (prefers-reduced-motion: reduce) {
-  .run i, .livedot, .chip.on.live, .chip.on.live .dot,
+  .run i, .livedot, .chip.on.live::after, .chip.on.live .dot,
   .chip.on.live.nodot .ic ha-icon, .chip .dw.i.on.act ha-icon { animation-play-state: paused; }
   .socfill, .mark { transition: none; }
 }
@@ -934,6 +939,8 @@ class PowmrInverterConsoleCard extends HTMLElement {
     // chart at all now. Dropping the token makes it land on the floor.
     this._token = null;
     this._drawnKey = null;
+    this._lastRefs = null;
+    this._lastPatchSig = null;
     if (this._hass) this._render();
   }
 
@@ -1159,9 +1166,11 @@ class PowmrInverterConsoleCard extends HTMLElement {
   _fxGlow(nodes, watts, max) {
     const on = fxOn(this._config.fx, "power_glow");
     const g = watts === null ? 0 : Math.max(0, Math.min(1, Math.abs(watts) / max));
+    const val = on ? g.toFixed(3) : "";
     nodes.forEach((n) => {
-      if (!n) return;
-      if (on) n.style.setProperty("--fxg", g.toFixed(3));
+      if (!n || n._fxgVal === val) return;
+      n._fxgVal = val;
+      if (on) n.style.setProperty("--fxg", val);
       else n.style.removeProperty("--fxg");
     });
   }
@@ -1342,11 +1351,17 @@ class PowmrInverterConsoleCard extends HTMLElement {
     const r = Math.max(0, Math.min(1, w / max));
     const dur = (2.4 - 2.1 * Math.pow(r, 0.55)).toFixed(2);
     const idle = w < 5;
+    const op = idle ? ".18" : ".85";
+    const play = idle ? "paused" : "running";
+    const dir = signed ? ((watts || 0) < 0 ? "reverse" : "normal") : "";
+    const key = dur + "|" + op + "|" + play + "|" + dir;
+    if (el._flowKey === key) return;
+    el._flowKey = key;
     el.style.setProperty("--dur", dur + "s");
-    el.style.setProperty("--op", idle ? ".18" : ".85");
-    el.style.setProperty("--play", idle ? "paused" : "running");
+    el.style.setProperty("--op", op);
+    el.style.setProperty("--play", play);
     if (signed) {
-      el.style.setProperty("--dir", (watts || 0) < 0 ? "reverse" : "normal");
+      el.style.setProperty("--dir", dir);
     }
   }
 
@@ -1976,11 +1991,56 @@ ${ch.dots ? "" : `
         : this._fmt(s.month, e.dec) + " kWh, no Energy prices set"), e.help);
   }
 
+  _watchedIds() {
+    const c = this._config;
+    const ids = [
+      c.grid_voltage, c.grid_frequency, c.grid_power, c.grid_down, c.grid_safe, c.grid_in_range,
+      c.ac_output_voltage, c.load_power, c.load_percentage, c.uptime,
+      c.battery_power, c.battery_soc, c.battery_voltage,
+      c.charge_current, c.discharge_current,
+      c.meter_power, c.meter_day, c.meter_night, c.meter_total,
+      c.max_charge_current, c.power_priority, c.ac_input_mode, c.meter_tariff,
+      c.precharge_plan, c.adaptive_charge, c.adaptive_plan,
+    ].concat(CHIPS.map((ch) => c[ch.cfg]), [c.chip_night_only, c.chip_precharge]);
+    if (this._prices) {
+      Object.keys(this._prices).forEach((id) => {
+        const p = this._prices[id];
+        if (p && typeof p.entity === "string") ids.push(p.entity);
+      });
+    }
+    return ids;
+  }
+
+  _patchRefsUnchanged(ids, sig) {
+    const prev = this._lastRefs;
+    if (!prev || this._lastPatchSig !== sig || prev.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._stateObj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _capturePatchRefs(ids, sig) {
+    this._lastPatchSig = sig;
+    this._lastRefs = ids.map((id) => {
+      const st = this._stateObj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _patch() {
     const c = this._config;
     const el = this._el;
+    const wIds = this._watchedIds();
+    const pSig = (this._savings ? this._savingsAt : "") + "|" + (this._pricesAt || "") + "|" + this._range + "|" + this._sel;
+    if (this._print !== null && this._patchRefsUnchanged(wIds, pSig)) return;
 
-    // --- the flow runs, every time -----------------------------------------
+    // --- the flow runs, every time (cached to skip redundant style writes) --
     const gridW = this._num(c.grid_power);
     const loadW = this._num(c.load_power);
     const battW = this._num(c.battery_power);
@@ -1996,6 +2056,7 @@ ${ch.dots ? "" : `
     }
 
     const print = this._fingerprint();
+    this._capturePatchRefs(wIds, pSig);
     if (print === this._print) return;
     const first = this._print === null;
     this._print = print;

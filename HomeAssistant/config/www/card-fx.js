@@ -1,7 +1,7 @@
 /**
  * card-fx.js -- the visual effects the console cards share.
  *
- *     import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+ *     import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
  *
  * Not a Lovelace resource: the cards import it, relative to /local/, like
  * card-tip.js. The `?v=` in each import is this file's VERSION; changing this
@@ -22,7 +22,7 @@
  * stands still under prefers-reduced-motion.
  */
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.1.1";
 
 /** Every effect: its id, the cards that draw it, and what it shows. */
 export const EFFECTS = [
@@ -106,10 +106,10 @@ export function fxSetup(host, fx) {
  * under the host's data-fx, so a card without effects is unaffected.
  */
 export const FX_CSS = `
-:host([data-fx-paused]) * { animation-play-state: paused !important; }
+:host([data-fx-paused]) *, :host([data-fx-paused]) *::before, :host([data-fx-paused]) *::after { animation-play-state: paused !important; }
 @keyframes fxPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes fxShimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes fxWave { from { background-position-x: 0; } to { background-position-x: 24px; } }
+@keyframes fxWave { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 8px, 0); } }
 @keyframes fxSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   :host([data-fx]) [class*="fx-"], :host([data-fx]) [class*="fx-"]::before,

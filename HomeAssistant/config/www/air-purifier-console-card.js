@@ -11,11 +11,11 @@
  *   type: custom:air-purifier-console-card
  *   dashboard: /dashboard-climate/purifier
  */
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.2.3";
+const VERSION = "1.2.4";
 
 const BG = "#0f1214";
 const PANEL = "#1a1e21";
@@ -454,7 +454,17 @@ const STYLE = `
     width: 152px;
     height: 152px;
   }
+  .dial-box::before {
+    content: "";
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, var(--pm-glow), transparent 68%);
+    opacity: 0.35;
+  }
   .dial-box svg {
+    position: relative;
     width: 100%;
     height: 100%;
     display: block;
@@ -468,6 +478,7 @@ const STYLE = `
   }
   .fx-ring.on {
     opacity: 0.55;
+    will-change: transform;
     animation: purSpin var(--spin-s, 14s) linear infinite;
   }
   @keyframes purSpin {
@@ -475,7 +486,6 @@ const STYLE = `
   }
   :host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
   #dialArc {
-    filter: drop-shadow(0 0 12px var(--pm-glow));
     transition: opacity 0.3s ease;
   }
   .dial-c {
@@ -1115,13 +1125,32 @@ class AirPurifierConsoleCard extends HTMLElement {
   _hassKey() {
     const c = this._config;
     if (!c || !this._hass) return "";
-    const parts = [];
-    Object.keys(DEFAULTS).forEach((k) => {
-      if (k !== "dashboard" && typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0) {
-        const st = this._st(c[k]);
-        parts.push(st ? [st.state, st.attributes] : null);
+    const keys = this._apKeys || (this._apKeys = Object.keys(DEFAULTS).filter(
+      (k) => k !== "dashboard" && typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0
+    ));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === keys.length) {
+      let same = true;
+      for (let i = 0; i < keys.length; i++) {
+        const st = this._st(c[keys[i]]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
       }
-    });
+      if (same) return this._lastHassKey;
+    }
+    const parts = [];
+    const nextRefs = [];
+    for (let i = 0; i < keys.length; i++) {
+      const st = this._st(c[keys[i]]);
+      nextRefs.push(st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null });
+      parts.push(st ? [st.state, st.attributes] : null);
+    }
+    this._lastRefs = nextRefs;
     return JSON.stringify(parts);
   }
 

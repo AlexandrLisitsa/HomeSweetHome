@@ -14,10 +14,10 @@
  * Admin-only: hidden for non-admin household users.
  */
 
-import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
+import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.1";
 
 const TAG = "meter-reading-popup";
-const VERSION = "1.1.2";
+const VERSION = "1.1.3";
 const FONT_STYLE_ID = "meter-reading-popup-fonts";
 
 const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, "
@@ -168,19 +168,27 @@ ${CARD_MODAL_CSS}
 .tab.active { background: var(--mr-inner); border-color: var(--mr-line2); color: var(--mr-text); }
 
 .dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--mr-warn-hi);
-  box-shadow: 0 0 0 0 rgba(242, 190, 98, 0.55);
-  animation: mrPulse 1.9s ease-out infinite;
   flex: none;
+}
+.dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(242, 190, 98, 0.55);
+  animation: mrPulse 1.9s ease-out infinite;
+  pointer-events: none;
 }
 .chk { color: var(--mr-ok-hi); font-weight: 700; font-size: 12px; }
 @keyframes mrPulse {
-  0% { box-shadow: 0 0 0 0 rgba(242, 190, 98, 0.55); }
-  75% { box-shadow: 0 0 0 6px rgba(242, 190, 98, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(242, 190, 98, 0); }
+  0% { transform: scale(1); opacity: 0.9; }
+  75% { transform: scale(2.4); opacity: 0; }
+  100% { transform: scale(2.4); opacity: 0; }
 }
 
 .body { display: flex; flex-direction: column; gap: 10px; }

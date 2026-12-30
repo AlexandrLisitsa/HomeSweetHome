@@ -177,13 +177,13 @@
  */
 
 const CARD = "floorplan-card";
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 import { mix, ramp } from "./card-ramp.js?v=1.0.0";
-import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
+import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.1";
 import { CARD_LAYOUT_CSS, createToolbarSplitLayout } from "./card-layout.js?v=1.0.1";
-import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
+import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.2.0";
 
-const VERSION = "1.36.4";
+const VERSION = "1.37.0";
 
 // Glow colour for a lamp that reports none: the warm white it was rendered in.
 const WARM = [255, 180, 107];
@@ -396,6 +396,10 @@ class FloorplanCard extends HTMLElement {
     this._day = 0;
     // Off screen, in a hidden tab, or covered by a fullscreen modal, nothing on the plan needs to move.
     this._offscreen = false;
+    this._stageOffscreen = false;
+    this._watchedIds = [];
+    this._lastRefs = null;
+    this._lastMinBucket = -1;
     this._deferredRender = false;
     this._panelHassDirty = false;
     this._onVisibility = () => this._pause();
@@ -466,6 +470,37 @@ class FloorplanCard extends HTMLElement {
       image: config.image, rooms, lights, devices, badges, presence, printers, power, links,
       dayImage: config.day_image || null, sun: config.sun || null, weather,
     };
+    const watched = new Set();
+    const addId = (id) => { if (typeof id === "string" && id) watched.add(id); };
+    for (const l of lights) { addId(l.entity); addId(l.boost_entity); }
+    for (const d of devices) {
+      addId(d.entity); addId(d.value);
+      if (d.voltage_guard) {
+        const vid = d.voltage_guard;
+        addId("sensor.voltage_protection");
+        addId("input_boolean." + vid + "_voltage_protection");
+        addId("timer." + vid + "_voltage_stabilize");
+        addId("input_number." + vid + "_stabilize_minutes");
+        addId("sensor." + vid + "_plug_voltage");
+      }
+    }
+    for (const b of badges) { for (const id of b.entities) addId(id); }
+    for (const r of rooms) addId(r.temperature);
+    for (const p of presence) { addId(p.entity); addId(p.auto_entity); }
+    for (const p of printers) {
+      for (const k of ["entity", "online", "stage", "progress", "remaining", "bed",
+        "bed_target", "nozzle", "nozzle_target", "door", "light", "error", "hms"]) addId(p[k]);
+    }
+    addId(config.sun);
+    addId(weather);
+    if (power) {
+      for (const k of ["hub_entity", "battery_entity", "grid", "battery_power", "down",
+        "returning", "runtime", "shedding", "priority", "dtek_start", "dtek_end"]) addId(power[k]);
+      for (const l of power.loads) { addId(l.entity); addId(l.value); }
+    }
+    this._watchedIds = Array.from(watched);
+    this._lastRefs = null;
+    this._lastMinBucket = -1;
     if (this._room !== "all" && !rooms.some((r) => r.id === this._room)) this._room = "all";
     this._built = false;
     this._fingerprint = null;
@@ -523,6 +558,7 @@ class FloorplanCard extends HTMLElement {
     this._closePanel();
     if (this._weather) { this._weather.destroy(); this._weather = null; }
     if (this._toolbarResize) { this._toolbarResize.disconnect(); this._toolbarResize = null; }
+    if (this._stageSeen) { this._stageSeen.disconnect(); this._stageSeen = null; }
     if (this._tipCtl) this._tipCtl.disconnect();
     if (this._resize) this._resize.disconnect();
     if (this._seen) this._seen.disconnect();
@@ -535,11 +571,22 @@ class FloorplanCard extends HTMLElement {
     return Boolean(this._offscreen || (typeof document !== "undefined" && document.hidden) || this._panel);
   }
 
+  _syncStagePause() {
+    const stagePaused = this._isPlanPaused() || Boolean(this._stageOffscreen);
+    if (this._splitLayout && this._splitLayout.shell) {
+      this._splitLayout.shell.classList.toggle("paused", stagePaused);
+    }
+    if (this._weather && typeof this._weather.setPaused === "function") {
+      this._weather.setPaused(stagePaused);
+    }
+  }
+
   /** Every animation on the plan holds still while no one can see it. */
   _pause() {
     const tabHidden = !!(typeof document !== "undefined" && document.hidden);
     const planPaused = this._isPlanPaused();
     if (this._card) this._card.classList.toggle("paused", planPaused);
+    this._syncStagePause();
     this._syncVgTimer(!planPaused && Boolean(this._vgActive));
     if (!tabHidden && this._panel && this._panelHassDirty && this._hass) {
       this._panelHassDirty = false;
@@ -1218,6 +1265,7 @@ class FloorplanCard extends HTMLElement {
     this._closePanel();
     if (this._weather) { this._weather.destroy(); this._weather = null; }
     if (this._toolbarResize) { this._toolbarResize.disconnect(); this._toolbarResize = null; }
+    if (this._stageSeen) { this._stageSeen.disconnect(); this._stageSeen = null; }
     root.innerHTML = "";
     this._el("style", null, root).textContent = STYLE;
 
@@ -1593,6 +1641,14 @@ class FloorplanCard extends HTMLElement {
     this._plane = plane;
     this._groups = groups;
     this._built = true;
+    this._stageOffscreen = false;
+    if (typeof window !== "undefined" && window.IntersectionObserver) {
+      this._stageSeen = new window.IntersectionObserver((entries) => {
+        this._stageOffscreen = !entries[entries.length - 1].isIntersecting;
+        this._syncStagePause();
+      });
+      this._stageSeen.observe(split.shell);
+    }
     split.syncToolbar();
     this._pause();
     this._layout();
@@ -1656,10 +1712,15 @@ class FloorplanCard extends HTMLElement {
     const alpha = on ? (FLOOR + (1 - FLOOR) * level) * daylight : 0;
     if (L.overlayCool) {
       const cool = on ? this._coolMix(st) : 0;
-      L.overlay.style.opacity = on ? String(+(alpha * (1 - cool)).toFixed(3)) : "0";
-      L.overlayCool.style.opacity = on ? String(+(alpha * cool).toFixed(3)) : "0";
+      const warmAlpha = on ? alpha * (1 - cool) : 0;
+      const coolAlpha = on ? alpha * cool : 0;
+      L.overlay.style.opacity = warmAlpha > 0 ? String(+warmAlpha.toFixed(3)) : "0";
+      L.overlay.classList.toggle("lit", warmAlpha > 0);
+      L.overlayCool.style.opacity = coolAlpha > 0 ? String(+coolAlpha.toFixed(3)) : "0";
+      L.overlayCool.classList.toggle("lit", coolAlpha > 0);
     } else {
       L.overlay.style.opacity = on ? String(+alpha.toFixed(3)) : "0";
+      L.overlay.classList.toggle("lit", on && alpha > 0);
     }
     // Switching on flashes once: not on the first paint, not while a slider is dragged.
     if (!preview) {
@@ -1693,10 +1754,37 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
+  _refsUnchanged(minBucket) {
+    if (!this._lastRefs || minBucket !== this._lastMinBucket) return false;
+    const ids = this._watchedIds;
+    const prev = this._lastRefs;
+    if (ids.length !== prev.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._stateObj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _captureRefs(minBucket) {
+    this._lastMinBucket = minBucket;
+    this._lastRefs = this._watchedIds.map((id) => {
+      const st = this._stateObj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _render() {
     if (!this._hass || !this._config) return;
     if (!this._built) this._build();
+    const minBucket = Math.floor(Date.now() / 60000);
+    if (this._built && this._fingerprint !== null && !this._vgActive && this._refsUnchanged(minBucket)) return;
     const fp = this._fingerprintOf();
+    this._captureRefs(minBucket);
     if (fp === this._fingerprint) return;
     this._fingerprint = fp;
 
@@ -1902,6 +1990,7 @@ class FloorplanCard extends HTMLElement {
     if (R.overlay) {
       // The chamber LED is a relay: on is the rendered strength, a little less by day.
       R.overlay.style.opacity = look.light ? String(+(1 - (1 - DAY_LAMP) * this._day).toFixed(3)) : "0";
+      R.overlay.classList.toggle("lit", Boolean(look.light));
     }
     if (R.flow) R.flow.classList.toggle("on", look.puffs);
     const notes = [];
@@ -2080,7 +2169,7 @@ const STYLE = `
   --fp-text: #ececec;
   --fp-text-dim: #b4b4b4;
   --fp-on-plan: #ffffff;
-  --fp-pill: rgba(0, 0, 0, 0.62);
+  --fp-pill: rgba(10, 14, 22, 0.84);
   --fp-rim: rgba(255, 255, 255, 0.2);
   --fp-line: rgba(255, 255, 255, 0.08);
   --fp-chip-active: #e8e8e8;
@@ -2127,7 +2216,12 @@ ${CARD_WEATHER_CSS}
 .overlay {
   mix-blend-mode: plus-lighter;
   opacity: 0;
-  transition: opacity 0.6s ease;
+  visibility: hidden;
+  transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+}
+.overlay.lit {
+  visibility: visible;
+  transition: opacity 0.6s ease, visibility 0s;
 }
 @supports not (mix-blend-mode: plus-lighter) {
   .overlay { mix-blend-mode: screen; }
@@ -2137,11 +2231,17 @@ ${CARD_WEATHER_CSS}
   background: var(--tint);
   mask-size: 100% 100%; -webkit-mask-size: 100% 100%;
   opacity: 0;
-  transition: opacity 0.6s ease, background-color 0.6s ease;
+  visibility: hidden;
+  transition: opacity 0.6s ease, background-color 0.6s ease, visibility 0s linear 0.6s;
 }
-.tint.on { opacity: var(--alpha, 0.1); }
+.tint.on {
+  opacity: var(--alpha, 0.1);
+  visibility: visible;
+  transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease, visibility 0s;
+}
 /* An outage: the flat dims and the battery's light stands out. */
-.base, .tint { transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease; }
+.base, .tint { transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease, visibility 0s linear 0.6s; }
+.tint.on { transition: filter 0.8s ease, opacity 0.6s ease, background-color 0.6s ease, visibility 0s; }
 .stage.outage .base, .stage.outage .tint { filter: brightness(0.6); }
 .top-bar {
   align-items: center;
@@ -2149,7 +2249,6 @@ ${CARD_WEATHER_CSS}
 .status {
   padding: 5px 13px; border-radius: 14px; cursor: pointer;
   color: var(--fp-on-plan); background: var(--fp-pill);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   font: 600 13px/18px var(--paper-font-body1_-_font-family, sans-serif);
   font-variant-numeric: tabular-nums;
   border: 1px solid var(--status, rgba(255, 255, 255, 0.14));
@@ -2167,7 +2266,6 @@ ${CARD_WEATHER_CSS}
   padding: 5px 12px; border-radius: 14px; cursor: pointer;
   text-decoration: none;
   color: var(--fp-on-plan); background: var(--fp-pill);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   font: 600 12.5px/18px var(--paper-font-body1_-_font-family, sans-serif);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
@@ -2195,7 +2293,6 @@ ${CARD_WEATHER_CSS}
   stroke-linecap: round;
   stroke-dasharray: 22 178;
   stroke-dashoffset: 22;
-  filter: drop-shadow(0 0 3px var(--glow));
   opacity: 0;
   animation: blow var(--blow-s, 2.6s) linear infinite;
   animation-play-state: paused;
@@ -2217,11 +2314,16 @@ ${CARD_WEATHER_CSS}
 .stream path.current {
   stroke-width: var(--width, 2);
   stroke-dasharray: 12 48;
-  filter: drop-shadow(0 0 2px var(--glow));
   animation: march 1s linear infinite;
   animation-play-state: paused;
 }
 .stream.on path.current { animation-play-state: running; }
+.narrow .flow path { animation-timing-function: steps(48, end); }
+.narrow .stream path.current { animation-timing-function: steps(20, end); }
+@media (pointer: coarse), (max-width: 720px) {
+  .flow path { animation-timing-function: steps(48, end); }
+  .stream path.current { animation-timing-function: steps(20, end); }
+}
 .stream path.casing { stroke: rgba(15, 15, 25, 0.6); stroke-width: calc(var(--width, 2) + 3px); stroke-linejoin: round; }
 .stream path.track { stroke-width: 1.5; opacity: 0.6; stroke-linejoin: round; }
 @keyframes march {
@@ -2315,24 +2417,30 @@ ${CARD_MODAL_CSS}
   .spot.presence.on .ripple { animation: none; opacity: 0.6; transform: scale(1.7); }
   .spot.presence.on .ripple + .ripple { opacity: 0; }
   .spot.blooming .bloom { animation: none; }
-  .spot.printer.pulse .lamp, .spot.printer.breathe .lamp, .spot.printer.alert .lamp,
-  .spot.purifier .lamp.device.on {
-    animation: none; box-shadow: 0 0 12px 3px var(--glow);
+  .spot.printer.pulse .lamp::after, .spot.printer.breathe .lamp::after, .spot.printer.alert .lamp::after,
+  .spot.purifier .lamp.device.on::after {
+    animation: none; opacity: 0.6;
   }
   .vg-stab .vg-ring { animation: none; }
 }
 .lamp.unavailable, .row.unavailable { opacity: 0.4; }
 /* The 3D printer. Off: grey and faded, so it reads as switched off at a glance. On: its
-   state's colour in the ring, and a glow that pulses while it prints, breathes while it
-   heats, blinks on a fault and holds while the plate cools. */
+   state's colour in the ring, and a GPU-composited halo opacity pulse while active. */
 .lamp.off { filter: grayscale(1); color: rgba(255, 255, 255, 0.35); }
-.spot.printer.pulse .lamp { animation: printer-glow 3s ease-in-out infinite; }
-.spot.printer.breathe .lamp { animation: printer-glow 1.6s ease-in-out infinite; }
-.spot.printer.alert .lamp { animation: printer-glow 0.9s ease-in-out infinite; }
+.spot.printer.pulse .lamp::after,
+.spot.printer.breathe .lamp::after,
+.spot.printer.alert .lamp::after,
+.spot.purifier .lamp.device.on::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  pointer-events: none; box-shadow: 0 0 18px 5px var(--glow); opacity: 0.15;
+}
+.spot.printer.pulse .lamp::after { animation: printer-glow 3s ease-in-out infinite; }
+.spot.printer.breathe .lamp::after { animation: printer-glow 1.6s ease-in-out infinite; }
+.spot.printer.alert .lamp::after { animation: printer-glow 0.9s ease-in-out infinite; }
 .spot.printer.halo .lamp { box-shadow: 0 0 calc(6px + var(--level) * 14px) calc(1px + var(--level) * 4px) var(--glow); }
 @keyframes printer-glow {
-  0%, 100% { box-shadow: 0 0 4px 0 var(--glow); }
-  50%      { box-shadow: 0 0 18px 5px var(--glow); }
+  0%, 100% { opacity: 0.15; }
+  50%      { opacity: 0.95; }
 }
 .pip {
   position: absolute; right: -5px; top: -5px;
@@ -2363,7 +2471,7 @@ ${CARD_MODAL_CSS}
 .flow.heat path { stroke-width: 2.5; animation-duration: 3.4s; }
 /* Clean-air gradient streams and subtle breathing halo on an active air purifier. */
 .flow.purifier path { stroke: url(#fp-pur-grad); stroke-width: 2.8; }
-.spot.purifier .lamp.device.on { animation: printer-glow 3.6s ease-in-out infinite; }
+.spot.purifier .lamp.device.on::after { animation: printer-glow 3.6s ease-in-out infinite; }
 /* The inverter's label goes beside its icon: the pack's icon sits just below-left. */
 .spot.side .pct {
   position: absolute; left: calc(100% + 6px); top: 50%;
@@ -2408,7 +2516,6 @@ ${CARD_MODAL_CSS}
   padding: 1px 7px; border-radius: 8px;
   background: var(--fp-pill);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 .slider { display: none; }
@@ -2438,7 +2545,6 @@ ${CARD_MODAL_CSS}
   padding: 3px 10px; border-radius: 12px;
   background: var(--fp-pill);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   color: var(--fp-on-plan); white-space: nowrap; cursor: pointer;
   font: 600 12.5px/18px 'IBM Plex Mono', var(--paper-font-body1_-_font-family, sans-serif);
