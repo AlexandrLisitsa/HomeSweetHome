@@ -44,10 +44,10 @@
  */
 
 const CARD = "dtek-shutdowns-card";
-import { cardTip } from "./card-tip.js?v=1.0.2";
-import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.1";
 
-const VERSION = "2.21.2";
+const VERSION = "2.21.3";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1974,6 +1974,35 @@ class DtekShutdownsCard extends HTMLElement {
     return this._shell;
   }
 
+  _watchedIds() {
+    const cfg = this._config;
+    return [cfg.entity, cfg.grid_entity, cfg.unscheduled_entity, cfg.stale_entity,
+      cfg.outage_entity, cfg.scheduled_entity, cfg.emergency_entity, cfg.light_entity,
+      cfg.debug_state_entity, cfg.debug_banner_entity, cfg.map_refresh_entity].filter(Boolean);
+  }
+
+  _refsUnchanged(ids, meta) {
+    const prev = this._lastRefs;
+    if (!prev || this._lastMeta !== meta || prev.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._stateObj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _captureRefs(ids, meta) {
+    this._lastMeta = meta;
+    this._lastRefs = ids.map((id) => {
+      const st = this._stateObj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _render() {
     if (!this._hass || !this._config) return;
     if (this._paused || this._lcDragging || this._lcModalDn !== null) {
@@ -1983,13 +2012,28 @@ class DtekShutdownsCard extends HTMLElement {
     const now = new Date();
     if (this._wantHistory(now)) this._loadHistory(now);
     if (this._wantLight(now)) this._loadLight(now);
+    const cfg = this._config;
+    const mapVer = this._mapVersion();
+    const mapLoaded = !!(cfg.map_data || (MAP_CACHE.url === cfg.map_url + "|" + mapVer && MAP_CACHE.data));
+    const meta = [
+      now.getDay(), now.getHours(), now.getMinutes(),
+      cfg.debug_state, cfg.debug_banner, cfg.week_style,
+      this._hist && this._hist.at, this._hist && this._hist.note,
+      this._light && this._light.at,
+      this._lcMode, this._lcRange,
+      this._lcView && this._lcView.start, this._lcView && this._lcView.end,
+      this._selectedQueue, this._mapLodMode, this._mapColorMode,
+      mapVer, mapLoaded,
+    ].join("|");
+    const wIds = this._watchedIds();
+    if (this._fingerprint !== null && this._refsUnchanged(wIds, meta)) return;
     const print = this._fingerprintOf(now);
+    this._captureRefs(wIds, meta);
     if (print === this._fingerprint) return;
     this._fingerprint = print;
 
     const shell = this._ensureShell();
     const wrap = shell.wrap;
-    const cfg = this._config;
     const main = this._stateObj(cfg.entity);
     if (!main) {
       wrap.className = "wrap k-warn";
@@ -5274,7 +5318,7 @@ const STYLE = `
   --ds-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 /* Off screen or in a hidden tab: every loop holds where it is. */
-:host([paused]) *, :host([paused]) *::before { animation-play-state: paused !important; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 .wrap {
   --k: var(--ds-ok); --k-hi: var(--ds-ok-hi);
   display: flex; flex-direction: column; gap: 12px;
@@ -5283,7 +5327,7 @@ const STYLE = `
 }
 .wrap.k-warn { --k: var(--ds-warn); --k-hi: var(--ds-warn-hi); }
 .wrap.k-bad { --k: var(--ds-bad); --k-hi: var(--ds-bad-hi); }
-.ds-slot { display: flex; flex-direction: column; gap: 12px; }
+.ds-slot { display: flex; flex-direction: column; gap: 12px; contain: layout style; }
 .ds-slot[hidden] { display: none; }
 /* Outer-tree rules win over ha-card's own :host styles, border included. */
 ha-card {
@@ -5411,7 +5455,7 @@ a:hover { text-decoration: underline; }
   width: 344px; max-width: calc(100vw - 16px);
   padding: 13px 14px; border-radius: 10px;
   background: rgba(12, 14, 19, .97); border: 1px solid var(--ds-line2);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .58); backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .58);
   color: var(--ds-text); font-family: var(--ds-sans);
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -5661,7 +5705,7 @@ a:hover { text-decoration: underline; }
 .bulbs { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 6px; width: 100%; }
 .brow {
   display: grid; grid-template-columns: 74px minmax(0, 1fr) 44px; align-items: center; gap: 10px;
-  padding: 6px 8px; border-radius: 10px;
+  padding: 6px 8px; border-radius: 10px; contain: layout style;
 }
 .brow.today {
   background: color-mix(in srgb, var(--ds-ok) 10%, transparent);

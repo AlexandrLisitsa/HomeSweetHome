@@ -1,8 +1,8 @@
 /**
  * card-modal.js -- the fullscreen modal wrapper shared by custom cards.
  *
- *     import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.0";
- *     import { CARD_MODAL_CSS, renderCardModalShell, detectMobileAppSafeTop } from "./card-modal.js?v=1.0.0";
+ *     import { CARD_MODAL_CSS, openCardModal } from "./card-modal.js?v=1.0.1";
+ *     import { CARD_MODAL_CSS, renderCardModalShell, detectMobileAppSafeTop } from "./card-modal.js?v=1.0.1";
  *
  * Every modal is always fullscreen (100vw x 100dvh, border-radius: 0) on both
  * desktop and mobile. The close button lives on the LEFT of a persistent header
@@ -15,7 +15,7 @@
  * and every card that imports it.
  */
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 
 export const CARD_MODAL_CSS = `
 dialog.cm-dialog, .cm-overlay {
@@ -45,8 +45,7 @@ dialog.cm-dialog {
 dialog.cm-dialog[open] { display: flex; flex-direction: column; }
 dialog.cm-dialog[hidden] { display: none !important; }
 dialog.cm-dialog::backdrop {
-  background: rgba(5, 7, 12, 0.78);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: rgba(5, 7, 12, 0.86);
 }
 .cm-overlay {
   position: fixed; inset: 0; z-index: 9998;
@@ -70,9 +69,8 @@ dialog.cm-dialog::backdrop {
   flex: none; display: flex; flex-wrap: wrap; align-items: center;
   gap: 10px 16px;
   padding: calc(12px + var(--cm-safe-top)) calc(20px + var(--cm-safe-right)) 12px calc(16px + var(--cm-safe-left));
-  background: rgba(12, 15, 22, 0.96);
+  background: var(--cm-bg, #0c0f16);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-sizing: border-box;
 }
 .cm-head-left {

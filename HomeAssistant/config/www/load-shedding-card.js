@@ -38,10 +38,10 @@
  */
 
 const CARD = "load-shedding-card";
-import { cardTip } from "./card-tip.js?v=1.0.2";
-import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
 
-const VERSION = "4.4.4";
+const VERSION = "4.4.5";
 
 // Text colours, so the bright variants: they must read at 4.5:1 on the panels.
 const RED = "var(--ls-bad-hi)";
@@ -314,6 +314,7 @@ class LoadSheddingCard extends HTMLElement {
     this._config = cfg;
     this._fxWire();
     this._print = null;
+    this._lastRefs = null;
     if (this._hass) this._render(true);
   }
 
@@ -808,6 +809,40 @@ class LoadSheddingCard extends HTMLElement {
     return `<button class="sw ${on ? "on" : ""}" ${attrs} role="switch" aria-checked="${on}"${tip}><i></i></button>`;
   }
 
+  _watchedIds() {
+    const c = this._config;
+    const ids = [c.config, c.state, c.master, c.soc, c.runtime, c.on_battery, c.grid_down, c.grid_in_range];
+    const rules = this._rules();
+    rules.devices.forEach((d) => {
+      ids.push(d.entity);
+      if (d.wait_idle && d.wait_idle.sensor) ids.push(d.wait_idle.sensor);
+      if (d.guard && d.guard.running) ids.push(d.guard.running);
+    });
+    return ids;
+  }
+
+  _refsUnchanged(ids, meta) {
+    const prev = this._lastRefs;
+    if (!prev || this._lastMeta !== meta || prev.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._obj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _captureRefs(ids, meta) {
+    this._lastMeta = meta;
+    this._lastRefs = ids.map((id) => {
+      const st = this._obj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _render(force) {
     if (!this._hass || !this._config) return;
     const active = this.shadowRoot.activeElement;
@@ -816,7 +851,17 @@ class LoadSheddingCard extends HTMLElement {
       this._pending = true;
       return;
     }
+    if (!force && this._print !== null && SHARED.draft === null) {
+      const wIds = this._watchedIds();
+      const meta = SHARED.error + "|" + SHARED.saving + "|" + JSON.stringify(this._ui);
+      if (this._refsUnchanged(wIds, meta)) return;
+    }
     const print = this._fingerprint();
+    if (SHARED.draft === null) {
+      this._captureRefs(this._watchedIds(), SHARED.error + "|" + SHARED.saving + "|" + JSON.stringify(this._ui));
+    } else {
+      this._lastRefs = null;
+    }
     if (!force && print === this._print) return;
     this._print = print;
     this._pending = false;
@@ -1485,14 +1530,17 @@ const FX_STYLE = `
   animation: fxNear calc(2.4s - var(--fxp, 0) * 1.6s) ease-in-out infinite; }
 @keyframes fxNear { 50% { opacity: .55; } }
 :host([data-fx~="danger_zone"]) .danger {
-  background: repeating-linear-gradient(135deg, rgba(255, 146, 138, .38) 0 4px, transparent 4px 10px) 0 0 / 14px 14px,
-    linear-gradient(90deg, color-mix(in srgb, var(--ls-bad) 55%, transparent), color-mix(in srgb, var(--ls-bad) 12%, transparent));
-  box-shadow: inset -2px 0 0 var(--ls-bad-hi), 0 0 14px color-mix(in srgb, var(--ls-bad) 45%, transparent);
+  overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ls-bad) 55%, transparent), color-mix(in srgb, var(--ls-bad) 12%, transparent));
+  box-shadow: inset -2px 0 0 var(--ls-bad-hi), 0 0 14px color-mix(in srgb, var(--ls-bad) 45%, transparent); }
+:host([data-fx~="danger_zone"]) .danger::before {
+  content: ""; position: absolute; inset: 0; width: calc(100% + 14px); pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255, 146, 138, .38) 0 4px, transparent 4px 10px) 0 0 / 14px 14px;
   animation: fxHatch 3s linear infinite; }
-@keyframes fxHatch { to { background-position: 14px 0, 0 0; } }
-:host([paused]) .mark.near, :host([paused]) .danger { animation-play-state: paused; }
+@keyframes fxHatch { from { transform: translate3d(-14px, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+:host([paused]) .mark.near, :host([paused]) .danger, :host([paused]) .danger::before { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  :host([data-fx]) .mark.near, :host([data-fx]) .danger { animation: none !important; }
+  :host([data-fx]) .mark.near, :host([data-fx]) .danger, :host([data-fx]) .danger::before { animation: none !important; }
 }
 `;
 
@@ -1517,7 +1565,7 @@ const STYLE = `
   --ls-sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
   --ls-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
-:host([paused]) *, :host([paused]) *::before { animation-play-state: paused !important; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 .wrap {
   display: flex; flex-direction: column; gap: 12px;
   font-family: var(--ls-sans); font-size: 14px; line-height: 1.45; color: var(--ls-text);
@@ -1594,8 +1642,8 @@ b { font-weight: 600; }
 .mark.near { background: var(--ls-warn-hi); box-shadow: 0 0 8px var(--ls-warn); }
 .mark.near span { color: var(--ls-warn-hi); border-color: color-mix(in srgb, var(--ls-warn) 60%, transparent);
   background: color-mix(in srgb, var(--ls-warn) 16%, var(--ls-inner)); }
-.live .mark.near, .live .mark.near span { animation: nearpulse 1.6s ease-in-out infinite; }
-@keyframes nearpulse { 0%, 100% { box-shadow: 0 0 4px var(--ls-warn); } 50% { box-shadow: 0 0 14px var(--ls-warn-hi); } }
+.live .mark.near, .live .mark.near span { box-shadow: 0 0 10px var(--ls-warn-hi); animation: nearpulse 1.6s ease-in-out infinite; }
+@keyframes nearpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .mark.done { background: var(--ls-bad-hi); }
 .mark.done span { color: var(--ls-bad-hi); border-color: color-mix(in srgb, var(--ls-bad) 60%, transparent);
   background: color-mix(in srgb, var(--ls-bad) 16%, var(--ls-inner)); }

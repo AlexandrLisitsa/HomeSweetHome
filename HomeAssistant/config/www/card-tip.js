@@ -1,7 +1,7 @@
 /**
  * card-tip.js -- the tooltip every custom card in this folder shares.
  *
- *     import { cardTip } from "./card-tip.js?v=1.0.2";
+ *     import { cardTip } from "./card-tip.js?v=1.0.3";
  *     ...
  *     this.attachShadow({ mode: "open" });
  *     cardTip(this, this.shadowRoot);
@@ -48,7 +48,7 @@
  * and keyboard only: a touch has no hover.
  */
 
-export const VERSION = "1.0.2";
+export const VERSION = "1.0.3";
 
 const ID = "card-tip";
 const OPEN_MS = 250;
@@ -318,8 +318,18 @@ export function cardTip(host, root) {
       if (e.key === "Escape" && activeClose) activeClose();
     });
   }
-  let x = 0, y = 0, by = "", target = null, open = false, openT = 0, closeT = 0;
+  let x = 0, y = 0, by = "", target = null, open = false, openT = 0, closeT = 0, observing = false;
   const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => fn();
+  const stopObserving = () => {
+    if (!observing) return;
+    observing = false;
+    if (typeof mo.disconnect === "function") mo.disconnect();
+  };
+  const startObserving = () => {
+    if (observing) return;
+    observing = true;
+    mo.observe(root, obsOpts);
+  };
 
   const tipAt = (n) => {
     for (; n && n !== root && n !== host; n = n.parentNode || n.host) {
@@ -337,6 +347,7 @@ export function cardTip(host, root) {
     clearTimeout(closeT);
     open = false;
     target = null;
+    stopObserving();
     if (activeClose === close) activeClose = null;
     const b = document.getElementById(ID);
     if (b && b._owner === host) {
@@ -366,6 +377,7 @@ export function cardTip(host, root) {
     b.style.minWidth = Math.ceil(b.offsetWidth || 0) + "px";
     if (!open) frame(() => { if (open && b._owner === host) b.classList.add("open"); });
     open = true;
+    startObserving();
     activeClose = close;
   };
   const later = () => {
@@ -403,9 +415,8 @@ export function cardTip(host, root) {
     if (host.isConnected === false) { close(); return; }
     if (open) show();
   });
-  mo.observe(root, obsOpts);
   return {
-    connect() { mo.observe(root, obsOpts); },
-    disconnect() { close(); mo.disconnect(); },
+    connect() { if (open) startObserving(); },
+    disconnect() { close(); stopObserving(); },
   };
 }

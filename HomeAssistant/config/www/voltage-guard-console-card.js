@@ -8,10 +8,10 @@
  *   type: custom:voltage-guard-console-card
  *   device: freezer | fridge
  */
-import { cardTip } from "./card-tip.js?v=1.0.2";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const CARD = "voltage-guard-console-card";
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 const GAUGE_MIN = 160;
 const GAUGE_MAX = 260;
 
@@ -559,19 +559,39 @@ class VoltageGuardConsoleCard extends HTMLElement {
     if (!this._config || !this._hass) return "";
     const id = this._config.device;
     const spec = this._spec();
-    const vpSt = this._state("sensor.voltage_protection");
-    const devMap = vpSt && vpSt.attributes && vpSt.attributes.devices;
     const ids = [
+      "sensor.voltage_protection",
       `input_boolean.${id}_voltage_protection`,
       `switch.${id}_plug`,
       `sensor.${id}_plug_voltage`,
       `sensor.${id}_plug_power`,
       `timer.${id}_voltage_stabilize`,
     ].concat(spec.fields.map((f) => `input_number.${id}_${f.key}`));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i++) {
+        const st = this._state(ids[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    this._lastRefs = ids.map((eid) => {
+      const st = this._state(eid);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+    const vpSt = this._state("sensor.voltage_protection");
+    const devMap = vpSt && vpSt.attributes && vpSt.attributes.devices;
     return JSON.stringify([
       vpSt ? vpSt.state : null,
       devMap && typeof devMap === "object" ? devMap[id] || null : null,
-    ].concat(ids.map((eid) => {
+    ].concat(ids.slice(1).map((eid) => {
       const st = this._state(eid);
       return st ? [st.state, st.attributes] : null;
     })));

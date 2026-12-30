@@ -123,12 +123,28 @@ function bumpHass(base, key, val) {
 /* --- 1. card-weather.js --------------------------------------------------- */
 {
   const src = fs.readFileSync(path.join(WWW, "card-weather.js"), "utf8").replace(/^export /gm, "");
+  const rafQueue = new Map();
+  let rafId = 1;
   const doc = {
     hidden: true,
-    createElement: (t) => new Element(t),
+    createElement: (t) => {
+      const e = new Element(t);
+      if (t === "canvas") {
+        e.getContext = () => ({
+          beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}, fill() {},
+          clearRect() {}, setTransform() {},
+        });
+      }
+      return e;
+    },
     createElementNS: (_ns, t) => new Element(t),
   };
-  const sandbox = { document: doc, console, Date, Math, Number, JSON, Promise, Set };
+  const sandbox = {
+    document: doc,
+    requestAnimationFrame: (fn) => { const id = rafId++; rafQueue.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => { rafQueue.delete(id); },
+    console, Date, Math, Number, JSON, Promise, Set,
+  };
   vm.createContext(sandbox);
   vm.runInContext(
     src + "\n;globalThis.__w = { CARD_WEATHER_CSS, createWeatherComponent };",
@@ -136,14 +152,14 @@ function bumpHass(base, key, val) {
     { filename: "card-weather.js" }
   );
   const css = sandbox.__w.CARD_WEATHER_CSS;
-  for (const cls of ["cw-cloud", "cw-drop", "cw-flake", "cw-gust", "cw-fog-band"]) {
+  for (const cls of ["cw-cloud", "cw-fog-band"]) {
     const rule = (new RegExp("\\." + cls + " \\{([^}]*)\\}").exec(css) || [])[1] || "";
     check("weather " + cls + " defaults to animation-play-state: paused",
       /animation-play-state:\s*paused/.test(rule), rule);
   }
-  check("weather enables cw-drop running under rain", /\.cw-scene-back\[data-weather="rain"\] \.cw-drop[\s\S]*?animation-play-state:\s*running/.test(css));
-  check("weather enables cw-flake running under snow", /\.cw-scene-back\[data-weather="snow"\] \.cw-flake[\s\S]*?animation-play-state:\s*running/.test(css));
-  check("weather enables cw-gust running under wind", /\.cw-scene-back\[data-weather="wind"\] \.cw-gust[\s\S]*?animation-play-state:\s*running/.test(css));
+  check("weather enables cw-canvas display under rain", /\.cw-scene-back\[data-weather="rain"\] \.cw-canvas[\s\S]*?display:\s*block/.test(css));
+  check("weather enables cw-canvas display under snow", /\.cw-scene-back\[data-weather="snow"\] \.cw-canvas[\s\S]*?display:\s*block/.test(css));
+  check("weather enables cw-canvas display under wind", /\.cw-scene-back\[data-weather="wind"\] \.cw-canvas[\s\S]*?display:\s*block/.test(css));
   check("weather enables cw-fog-band running under fog", /\.cw-scene-front\[data-weather="fog"\] \.cw-fog-band\s*\{\s*animation-play-state:\s*running;/.test(css));
   check("weather enables cw-cloud running under cloudy", /\.cw-scene-back\[data-weather="cloudy"\] \.cw-cloud\s*\{\s*animation-play-state:\s*running;/.test(css));
 
@@ -165,9 +181,18 @@ function bumpHass(base, key, val) {
     callWS: () => { wsCalls++; return Promise.resolve({ response: {} }); },
   };
   comp.update(hass, 1);
-  eq("weather hidden tab skips forecast WS call", wsCalls, 0);
+  eq("weather hidden tab skips forecast WS call and rAF", [wsCalls, rafQueue.size], [0, 0]);
   doc.hidden = false;
+  comp.update({ states: { "weather.home": S("sunny", { temperature: 20 }) } }, 1);
+  eq("weather clear state schedules 0 rAF", rafQueue.size, 0);
   comp.update(hass, 1);
+  eq("weather rain state schedules 1 rAF when visible", rafQueue.size, 1);
+  comp.setPaused(true);
+  eq("weather setPaused(true) stops rAF", rafQueue.size, 0);
+  comp.setPaused(false);
+  eq("weather setPaused(false) resumes rAF", rafQueue.size, 1);
+  comp.destroy();
+  eq("weather destroy() stops rAF", rafQueue.size, 0);
   // Promise.resolve().then(...) runs asynchronously; flush microtasks in next block
   globalThis.__pendingWeatherCheck = () => eq("weather visible tab fetches forecast once", wsCalls, 1);
 }
@@ -195,6 +220,7 @@ function bumpHass(base, key, val) {
   card.isConnected = true;
   card.setConfig({
     image: "/local/floorplan/base.png",
+    weather: "weather.home",
     devices: [
       {
         entity: "switch.fridge_plug",
@@ -212,15 +238,21 @@ function bumpHass(base, key, val) {
   card._render = () => { renders++; return origRender(); };
   const base = mkHass({
     "switch.fridge_plug": S("on"),
+    "weather.home": S("rainy", { temperature: 5 }),
     "sensor.voltage_protection": S("ok", { devices: { fridge: { mode: "stabilizing", stabilize_ends_at: new Date(Date.now() + 60000).toISOString() } } }),
     "input_boolean.fridge_voltage_protection": S("on"),
   });
   card.connectedCallback();
   card.hass = base;
+  const weatherPauses = [];
+  const origSetPaused = card._weather.setPaused.bind(card._weather);
+  card._weather.setPaused = (v) => { weatherPauses.push(v); return origSetPaused(v); };
   eq("floorplan stabilizing starts 1s vg timer", env.activeIntervals.size, 1);
 
   card._openPanel(card._config.devices[0]);
   check("floorplan pauses ha-card while modal is open", card._card.classList.contains("paused"));
+  check("floorplan pauses .cl-shell and weather while modal is open",
+    card._splitLayout.shell.classList.contains("paused") && weatherPauses[weatherPauses.length - 1] === true);
   eq("floorplan stops vg timer while modal is open", env.activeIntervals.size, 0);
 
   const beforeRenders = renders;
@@ -240,8 +272,31 @@ function bumpHass(base, key, val) {
 
   card._closePanel();
   check("floorplan unpauses ha-card after modal closes", !card._card.classList.contains("paused"));
+  check("floorplan unpauses .cl-shell and weather after modal closes",
+    !card._splitLayout.shell.classList.contains("paused") && weatherPauses[weatherPauses.length - 1] === false);
   check("floorplan catches up deferred render on modal close", renders > beforeRenders);
   eq("floorplan restarts vg timer after modal closes", env.activeIntervals.size, 1);
+
+  // Stage scrolled offscreen pauses .cl-shell and weather without pausing card-level state updates.
+  env.emitIO(false);
+  check("floorplan stage scroll offscreen pauses .cl-shell and weather",
+    card._splitLayout.shell.classList.contains("paused")
+      && !card._card.classList.contains("paused")
+      && weatherPauses[weatherPauses.length - 1] === true);
+  env.emitIO(true);
+  check("floorplan stage scroll back onscreen unpauses .cl-shell and weather",
+    !card._splitLayout.shell.classList.contains("paused")
+      && weatherPauses[weatherPauses.length - 1] === false);
+
+  // Fast ref pre-check skips _fingerprintOf() on unrelated hass updates.
+  card._vgActive = false;
+  card._syncVgTimer(false);
+  let fpCalls = 0;
+  const origFp = card._fingerprintOf.bind(card);
+  card._fingerprintOf = () => { fpCalls++; return origFp(); };
+  card.hass = bumpHass(base, "sensor.unrelated_a", 10);
+  card.hass = bumpHass(base, "sensor.unrelated_b", 20);
+  eq("floorplan fast ref-check skips _fingerprintOf on unrelated hass updates", fpCalls, 0);
 
   card.disconnectedCallback();
   eq("floorplan disconnect clears timers and doc listeners", [env.activeIntervals.size, env.docListenerCount()], [0, 0]);

@@ -91,10 +91,10 @@
  */
 
 const CARD = "climate-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.2";
-import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
 
-const VERSION = "1.7.3";
+const VERSION = "1.7.4";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
@@ -1001,10 +1001,9 @@ function installFonts() {
  */
 const FX_STYLE = `
 .fx-ring { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity .4s; }
-:host([data-fx~="gradient_dial"]) .fx-ring.on { opacity: .55; animation: fxSpin 24s linear infinite; }
+:host([data-fx~="gradient_dial"]) .fx-ring.on { opacity: .55; will-change: transform; animation: fxSpin 24s linear infinite; }
 :host([data-fx~="tinted_rooms"]) .room {
-  background-image: linear-gradient(160deg, rgba(var(--fxt, 187,99,91), var(--fxa, 0)), transparent 70%);
-  transition: background-image .6s; }
+  background-image: linear-gradient(160deg, rgba(var(--fxt, 187,99,91), var(--fxa, 0)), transparent 70%); }
 @media (prefers-reduced-motion: reduce) { .fx-ring.on { animation: none !important; } }
 `;
 
@@ -1165,7 +1164,9 @@ ha-card {
   gap: clamp(20px, 3vw, 40px); padding: clamp(20px, 3vw, 32px); align-items: center; }
 .dial-col { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .dial { position: relative; width: clamp(250px, 38vw, 340px); aspect-ratio: 1; }
-.dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.dial::before { content: ""; position: absolute; inset: 10%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--dial-glow, transparent) 0%, transparent 68%); opacity: .24; }
+.dial svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; }
 .dial-arc { transition: stroke .35s ease, opacity .3s ease; }
 /*
  * Everything in here has to fit INSIDE the ring. The clear width across a
@@ -1478,12 +1479,30 @@ class ClimateConsoleCard extends HTMLElement {
   _hassKey() {
     const c = this._config;
     if (!c || !this._hass) return "";
+    const keys = this._ccKeys || (this._ccKeys = Object.keys(DEFAULTS).filter((k) => k !== "tab" && k !== "fx"));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === keys.length) {
+      let same = true;
+      for (let i = 0; i < keys.length; i++) {
+        const st = this._stateObj(c[keys[i]]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
     const parts = [];
-    Object.keys(DEFAULTS).forEach((k) => {
-      if (k === "tab" || k === "fx") return;
-      const st = this._stateObj(c[k]);
+    const nextRefs = [];
+    for (let i = 0; i < keys.length; i++) {
+      const st = this._stateObj(c[keys[i]]);
+      nextRefs.push(st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null });
       parts.push(st ? [st.state, st.last_updated, st.last_changed, st.attributes] : null);
-    });
+    }
+    this._lastRefs = nextRefs;
     return JSON.stringify(parts);
   }
 
@@ -3264,8 +3283,8 @@ class ClimateConsoleCard extends HTMLElement {
     const a = this._arc(DIAL_CX, DIAL_CX, DIAL_R, frac);
     if (w.d !== a.d) { n.arc.setAttribute("d", a.d); w.d = a.d; }
     if (w.stroke !== acc.c) { n.arc.setAttribute("stroke", acc.c); w.stroke = acc.c; }
-    const glow = "drop-shadow(0 0 12px " + acc.glow + ")";
-    if (w.glow !== glow) { n.arc.style.filter = glow; w.glow = glow; }
+    const dial = n.dial || (n.dial = (n.arc && typeof n.arc.closest === "function" ? n.arc.closest(".dial") : null));
+    if (dial && w.glow !== acc.glow) { dial.style.setProperty("--dial-glow", acc.glow); w.glow = acc.glow; }
     const op = has ? "1" : "0";
     if (w.op !== op) {
       n.arc.style.opacity = op;

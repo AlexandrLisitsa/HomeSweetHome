@@ -81,8 +81,8 @@
  */
 
 const CARD = "p2s-printer-console-card";
-const VERSION = "0.14.2";
-import { cardTip } from "./card-tip.js?v=1.0.2";
+const VERSION = "0.14.3";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const STATUSES = ["idle", "prepare", "running", "pause", "finish", "failed", "offline"];
 const PRINTING = ["prepare", "running", "pause"];
@@ -542,6 +542,10 @@ h1 { margin: 0; font-family: ${GROT}; font-size: clamp(18px, 4.6cqmin, 36px); li
 @keyframes flow { to { stroke-dashoffset: -32; } }
 .flow { stroke-dasharray: 12 20; }
 .flow-run { animation: flow var(--flow, 1s) linear infinite; }
+@media (pointer: coarse), (max-width: 720px) {
+  .feed-run { animation-timing-function: steps(16, end); }
+  .flow-run { animation-timing-function: steps(16, end); }
+}
 .fan-hub { fill: #0D0F12; }
 .fan-pct { font-family: ${MONO}; font-weight: 600; fill: #B4BBC6; letter-spacing: .04em; }
 .t-fv { font: 600 11px ${MONO}; fill: #ECEEF1; text-anchor: end; }
@@ -1901,6 +1905,28 @@ class P2sPrinterConsoleCard extends HTMLElement {
         c.total_usage, c.debug_fans_entity);
     }
     const camSt = this._st(c.camera);
+    const uiSig = [this._doorPreview, JSON.stringify(this._ideaOff), this._camModeOverride, this._idleView, this._camTab].join("|");
+    const prev = this._lastRefs;
+    const allIds = ids.concat([c.camera]);
+    if (this._r && this._fp !== null && prev && this._lastUiSig === uiSig && prev.length === allIds.length) {
+      let same = true;
+      for (let i = 0; i < allIds.length; i++) {
+        const st = this._st(allIds[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    this._lastUiSig = uiSig;
+    this._lastRefs = allIds.map((id) => {
+      const st = this._st(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
     const fp = JSON.stringify([this._doorPreview, this._ideaOff, this._camModeOverride, this._idleView, this._camTab,
       camSt ? camSt.state : null].concat(
       ids.map((id) => { const s = this._st(id); return s ? [s.state, s.attributes] : null; })));

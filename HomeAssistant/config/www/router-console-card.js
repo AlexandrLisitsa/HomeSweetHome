@@ -37,8 +37,8 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.5";
-import { cardTip } from "./card-tip.js?v=1.0.2";
+const VERSION = "1.0.6";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const DEFAULTS = {
   download: "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed",
@@ -439,7 +439,27 @@ class RouterConsoleCard extends HTMLElement {
   _hassKey() {
     const c = this._config;
     if (!c || !this._hass) return "";
-    return JSON.stringify([c.download, c.upload, c.external_ip].map((id) => {
+    const ids = [c.download, c.upload, c.external_ip];
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i++) {
+        const st = this._st(ids[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    this._lastRefs = ids.map((id) => {
+      const st = this._st(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+    return JSON.stringify(ids.map((id) => {
       const st = this._st(id);
       return st ? [st.state, st.last_updated, st.last_changed, st.attributes && st.attributes.unit_of_measurement] : null;
     }));

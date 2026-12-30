@@ -1,7 +1,7 @@
 /**
  * card-weather.js -- independent weather toolbar & atmospheric backdrop for Floor Plan.
  *
- *     import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.1.1";
+ *     import { CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent } from "./card-weather.js?v=1.2.0";
  *
  * Mounts two decoupled pieces without altering `.plane` stacking context (preserving
  * `mix-blend-mode: plus-lighter` on lamp overlays):
@@ -10,18 +10,28 @@
  *      or the apartment plan on desktop or mobile.
  *   2. `.cw-scene-back` (inside `.cl-shell` before `.cl-toolbar`) and `.cw-scene-front`
  *      (inside `.cl-content` after `.stage`) -- full-bleed weather ambience spanning
- *      widescreen margins with zero rectangular seams.
+ *      widescreen margins with zero rectangular seams, rendered with blur-free CSS
+ *      gradients and a single capped Canvas 2D layer (30 FPS, DPR <= 1.5) for rain,
+ *      snow, sleet, hail, and wind particles.
  *
  * Not a Lovelace resource: cards import it relative to /local/. The `?v=` in each
  * import is this file's VERSION; changing this file means bumping VERSION and every
  * card that imports it (MANIFEST.md §6).
  */
 
-export const VERSION = "1.1.1";
+export const VERSION = "1.2.0";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const FORECAST_TTL_MS = 15 * 60 * 1000;
 const FORECAST_OFFSETS_H = [1, 4, 7];
+
+const CANVAS_FPS = 30;
+const FRAME_MS = 1000 / CANVAS_FPS;
+const MAX_DPR = 1.5;
+const MAX_DT_S = 0.08;
+const CANVAS_VISUALS = new Set([
+  "rain", "pouring", "hail", "storm", "snow", "sleet", "wind", "wind-cloudy",
+]);
 
 export const WEATHER_HELP =
   "Outside weather from Met.no; rain, storm, snow, fog and wind animate behind the plan.\n"
@@ -123,66 +133,6 @@ export function weatherMeta(state, attrs, day) {
   };
 }
 
-/** Deterministic rain streaks: [leftPct, variantClass, durationS, delayS].
- *  Spawns extend past 100% so leftward-slanted rain keeps the bottom-right margin full. */
-const BACK_DROPS = [
-  [1, "", 0.88, -0.07], [3, "thin", 1.04, -0.51], [6, "long", 0.78, -0.29],
-  [8, "", 0.92, -0.68], [11, "thin", 1.08, -0.18], [13, "", 0.84, -0.47],
-  [16, "long", 0.75, -0.82], [19, "thin", 1.02, -0.05], [22, "", 0.88, -0.39],
-  [25, "thin", 1.06, -0.62], [28, "", 0.82, -0.21], [31, "long", 0.76, -0.74],
-  [34, "", 0.94, -0.14], [37, "thin", 1.04, -0.52], [40, "long", 0.79, -0.28],
-  [43, "", 0.89, -0.66], [46, "thin", 1.0, -0.09], [49, "long", 0.74, -0.43],
-  [52, "", 0.9, -0.59], [55, "thin", 1.06, -0.24], [58, "long", 0.8, -0.77],
-  [61, "", 0.95, -0.79], [64, "thin", 0.97, -0.33], [67, "", 0.83, -0.46],
-  [70, "", 0.85, -0.88], [73, "thin", 1.03, -0.16], [76, "long", 0.77, -0.71],
-  [79, "", 0.87, -0.36], [82, "thin", 1.01, -0.12], [85, "long", 0.76, -0.55],
-  [88, "", 0.91, -0.31], [91, "thin", 1.05, -0.64], [93, "", 0.81, -0.22],
-  [96, "long", 0.75, -0.85], [98, "thin", 0.99, -0.41], [100, "", 0.86, -0.15],
-  [102, "long", 0.78, -0.58], [104, "", 0.93, -0.27], [106, "thin", 1.07, -0.73],
-  [108, "", 0.83, -0.08], [110, "long", 0.74, -0.49], [112, "thin", 1.02, -0.34],
-  [113, "", 0.89, -0.61], [114, "long", 0.79, -0.19],
-  // Extra density for pouring / thunderstorm.
-  [3, "storm-only", 0.56, -0.2], [10, "long storm-only", 0.54, -0.35],
-  [17, "storm-only", 0.58, -0.12], [26, "long storm-only", 0.55, -0.44],
-  [35, "storm-only", 0.57, -0.08], [44, "long storm-only", 0.53, -0.27],
-  [53, "storm-only", 0.56, -0.51], [62, "long storm-only", 0.54, -0.19],
-  [71, "storm-only", 0.57, -0.33], [80, "long storm-only", 0.55, -0.05],
-  [89, "storm-only", 0.56, -0.29], [97, "long storm-only", 0.54, -0.41],
-  [103, "storm-only", 0.58, -0.14], [109, "long storm-only", 0.55, -0.38],
-  [115, "storm-only", 0.57, -0.23], [120, "long storm-only", 0.54, -0.46],
-];
-
-const FRONT_DROPS = [
-  [1, "edge", 0.76, -0.2], [4, "edge thin", 0.88, -0.6],
-  [7, "edge", 0.72, -0.42], [11, "edge thin", 0.84, -0.11],
-  [14, "edge storm-only", 0.56, -0.15], [84, "edge thin", 0.86, -0.53],
-  [90, "edge", 0.7, -0.35], [96, "edge thin", 0.82, -0.08],
-  [102, "edge", 0.74, -0.49], [108, "edge storm-only", 0.55, -0.28],
-];
-
-/** Deterministic snow flakes: [leftPct, sizePx, durationS, delayS]. */
-const BACK_FLAKES = [
-  [2, 5, 7.1, -1.2], [5, 7, 8.6, -4.4], [9, 4, 6.8, -0.5], [13, 6, 9.1, -5.3],
-  [17, 5, 7.4, -2.7], [21, 7, 8.9, -6.1], [25, 4, 6.6, -1.8], [29, 6, 8.2, -3.9],
-  [33, 5, 7.2, -0.9], [37, 4, 7.8, -4.8], [41, 6, 8.5, -2.2], [45, 5, 6.9, -5.9],
-  [49, 7, 9.4, -3.1], [53, 4, 7.3, -1.5], [57, 6, 8.1, -4.3], [61, 5, 6.7, -2.6],
-  [65, 4, 7.6, -5.7], [69, 7, 8.8, -0.8], [73, 5, 7.0, -3.4], [77, 6, 8.3, -6.3],
-  [81, 4, 7.5, -2.0], [85, 7, 9.0, -4.6], [89, 5, 6.8, -1.1], [92, 6, 8.2, -5.1],
-  [95, 4, 7.7, -2.9], [98, 5, 7.2, -6.5],
-];
-
-const FRONT_FLAKES = [
-  [2, 6, 6.9, -0.8], [6, 4, 7.6, -5.2], [10, 5, 8.1, -2.4], [14, 4, 7.3, -4.0],
-  [86, 5, 7.8, -2.9], [90, 6, 8.4, -5.6], [94, 4, 7.0, -1.7], [98, 5, 7.5, -4.3],
-];
-
-/** Deterministic outer-margin wind ribbons: [topPct, widthPx, durationS, delayS]. */
-const WIND_GUSTS = [
-  [6, 220, 2.8, -0.4], [14, 180, 2.3, -1.3], [26, 240, 2.6, -0.9],
-  [39, 170, 2.2, -1.8], [56, 250, 2.9, -0.2], [69, 190, 2.4, -1.5],
-  [82, 260, 2.7, -0.7], [92, 210, 2.3, -1.9],
-];
-
 function makeEl(tag, cls, parent) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -196,6 +146,17 @@ function makeSvg(cls, viewBox, paths, parent) {
   svg.setAttribute("viewBox", viewBox);
   svg.setAttribute("fill", "none");
   svg.setAttribute("aria-hidden", "true");
+  // Soft wide backing strokes replace CSS drop-shadow filters with zero blur cost.
+  for (const [d, glowStroke, glowWidth] of paths) {
+    const g = document.createElementNS(SVG_NS, "path");
+    g.setAttribute("d", d);
+    g.setAttribute("stroke", glowStroke);
+    g.setAttribute("stroke-width", String(glowWidth * 3.6));
+    g.setAttribute("stroke-opacity", "0.22");
+    g.setAttribute("stroke-linecap", "round");
+    g.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(g);
+  }
   for (const [d, stroke, width] of paths) {
     const p = document.createElementNS(SVG_NS, "path");
     p.setAttribute("d", d);
@@ -207,6 +168,79 @@ function makeSvg(cls, viewBox, paths, parent) {
   }
   parent.appendChild(svg);
   return svg;
+}
+
+/** Deterministic PRNG (mulberry32) so particle layouts never flicker on resize. */
+function mulberry32(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildParticles(visual) {
+  const rng = mulberry32(0xC0FFEE12);
+  const rain = [];
+  const snow = [];
+  const wind = [];
+
+  if (visual === "rain" || visual === "pouring" || visual === "storm" || visual === "hail" || visual === "sleet") {
+    const heavy = visual === "pouring" || visual === "storm" || visual === "hail";
+    const count = visual === "sleet" ? 28 : (heavy ? 64 : 44);
+    const angleDeg = heavy ? 18 : 11;
+    const rad = angleDeg * Math.PI / 180;
+    const dxNorm = -Math.sin(rad);
+    const dyNorm = Math.cos(rad);
+    for (let i = 0; i < count; i++) {
+      const tier = rng();
+      const speed = heavy ? (1.35 + rng() * 0.45) : (0.95 + rng() * 0.35);
+      rain.push({
+        x: rng() * (heavy ? 1.3 : 1.2),
+        y: rng() * 1.15 - 0.1,
+        speed,
+        len: visual === "hail" ? (10 + rng() * 8) : (tier > 0.72 ? 36 : tier < 0.35 ? 20 : 28),
+        width: visual === "hail" ? 2.2 : (tier < 0.35 ? 1.0 : 1.5),
+        bucket: tier > 0.48 ? 1 : 0,
+        dx: dxNorm,
+        dy: dyNorm,
+        hail: visual === "hail",
+      });
+    }
+  }
+
+  if (visual === "snow" || visual === "sleet") {
+    const count = visual === "sleet" ? 22 : 36;
+    for (let i = 0; i < count; i++) {
+      const bucket = rng() > 0.45 ? 1 : 0;
+      snow.push({
+        x: rng(),
+        y: rng() * 1.1 - 0.05,
+        vy: 0.1 + rng() * 0.08,
+        radius: 1.8 + rng() * 1.8,
+        phase: rng() * Math.PI * 2,
+        freq: 0.8 + rng() * 0.9,
+        sway: 0.012 + rng() * 0.016,
+        bucket,
+      });
+    }
+  }
+
+  if (visual === "wind" || visual === "wind-cloudy") {
+    for (let i = 0; i < 10; i++) {
+      wind.push({
+        x: rng() * 1.3 - 0.2,
+        y: 0.06 + (i / 10) * 0.88 + (rng() - 0.5) * 0.05,
+        len: 170 + rng() * 100,
+        speed: 0.34 + rng() * 0.2,
+        alpha: 0.22 + rng() * 0.22,
+      });
+    }
+  }
+
+  return { rain, snow, wind };
 }
 
 function pickForecastSlots(list) {
@@ -252,7 +286,7 @@ function pickForecastSlots(list) {
 
 /**
  * Independent weather bar + atmospheric backdrop component.
- * Returns `{ bar, pill, forecast, back, front, update(hass, day), destroy() }`.
+ * Returns `{ bar, pill, forecast, back, front, canvas, update, setPaused, destroy }`.
  */
 export function createWeatherComponent({ entity, shell, toolbar, content, stage, plane, onOpen }) {
   const open = () => { if (typeof onOpen === "function") onOpen(); };
@@ -285,7 +319,7 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
     }
   });
 
-  // Layer 2 (back): full-bleed atmospheric sky, stars, clouds, lightning, rain, snow, wind.
+  // Layer 2 (back): full-bleed blur-free sky, stars, clouds, lightning, and single canvas.
   const back = makeEl("div", "cw-scene-back");
   back.dataset.weather = "none";
   back.setAttribute("aria-hidden", "true");
@@ -306,70 +340,220 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
     ["M38 40 L20 68", "rgba(185,220,255,0.7)", 1.3],
   ], back);
 
-  const rainBack = makeEl("div", "cw-rain-back", back);
-  for (const [left, variant, dur, delay] of BACK_DROPS) {
-    const drop = makeEl("span", "cw-drop" + (variant ? " " + variant : ""), rainBack);
-    drop.style.left = left + "%";
-    drop.style.animationDuration = dur + "s";
-    drop.style.animationDelay = delay + "s";
-  }
-
-  const snowBack = makeEl("div", "cw-snow-back", back);
-  for (const [left, size, dur, delay] of BACK_FLAKES) {
-    const flake = makeEl("span", "cw-flake", snowBack);
-    flake.style.left = left + "%";
-    flake.style.width = size + "px";
-    flake.style.height = size + "px";
-    flake.style.animationDuration = dur + "s";
-    flake.style.animationDelay = delay + "s";
-  }
-
-  const windLayer = makeEl("div", "cw-wind", back);
-  for (const [top, width, dur, delay] of WIND_GUSTS) {
-    const gust = makeEl("span", "cw-gust", windLayer);
-    gust.style.top = top + "%";
-    gust.style.left = "-260px";
-    gust.style.width = width + "px";
-    gust.style.animationDuration = dur + "s";
-    gust.style.animationDelay = delay + "s";
-  }
+  const canvas = makeEl("canvas", "cw-canvas", back);
+  canvas.setAttribute("aria-hidden", "true");
 
   if (shell && toolbar) shell.insertBefore(back, toolbar);
   else stage.insertBefore(back, plane);
 
-  // Layer 3 (front): full-bleed edge droplets/flakes, mist bands, storm rim flash.
+  // Layer 3 (front): full-bleed blur-free mist bands and storm rim flash (no DOM drops/flakes).
   const frontParent = content || stage;
   const front = makeEl("div", "cw-scene-front", frontParent);
   front.dataset.weather = "none";
   front.setAttribute("aria-hidden", "true");
   makeEl("div", "cw-flash-rim", front);
 
-  const rainFront = makeEl("div", "cw-rain-front", front);
-  for (const [left, variant, dur, delay] of FRONT_DROPS) {
-    const drop = makeEl("span", "cw-drop " + variant, rainFront);
-    drop.style.left = left + "%";
-    drop.style.animationDuration = dur + "s";
-    drop.style.animationDelay = delay + "s";
-  }
-
-  const snowFront = makeEl("div", "cw-snow-front", front);
-  for (const [left, size, dur, delay] of FRONT_FLAKES) {
-    const flake = makeEl("span", "cw-flake", snowFront);
-    flake.style.left = left + "%";
-    flake.style.width = size + "px";
-    flake.style.height = size + "px";
-    flake.style.animationDuration = dur + "s";
-    flake.style.animationDelay = delay + "s";
-  }
-
   const fogLayer = makeEl("div", "cw-fog", front);
   for (const cls of ["f1", "f2", "f3"]) makeEl("div", "cw-fog-band " + cls, fogLayer);
 
+  // --- Canvas 2D particle engine (30 FPS cap, DPR <= 1.5) ------------------
+  const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  let cssW = 800;
+  let cssH = 600;
+  let currentVisual = "none";
+  let particles = { rain: [], snow: [], wind: [] };
+  let paused = false;
   let destroyed = false;
+  let rafId = null;
+  let hasDrawn = false;
+  let lastDrawAt = 0;
+  let clockS = 0;
   let lastFetchAt = 0;
   let fetching = false;
   let lastTip = "";
   let lastRenderKey = "";
+
+  const motionMq = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+  const isReducedMotion = () => Boolean(motionMq && motionMq.matches);
+
+  const syncSize = (rect) => {
+    const w = Math.max(1, Math.round((rect && rect.width) || back.clientWidth || 800));
+    const h = Math.max(1, Math.round((rect && rect.height) || back.clientHeight || 600));
+    const dpr = Math.min((typeof window !== "undefined" && window.devicePixelRatio) || 1, MAX_DPR);
+    cssW = w;
+    cssH = h;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    if (ctx && typeof ctx.setTransform === "function") {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  };
+
+  let sizeObs = null;
+  if (typeof ResizeObserver !== "undefined") {
+    sizeObs = new ResizeObserver((entries) => {
+      const entry = entries && entries[0];
+      syncSize(entry && entry.contentRect);
+    });
+    if (typeof sizeObs.observe === "function") sizeObs.observe(back);
+  }
+  syncSize(null);
+
+  const clearCanvas = () => {
+    if (ctx && typeof ctx.clearRect === "function") {
+      ctx.clearRect(0, 0, cssW, cssH);
+    }
+  };
+
+  const stopLoop = () => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+    hasDrawn = false;
+    lastDrawAt = 0;
+    clearCanvas();
+  };
+
+  const shouldAnimate = () => (
+    !destroyed
+    && !paused
+    && !!ctx
+    && CANVAS_VISUALS.has(currentVisual)
+    && !(typeof document !== "undefined" && document.hidden)
+    && !isReducedMotion()
+  );
+
+  const drawFrame = (dt) => {
+    if (!ctx) return;
+    clearCanvas();
+    const scale = cssW < 600 ? 0.75 : 1;
+    clockS += dt;
+
+    // Rain / pouring / hail / storm / sleet: 2 batched stroke draw calls.
+    if (particles.rain.length) {
+      const activeCount = Math.max(1, Math.round(particles.rain.length * scale));
+      const styles = particles.rain[0].hail
+        ? ["rgba(200,228,255,0.52)", "rgba(235,246,255,0.88)"]
+        : ["rgba(165,215,255,0.34)", "rgba(210,234,255,0.68)"];
+      const widths = particles.rain[0].hail ? [1.6, 2.2] : [1.0, 1.5];
+      for (let b = 0; b < 2; b++) {
+        ctx.beginPath();
+        for (let i = 0; i < activeCount; i++) {
+          const p = particles.rain[i];
+          if (p.bucket !== b) continue;
+          if (b === 0 || i < activeCount) {
+            const x0 = p.x * cssW;
+            const y0 = p.y * cssH;
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x0 + p.dx * p.len, y0 + p.dy * p.len);
+          }
+        }
+        ctx.strokeStyle = styles[b];
+        ctx.lineWidth = widths[b];
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+      for (let i = 0; i < activeCount; i++) {
+        const p = particles.rain[i];
+        p.x += p.dx * p.speed * dt * 0.45;
+        p.y += p.dy * p.speed * dt;
+        if (p.y > 1.12 || p.x < -0.18) {
+          p.y = -0.06 - (p.y > 1.12 ? p.y - 1.12 : 0) * 0.2;
+          p.x = (p.x + 1.38) % 1.32;
+        }
+      }
+    }
+
+    // Snow / sleet: 2 batched arc+fill draw calls.
+    if (particles.snow.length) {
+      const activeCount = Math.max(1, Math.round(particles.snow.length * scale));
+      const snowStyles = ["rgba(225,240,255,0.48)", "rgba(255,255,255,0.86)"];
+      for (let b = 0; b < 2; b++) {
+        ctx.beginPath();
+        for (let i = 0; i < activeCount; i++) {
+          const p = particles.snow[i];
+          if (p.bucket !== b) continue;
+          const x = (p.x + Math.sin(clockS * p.freq + p.phase) * p.sway) * cssW;
+          const y = p.y * cssH;
+          ctx.moveTo(x + p.radius, y);
+          ctx.arc(x, y, p.radius, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = snowStyles[b];
+        ctx.fill();
+      }
+      for (let i = 0; i < activeCount; i++) {
+        const p = particles.snow[i];
+        p.y += p.vy * dt;
+        if (p.y > 1.06) p.y = -0.04;
+      }
+    }
+
+    // Wind ribbons: single batched stroke pass with soft edge fade.
+    if (particles.wind.length) {
+      const activeCount = Math.max(1, Math.round(particles.wind.length * scale));
+      const slope = -Math.tan(4 * Math.PI / 180);
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = "round";
+      for (let i = 0; i < activeCount; i++) {
+        const p = particles.wind[i];
+        const edgeFade = Math.max(0, Math.min(1, Math.min((p.x + 0.25) / 0.25, (1.15 - p.x) / 0.25)));
+        if (edgeFade > 0.01) {
+          const x0 = p.x * cssW;
+          const y0 = p.y * cssH;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x0 + p.len, y0 + p.len * slope);
+          ctx.strokeStyle = "rgba(180,226,248," + (p.alpha * edgeFade).toFixed(3) + ")";
+          ctx.stroke();
+        }
+        p.x += p.speed * dt;
+        if (p.x > 1.2) p.x = -0.25 - (p.len / Math.max(1, cssW));
+      }
+    }
+  };
+
+  const tick = (now) => {
+    rafId = null;
+    if (!shouldAnimate()) {
+      stopLoop();
+      return;
+    }
+    const ts = typeof now === "number" ? now : Date.now();
+    if (hasDrawn && ts - lastDrawAt < FRAME_MS) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const dt = hasDrawn
+      ? Math.min(MAX_DT_S, Math.max(0, (ts - lastDrawAt) / 1000))
+      : (1 / CANVAS_FPS);
+    hasDrawn = true;
+    lastDrawAt = ts;
+    drawFrame(dt);
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const syncLoop = () => {
+    if (!shouldAnimate()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null && typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  const onMotionChange = () => syncLoop();
+  if (motionMq) {
+    if (typeof motionMq.addEventListener === "function") motionMq.addEventListener("change", onMotionChange);
+    else if (typeof motionMq.addListener === "function") motionMq.addListener(onMotionChange);
+  }
+  const onVisibilityChange = () => syncLoop();
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
 
   function applyForecast(list) {
     const slots = pickForecastSlots(list);
@@ -418,6 +602,11 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
       .then(() => { fetching = false; });
   }
 
+  function setPaused(next) {
+    paused = Boolean(next);
+    syncLoop();
+  }
+
   function update(hass, day) {
     if (destroyed) return;
     const st = (hass && hass.states && hass.states[entity]) || null;
@@ -428,6 +617,8 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
 
     if (renderKey !== lastRenderKey) {
       lastRenderKey = renderKey;
+      const visualChanged = meta.visual !== currentVisual;
+      currentVisual = meta.visual;
       bar.dataset.weather = meta.visual;
       back.dataset.weather = meta.visual;
       front.dataset.weather = meta.visual;
@@ -444,6 +635,14 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
       bar.dataset.tip = meta.tip;
       pill.dataset.tip = meta.tip;
       forecastEl.dataset.tip = meta.tip;
+
+      if (visualChanged) {
+        particles = buildParticles(meta.visual);
+        clockS = 0;
+        hasDrawn = false;
+        lastDrawAt = 0;
+        syncLoop();
+      }
     }
 
     maybeFetchForecast(hass, st);
@@ -451,9 +650,19 @@ export function createWeatherComponent({ entity, shell, toolbar, content, stage,
 
   function destroy() {
     destroyed = true;
+    stopLoop();
+    if (sizeObs && typeof sizeObs.disconnect === "function") sizeObs.disconnect();
+    sizeObs = null;
+    if (motionMq) {
+      if (typeof motionMq.removeEventListener === "function") motionMq.removeEventListener("change", onMotionChange);
+      else if (typeof motionMq.removeListener === "function") motionMq.removeListener(onMotionChange);
+    }
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   }
 
-  return { bar, pill, forecast: forecastEl, back, front, update, destroy };
+  return { bar, pill, forecast: forecastEl, back, front, canvas, update, setPaused, destroy };
 }
 
 export const CARD_WEATHER_CSS = `
@@ -470,7 +679,6 @@ export const CARD_WEATHER_CSS = `
   padding: 5px 12px; min-height: 30px; border-radius: 14px;
   cursor: pointer; min-width: 0; max-width: 100%;
   color: var(--fp-on-plan); background: var(--fp-pill);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   font: 500 12.5px/18px var(--paper-font-body1_-_font-family, sans-serif);
@@ -480,7 +688,7 @@ export const CARD_WEATHER_CSS = `
 }
 .cw-pill:hover {
   border-color: rgba(255, 255, 255, 0.34);
-  background: rgba(30, 36, 48, 0.88);
+  background: rgba(24, 30, 42, 0.94);
   transform: translateY(-1px);
 }
 .cw-pill:focus-visible, .cw-forecast:focus-visible {
@@ -506,7 +714,6 @@ export const CARD_WEATHER_CSS = `
   padding: 4px 10px; min-height: 30px; border-radius: 14px;
   cursor: pointer; flex: none; box-sizing: border-box;
   color: var(--fp-on-plan); background: var(--fp-pill);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
   font: 500 11px/13px var(--paper-font-body1_-_font-family, sans-serif);
@@ -515,7 +722,7 @@ export const CARD_WEATHER_CSS = `
 }
 .cw-forecast:hover {
   border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(30, 36, 48, 0.88);
+  background: rgba(24, 30, 42, 0.94);
 }
 .cw-fc-item {
   display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
@@ -576,13 +783,14 @@ ha-card:not(.narrow) .cl-shell.cw-host {
 }
 .cw-scene-back, .cw-scene-front {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  contain: layout style paint;
 }
 .cw-sky {
-  position: absolute; inset: 0; opacity: 0;
+  display: none; position: absolute; inset: 0; opacity: 0;
   transition: opacity 0.65s ease, background 0.65s ease;
 }
 .cw-stars {
-  position: absolute; inset: 0; opacity: 0;
+  display: none; position: absolute; inset: 0; opacity: 0;
   transition: opacity 0.65s ease;
   background-image:
     radial-gradient(1.2px 1.2px at 4% 14%, rgba(230, 240, 255, 0.7), transparent),
@@ -601,44 +809,57 @@ ha-card:not(.narrow) .cl-shell.cw-host {
     radial-gradient(1px 1px at 42% 95%, rgba(215, 232, 255, 0.42), transparent);
 }
 .cw-clouds {
-  position: absolute; inset: 0; opacity: 0; overflow: hidden;
+  display: none; position: absolute; inset: 0; opacity: 0; overflow: hidden;
   transition: opacity 0.6s ease;
 }
 .cw-cloud {
-  position: absolute; border-radius: 999px; filter: blur(28px);
+  position: absolute; border-radius: 999px;
   animation: cw-drift-cloud ease-in-out infinite;
   animation-play-state: paused;
 }
-.cw-cloud.c1 { top: -2%; left: -4%; width: 32%; height: 22%; background: rgba(155, 175, 200, 0.22); animation-duration: 34s; }
-.cw-cloud.c2 { top: 4%; right: -6%; width: 34%; height: 24%; background: rgba(135, 155, 180, 0.2); animation-duration: 42s; animation-delay: -12s; }
-.cw-cloud.c3 { bottom: 2%; left: 56%; width: 38%; height: 22%; background: rgba(115, 135, 160, 0.16); animation-duration: 48s; animation-delay: -22s; }
-.cw-cloud.c4 { bottom: 10%; left: -8%; width: 30%; height: 22%; background: rgba(145, 165, 190, 0.18); animation-duration: 38s; animation-delay: -7s; }
-.cw-cloud.c5 { top: 36%; right: -8%; width: 28%; height: 24%; background: rgba(140, 162, 188, 0.15); animation-duration: 44s; animation-delay: -18s; }
+.cw-cloud.c1 {
+  top: -8%; left: -10%; width: 44%; height: 34%;
+  background: radial-gradient(ellipse closest-side, rgba(155, 175, 200, 0.22) 0%, rgba(155, 175, 200, 0.08) 52%, transparent 100%);
+  animation-duration: 34s;
+}
+.cw-cloud.c2 {
+  top: -2%; right: -12%; width: 46%; height: 36%;
+  background: radial-gradient(ellipse closest-side, rgba(135, 155, 180, 0.2) 0%, rgba(135, 155, 180, 0.07) 52%, transparent 100%);
+  animation-duration: 42s; animation-delay: -12s;
+}
+.cw-cloud.c3 {
+  bottom: -4%; left: 50%; width: 50%; height: 34%;
+  background: radial-gradient(ellipse closest-side, rgba(115, 135, 160, 0.16) 0%, rgba(115, 135, 160, 0.05) 54%, transparent 100%);
+  animation-duration: 48s; animation-delay: -22s;
+}
+.cw-cloud.c4 {
+  bottom: 4%; left: -14%; width: 42%; height: 34%;
+  background: radial-gradient(ellipse closest-side, rgba(145, 165, 190, 0.18) 0%, rgba(145, 165, 190, 0.06) 54%, transparent 100%);
+  animation-duration: 38s; animation-delay: -7s;
+}
+.cw-cloud.c5 {
+  top: 30%; right: -14%; width: 40%; height: 36%;
+  background: radial-gradient(ellipse closest-side, rgba(140, 162, 188, 0.15) 0%, rgba(140, 162, 188, 0.05) 54%, transparent 100%);
+  animation-duration: 44s; animation-delay: -18s;
+}
 @keyframes cw-drift-cloud {
-  0%, 100% { transform: translateX(-8%); }
-  50% { transform: translateX(8%); }
+  0%, 100% { transform: translate3d(-6%, 0, 0); }
+  50% { transform: translate3d(6%, 0, 0); }
 }
 
 .cw-flash {
-  position: absolute; inset: 0; opacity: 0;
+  display: none; position: absolute; inset: 0; opacity: 0;
   background:
     radial-gradient(ellipse at 90% 18%, rgba(220, 236, 255, 0.88) 0%, rgba(130, 170, 255, 0.34) 30%, transparent 66%),
     radial-gradient(ellipse at 12% 16%, rgba(165, 200, 255, 0.48) 0%, transparent 48%);
 }
 .cw-flash-rim {
-  position: absolute; inset: 0; opacity: 0;
-  background: linear-gradient(135deg, rgba(165, 205, 255, 0.18) 0%, transparent 42%, rgba(205, 228, 255, 0.22) 100%);
-  mix-blend-mode: screen;
+  display: none; position: absolute; inset: 0; opacity: 0;
+  background: linear-gradient(135deg, rgba(165, 205, 255, 0.16) 0%, transparent 42%, rgba(205, 228, 255, 0.2) 100%);
 }
-.cw-bolt { position: absolute; opacity: 0; overflow: visible; }
-.cw-bolt-main {
-  top: 0; right: 5%; width: 13%; height: 48%;
-  filter: drop-shadow(0 0 8px rgba(175, 215, 255, 0.95)) drop-shadow(0 0 24px rgba(110, 165, 255, 0.72));
-}
-.cw-bolt-sec {
-  top: 2%; left: 6%; width: 10%; height: 34%;
-  filter: drop-shadow(0 0 6px rgba(175, 215, 255, 0.85)) drop-shadow(0 0 18px rgba(100, 155, 255, 0.58));
-}
+.cw-bolt { display: none; position: absolute; opacity: 0; overflow: visible; }
+.cw-bolt-main { top: 0; right: 5%; width: 13%; height: 48%; }
+.cw-bolt-sec { top: 2%; left: 6%; width: 10%; height: 34%; }
 @keyframes cw-thunder-a {
   0%, 24%, 30%, 74%, 79%, 100% { opacity: 0; }
   25% { opacity: 1; }
@@ -666,246 +887,156 @@ ha-card:not(.narrow) .cl-shell.cw-host {
   75% { opacity: 0.36; }
 }
 
-/* Crisp individual rain streaks only -- no bands or repeating gradients. */
-.cw-rain-back, .cw-rain-front {
-  position: absolute; inset: 0; opacity: 0; overflow: hidden;
-  transition: opacity 0.45s ease;
-}
-.cw-drop {
-  position: absolute; top: -48px; width: 1.5px; height: 30px; border-radius: 999px;
-  background: linear-gradient(to bottom, rgba(160, 210, 255, 0) 0%, rgba(165, 215, 255, 0.45) 55%, rgba(215, 238, 255, 0.85) 100%);
-  animation: cw-drop-fall linear infinite;
-  animation-play-state: paused;
-}
-.cw-drop.thin { width: 1px; height: 22px; opacity: 0.72; }
-.cw-drop.long { width: 1.5px; height: 42px; }
-.cw-drop.edge {
-  background: linear-gradient(to bottom, rgba(165, 215, 255, 0) 0%, rgba(185, 226, 255, 0.36) 65%, rgba(225, 242, 255, 0.58) 100%);
-}
-.cw-drop.storm-only { display: none; }
-@keyframes cw-drop-fall {
-  0% { transform: translate(0, -10%) rotate(11deg); opacity: 0; }
-  10% { opacity: 1; }
-  88% { opacity: 0.9; }
-  100% { transform: translate(-180px, 115dvh) rotate(11deg); opacity: 0; }
-}
-@keyframes cw-drop-fall-steep {
-  0% { transform: translate(0, -10%) rotate(18deg); opacity: 0; }
-  10% { opacity: 1; }
-  88% { opacity: 0.95; }
-  100% { transform: translate(-320px, 115dvh) rotate(18deg); opacity: 0; }
-}
-
-.cw-snow-back, .cw-snow-front {
-  position: absolute; inset: 0; opacity: 0; overflow: hidden;
-  transition: opacity 0.5s ease;
-}
-.cw-flake {
-  position: absolute; top: -16px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(215, 235, 255, 0.2) 72%, transparent 100%);
-  animation: cw-snow-fall ease-in-out infinite;
-  animation-play-state: paused;
-}
-@keyframes cw-snow-fall {
-  0% { transform: translate(0, -10px); opacity: 0; }
-  12% { opacity: 0.92; }
-  50% { transform: translate(20px, 56dvh); }
-  88% { opacity: 0.8; }
-  100% { transform: translate(-16px, 115dvh); opacity: 0; }
-}
-
-.cw-wind {
-  position: absolute; inset: 0; opacity: 0; overflow: hidden;
-  transition: opacity 0.45s ease;
-}
-.cw-gust {
-  position: absolute; height: 1.5px; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(165, 220, 245, 0.58), rgba(235, 248, 255, 0.32), transparent);
-  animation: cw-gust-sweep linear infinite;
-  animation-play-state: paused;
-}
-@keyframes cw-gust-sweep {
-  0% { transform: translateX(0) rotate(-4deg); opacity: 0; }
-  18% { opacity: 0.9; }
-  82% { opacity: 0.65; }
-  100% { transform: translateX(calc(100vw + 340px)) rotate(-4deg); opacity: 0; }
+.cw-canvas {
+  display: none; position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
 }
 
 .cw-fog {
-  position: absolute; inset: 0; opacity: 0; overflow: hidden;
+  display: none; position: absolute; inset: 0; opacity: 0; overflow: hidden;
   transition: opacity 0.55s ease;
 }
 .cw-fog-band {
-  position: absolute; left: -20%; width: 140%; border-radius: 999px; filter: blur(28px);
+  position: absolute; left: -20%; width: 140%; border-radius: 999px;
   animation: cw-fog-drift ease-in-out infinite;
   animation-play-state: paused;
 }
 .cw-fog-band.f1 {
-  bottom: -10%; height: 28%;
-  background: linear-gradient(90deg, transparent, rgba(205, 216, 228, 0.32), rgba(195, 210, 224, 0.22), transparent);
+  bottom: -14%; height: 42%;
+  background: radial-gradient(ellipse closest-side, rgba(205, 216, 228, 0.28) 0%, rgba(195, 210, 224, 0.12) 55%, transparent 100%);
   animation-duration: 18s;
 }
 .cw-fog-band.f2 {
-  top: -6%; height: 24%;
-  background: linear-gradient(90deg, transparent, rgba(198, 212, 226, 0.24), rgba(188, 204, 220, 0.16), transparent);
+  top: -12%; height: 36%;
+  background: radial-gradient(ellipse closest-side, rgba(198, 212, 226, 0.22) 0%, rgba(188, 204, 220, 0.08) 55%, transparent 100%);
   animation-duration: 24s; animation-direction: reverse;
 }
 .cw-fog-band.f3 {
-  bottom: 18%; height: 20%;
-  background: linear-gradient(90deg, rgba(208, 218, 230, 0.16), transparent 36%, transparent 64%, rgba(208, 218, 230, 0.16));
+  bottom: 12%; height: 32%;
+  background:
+    radial-gradient(ellipse 35% 100% at 15% 50%, rgba(208, 218, 230, 0.15), transparent 100%),
+    radial-gradient(ellipse 35% 100% at 85% 50%, rgba(208, 218, 230, 0.15), transparent 100%);
   animation-duration: 21s; animation-delay: -6s;
 }
 @keyframes cw-fog-drift {
-  0%, 100% { transform: translateX(-5%); }
-  50% { transform: translateX(5%); }
+  0%, 100% { transform: translate3d(-5%, 0, 0); }
+  50% { transform: translate3d(5%, 0, 0); }
 }
 
 /* --- purposeful state mappings ------------------------------------------- */
 /* Clear day: virtually clean normal render (no sun orb, no pulsing ring). */
 .cw-scene-back[data-weather="clear"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background: radial-gradient(circle at 92% 6%, rgba(255, 226, 170, 0.06), transparent 32%);
 }
 /* Clear night: subtle pinpoint stars around open dark margins. */
-.cw-scene-back[data-weather="clear-night"] .cw-stars { opacity: 0.72; }
+.cw-scene-back[data-weather="clear-night"] .cw-stars { display: block; opacity: 0.72; }
 
 /* Partly cloudy / cloudy */
 .cw-scene-back[data-weather="partlycloudy"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background: radial-gradient(circle at 75% 10%, rgba(165, 184, 206, 0.09), transparent 48%);
 }
-.cw-scene-back[data-weather="partlycloudy"] .cw-clouds { opacity: 0.55; }
+.cw-scene-back[data-weather="partlycloudy"] .cw-clouds { display: block; opacity: 0.55; }
 .cw-scene-back[data-weather="partlycloudy"] .cw-cloud { animation-play-state: running; }
 .cw-scene-back[data-weather="cloudy"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 75% 10%, rgba(165, 184, 206, 0.12), transparent 50%),
     linear-gradient(175deg, rgba(23, 29, 38, 0.55) 0%, rgba(17, 21, 28, 0.35) 100%);
 }
-.cw-scene-back[data-weather="cloudy"] .cw-clouds { opacity: 0.85; }
+.cw-scene-back[data-weather="cloudy"] .cw-clouds { display: block; opacity: 0.85; }
 .cw-scene-back[data-weather="cloudy"] .cw-cloud { animation-play-state: running; }
 
 /* Rain / pouring / hail */
 .cw-scene-back[data-weather="rain"] .cw-sky,
 .cw-scene-back[data-weather="pouring"] .cw-sky,
 .cw-scene-back[data-weather="hail"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 82% 8%, rgba(88, 128, 178, 0.18), transparent 52%),
     linear-gradient(175deg, rgba(18, 26, 38, 0.7) 0%, rgba(13, 18, 26, 0.45) 100%);
 }
 .cw-scene-back[data-weather="rain"] .cw-clouds,
 .cw-scene-back[data-weather="pouring"] .cw-clouds,
-.cw-scene-back[data-weather="hail"] .cw-clouds { opacity: 0.65; }
+.cw-scene-back[data-weather="hail"] .cw-clouds { display: block; opacity: 0.65; }
 .cw-scene-back[data-weather="rain"] .cw-cloud,
 .cw-scene-back[data-weather="pouring"] .cw-cloud,
 .cw-scene-back[data-weather="hail"] .cw-cloud { animation-play-state: running; }
-.cw-scene-back[data-weather="rain"] .cw-rain-back,
-.cw-scene-back[data-weather="pouring"] .cw-rain-back,
-.cw-scene-back[data-weather="hail"] .cw-rain-back { opacity: 1; }
-.cw-scene-front[data-weather="rain"] .cw-rain-front,
-.cw-scene-front[data-weather="pouring"] .cw-rain-front,
-.cw-scene-front[data-weather="hail"] .cw-rain-front { opacity: 0.85; }
-.cw-scene-back[data-weather="rain"] .cw-drop,
-.cw-scene-front[data-weather="rain"] .cw-drop,
-.cw-scene-back[data-weather="pouring"] .cw-drop,
-.cw-scene-front[data-weather="pouring"] .cw-drop,
-.cw-scene-back[data-weather="hail"] .cw-drop,
-.cw-scene-front[data-weather="hail"] .cw-drop { animation-play-state: running; }
-.cw-scene-back[data-weather="pouring"] .cw-drop.storm-only,
-.cw-scene-front[data-weather="pouring"] .cw-drop.storm-only,
-.cw-scene-back[data-weather="hail"] .cw-drop.storm-only,
-.cw-scene-front[data-weather="hail"] .cw-drop.storm-only { display: block; }
-.cw-scene-back[data-weather="pouring"] .cw-drop,
-.cw-scene-front[data-weather="pouring"] .cw-drop { animation-name: cw-drop-fall-steep; }
+.cw-scene-back[data-weather="rain"] .cw-canvas,
+.cw-scene-back[data-weather="pouring"] .cw-canvas,
+.cw-scene-back[data-weather="hail"] .cw-canvas { display: block; }
 
 /* Thunderstorm / dry lightning */
 .cw-scene-back[data-weather="storm"] .cw-sky,
 .cw-scene-back[data-weather="storm-dry"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 85% 8%, rgba(102, 122, 192, 0.24), transparent 50%),
     linear-gradient(175deg, rgba(13, 17, 30, 0.82) 0%, rgba(8, 11, 19, 0.58) 100%);
 }
 .cw-scene-back[data-weather="storm"] .cw-clouds,
-.cw-scene-back[data-weather="storm-dry"] .cw-clouds { opacity: 0.85; }
+.cw-scene-back[data-weather="storm-dry"] .cw-clouds { display: block; opacity: 0.85; }
 .cw-scene-back[data-weather="storm"] .cw-cloud,
 .cw-scene-back[data-weather="storm-dry"] .cw-cloud { animation-play-state: running; }
-.cw-scene-back[data-weather="storm"] .cw-rain-back,
-.cw-scene-front[data-weather="storm"] .cw-rain-front { opacity: 1; }
-.cw-scene-back[data-weather="storm"] .cw-drop.storm-only,
-.cw-scene-front[data-weather="storm"] .cw-drop.storm-only { display: block; }
-.cw-scene-back[data-weather="storm"] .cw-drop,
-.cw-scene-front[data-weather="storm"] .cw-drop {
-  animation-name: cw-drop-fall-steep;
-  animation-play-state: running;
-}
+.cw-scene-back[data-weather="storm"] .cw-canvas { display: block; }
 .cw-scene-back[data-weather="storm"] .cw-flash,
 .cw-scene-back[data-weather="storm-dry"] .cw-flash,
 .cw-scene-front[data-weather="storm"] .cw-flash-rim,
 .cw-scene-front[data-weather="storm-dry"] .cw-flash-rim {
+  display: block;
   animation: cw-thunder-sky 3.6s linear infinite;
 }
 .cw-scene-back[data-weather="storm"] .cw-bolt-main,
 .cw-scene-back[data-weather="storm-dry"] .cw-bolt-main {
+  display: block;
   animation: cw-thunder-a 3.6s linear infinite;
 }
 .cw-scene-back[data-weather="storm"] .cw-bolt-sec,
 .cw-scene-back[data-weather="storm-dry"] .cw-bolt-sec {
+  display: block;
   animation: cw-thunder-b 3.6s linear infinite;
 }
 
 /* Snow / sleet */
 .cw-scene-back[data-weather="snow"] .cw-sky,
 .cw-scene-back[data-weather="sleet"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 80% 10%, rgba(185, 215, 245, 0.16), transparent 50%),
     linear-gradient(175deg, rgba(22, 31, 44, 0.65) 0%, rgba(14, 20, 30, 0.4) 100%);
 }
-.cw-scene-back[data-weather="snow"] .cw-snow-back,
-.cw-scene-back[data-weather="sleet"] .cw-snow-back { opacity: 1; }
-.cw-scene-front[data-weather="snow"] .cw-snow-front,
-.cw-scene-front[data-weather="sleet"] .cw-snow-front { opacity: 0.85; }
-.cw-scene-back[data-weather="snow"] .cw-flake,
-.cw-scene-front[data-weather="snow"] .cw-flake,
-.cw-scene-back[data-weather="sleet"] .cw-flake,
-.cw-scene-front[data-weather="sleet"] .cw-flake { animation-play-state: running; }
-.cw-scene-back[data-weather="sleet"] .cw-rain-back { opacity: 0.55; }
-.cw-scene-front[data-weather="sleet"] .cw-rain-front { opacity: 0.45; }
-.cw-scene-back[data-weather="sleet"] .cw-drop,
-.cw-scene-front[data-weather="sleet"] .cw-drop { animation-play-state: running; }
+.cw-scene-back[data-weather="snow"] .cw-canvas,
+.cw-scene-back[data-weather="sleet"] .cw-canvas { display: block; }
 
 /* Fog */
 .cw-scene-back[data-weather="fog"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 50% 45%, rgba(176, 188, 202, 0.14), transparent 62%),
     linear-gradient(180deg, rgba(28, 34, 41, 0.5) 0%, rgba(19, 23, 29, 0.35) 100%);
 }
-.cw-scene-front[data-weather="fog"] .cw-fog { opacity: 1; }
+.cw-scene-front[data-weather="fog"] .cw-fog { display: block; opacity: 1; }
 .cw-scene-front[data-weather="fog"] .cw-fog-band { animation-play-state: running; }
 
 /* Wind */
 .cw-scene-back[data-weather="wind"] .cw-sky,
 .cw-scene-back[data-weather="wind-cloudy"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background:
     radial-gradient(circle at 18% 20%, rgba(105, 175, 205, 0.12), transparent 48%),
     linear-gradient(165deg, rgba(19, 32, 42, 0.52) 0%, rgba(13, 20, 26, 0.34) 100%);
 }
-.cw-scene-back[data-weather="wind"] .cw-clouds { opacity: 0.35; }
-.cw-scene-back[data-weather="wind-cloudy"] .cw-clouds { opacity: 0.7; }
+.cw-scene-back[data-weather="wind"] .cw-clouds { display: block; opacity: 0.35; }
+.cw-scene-back[data-weather="wind-cloudy"] .cw-clouds { display: block; opacity: 0.7; }
 .cw-scene-back[data-weather="wind"] .cw-cloud,
 .cw-scene-back[data-weather="wind-cloudy"] .cw-cloud { animation-play-state: running; }
-.cw-scene-back[data-weather="wind"] .cw-wind,
-.cw-scene-back[data-weather="wind-cloudy"] .cw-wind { opacity: 1; }
-.cw-scene-back[data-weather="wind"] .cw-gust,
-.cw-scene-back[data-weather="wind-cloudy"] .cw-gust { animation-play-state: running; }
+.cw-scene-back[data-weather="wind"] .cw-canvas,
+.cw-scene-back[data-weather="wind-cloudy"] .cw-canvas { display: block; }
 
 /* Exceptional */
 .cw-scene-back[data-weather="exceptional"] .cw-sky {
-  opacity: 1;
+  display: block; opacity: 1;
   background: radial-gradient(circle at 80% 10%, rgba(255, 166, 0, 0.14), transparent 52%);
 }
 
@@ -925,12 +1056,11 @@ ha-card.outage .cw-bolt {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cw-pill, .cw-forecast, .cw-sky, .cw-stars, .cw-clouds, .cw-rain-back, .cw-rain-front,
-  .cw-snow-back, .cw-snow-front, .cw-wind, .cw-fog { transition: none; }
-  .cw-drop, .cw-flake, .cw-gust, .cw-cloud, .cw-fog-band, .cw-flash, .cw-flash-rim, .cw-bolt {
+  .cw-pill, .cw-forecast, .cw-sky, .cw-stars, .cw-clouds, .cw-fog { transition: none; }
+  .cw-cloud, .cw-fog-band, .cw-flash, .cw-flash-rim, .cw-bolt {
     animation: none !important;
   }
-  .cw-flash, .cw-flash-rim, .cw-bolt, .cw-rain-back, .cw-rain-front,
-  .cw-snow-back, .cw-snow-front, .cw-wind { opacity: 0 !important; }
+  .cw-flash, .cw-flash-rim, .cw-bolt { opacity: 0 !important; }
+  .cw-canvas { display: none !important; }
 }
 `;
