@@ -450,12 +450,18 @@ v = lambda j: render(ws["value_template"], value_json=j)  # noqa: E731
 check("water reads its own age", v({"last_accepted_s_ago": {"gas": 60, "water": 7200}}), "120")
 check("before install (no water key): none", v({"last_accepted_s_ago": {"gas": 60}}), "None")
 check("an older MeterCam without the field: none", v({"status": "ok"}), "None")
+wref = sensors["metercam_water_last_refusal"]
+vw = lambda j: render(wref["value_template"], value_json=j)  # noqa: E731
+check("water refusal sensor extracts water reason",
+      vw({"last_refusal": {"water": "tta: drum 3 unstable"}}), "tta: drum 3 unstable")
+check("water refusal sensor absent -> None", vw({"status": "ok"}), "None")
 autos = {a["id"]: a for a in pkg["automation"]}
 check("gas alert still first (section 10 reads [0])", pkg["automation"][0]["id"], "metercam_gas_stale")
 wa = autos["metercam_water_stale"]
-check("stale only: MeterCam being down is the gas alert's to say",
-      [(t["id"], t["platform"], t["entity_id"], t["above"]) for t in wa["trigger"]],
-      [("stale", "numeric_state", "sensor.water_camera_last_accepted", 360)])
+check("stale + stale_24h only: MeterCam being down is the gas alert's to say",
+      sorted((t["id"], t["platform"], t["entity_id"], t["above"]) for t in wa["trigger"]),
+      [("stale", "numeric_state", "sensor.water_camera_last_accepted", 360),
+       ("stale_24h", "numeric_state", "sensor.water_camera_last_accepted", 1440)])
 notify = wa["action"][1]
 check("notifies the household", notify["service"], "notify.household")
 check("its own tag, so it never replaces the gas alert",
@@ -463,9 +469,16 @@ check("its own tag, so it never replaces the gas alert",
       ("metercam-water-stale", True))
 hours = render(wa["action"][0]["variables"]["hours"], states={"sensor.water_camera_last_accepted": "397"})
 check("hours from the water sensor", hours, "6.6")
+w_refusal = render(wa["action"][0]["variables"]["refusal"], states={"sensor.water_camera_last_refusal": "tta: drum 3 unstable"})
+check("water refusal from sensor", w_refusal, "tta: drum 3 unstable")
+wm_empty = render(notify["data"]["message"], hours=hours, refusal="")
 check("the message names water and the hours",
-      "No accepted cold-water reading for 6.6 h." in " ".join(render(notify["data"]["message"], hours=hours).split()),
+      "No accepted cold-water reading for 6.6 h." in " ".join(wm_empty.split()),
       True)
+check("water message omits refusal when empty", "Last refusal:" in wm_empty, False)
+wm_ref = render(notify["data"]["message"], hours="24.0", refusal="tta: drum 3 unstable")
+check("water message includes last refusal",
+      "Last refusal: tta: drum 3 unstable." in " ".join(wm_ref.split()), True)
 
 print("\n14. P2S filament: a job's grams come off the slots it used, a new spool starts full")
 pkg = yaml.load((CONFIG / "packages" / "bambu_printer.yaml").read_text(encoding="utf-8"), HaLoader)

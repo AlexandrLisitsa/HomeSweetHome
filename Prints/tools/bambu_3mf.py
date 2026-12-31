@@ -719,7 +719,8 @@ def resolve_plate_groups(
         for item in raw_items:
             part_name = item["part"]
             part_cfg = parts_cfg.get(part_name, {})
-            stl_path = stl_dir / f"{stem}-{part_name}.stl"
+            stl_name = item.get("stl") or part_cfg.get("stl") or f"{stem}-{part_name}.stl"
+            stl_path = stl_dir / stl_name
             if not stl_path.exists():
                 raise FileNotFoundError(f"Missing rendered STL for part '{part_name}': {stl_path}")
             merged_obj_settings = dict(part_cfg.get("object_settings", {}))
