@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS  # noqa: E402
+from rooms import DAY, ITEMS, LIGHTS, POWER, ROOMS, SPOTS, WEATHER  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 WWW = ROOT / "HomeAssistant" / "config" / "www" / "floorplan"
@@ -74,7 +74,9 @@ for key in ("hub", "grid_in", "battery"):
 print("images")
 doc = json.loads(DASHBOARD.read_text(encoding="utf-8"))
 card = next(c for c in doc["data"]["config"]["views"][0]["cards"] if c.get("type") == "custom:floorplan-card")
-urls = [card["image"], card.get("day_image", "")] + [l["overlay"] for l in card["lights"]] + [p["overlay"] for p in card.get("printers", [])] + [r["tint"] for r in card["rooms"] if "tint" in r]
+urls = ([card["image"], card.get("day_image", "")] + [l["overlay"] for l in card["lights"]]
+        + [l["overlay_cool"] for l in card["lights"] if "overlay_cool" in l]
+        + [p["overlay"] for p in card.get("printers", [])] + [r["tint"] for r in card["rooms"] if "tint" in r])
 for url in urls:
     m = re.fullmatch(r"/local/floorplan/([\w-]+\.png)\?v=([0-9a-f]{8})", url)
     if not m:
@@ -92,6 +94,10 @@ who = lambda e: (e["entity"], e.get("name"), e.get("icon"), e["room"])
 check("lights", [who(l) for l in card["lights"]] == [who(i) for i in by_kind("light")])
 check("light overlays", [re.sub(r"\.png\?.*", "", l["overlay"].rsplit("/", 1)[1]) for l in card["lights"]]
       == [i["overlay"] for i in by_kind("light")])
+check("light cool overlays", [re.sub(r"\.png\?.*", "", l["overlay_cool"].rsplit("/", 1)[1]) if "overlay_cool" in l else None for l in card["lights"]]
+      == [i["overlay"] + "_cool" if LIGHTS[i["overlay"]].get("cct") else None for i in by_kind("light")])
+check("light caps", [(l.get("boost_entity"), l.get("cap_pct")) for l in card["lights"]]
+      == [(i.get("boost_entity"), i.get("cap_pct")) for i in by_kind("light")])
 check("devices", [(who(d), d.get("value")) for d in card["devices"]]
       == [(who(i), i.get("value")) for i in by_kind("device")])
 check("A/C airflow", [bool(d.get("flow")) for d in card["devices"]] == [bool(i.get("flow")) for i in by_kind("device")])
@@ -103,6 +109,8 @@ check("printers", [(who(p), {k: p.get(k) for k in i["printer"]}, bool(p.get("flo
       == [(who(i), i["printer"], True) for i in by_kind("printer")]
       and len(card.get("printers", [])) == len(by_kind("printer")))
 PANEL = ("panel", "panel_config", "panel_fill", "panel_compact", "dashboard")
+check("light panels", [[l.get(k) for k in PANEL] for l in card["lights"]]
+      == [[i.get(k) for k in PANEL] for i in by_kind("light")])
 check("printer panels", [[p.get(k) for k in PANEL] for p in card.get("printers", [])]
       == [[i.get(k) for k in PANEL] for i in by_kind("printer")])
 check("power panel", [card.get("power", {}).get(k) for k in PANEL] == [POWER.get(k) for k in PANEL])
@@ -116,6 +124,7 @@ check("printer overlays", [re.sub(r"\.png\?.*", "", p["overlay"].rsplit("/", 1)[
       == [i["overlay"] for i in by_kind("printer")])
 check("day image and sun", (card.get("day_image", "").startswith("/local/floorplan/%s.png?" % DAY["image"]),
                             card.get("sun")) == (True, DAY["sun"]))
+check("weather", card.get("weather") == WEATHER, str(card.get("weather")))
 check("tints", {r["id"]: r.get("temperature") for r in card["rooms"] if "tint" in r} == badge_rooms)
 power = card.get("power", {})
 want = {k: v for k, v in POWER.items() if k not in ("hub", "grid_in", "battery")}
@@ -134,6 +143,8 @@ for i in ITEMS:
     entities.update([i["value"]] if "value" in i else [])
     entities.update(i.get("printer", {}).values())
 entities.update(v for k, v in POWER.items() if "." in str(v))
+if WEATHER:
+    entities.add(WEATHER)
 # DAY["sun"] is left out: sun.sun has no unique id, so it is never in the registry.
 if REGISTRY.is_file():
     known = {e["entity_id"] for e in json.loads(REGISTRY.read_text(encoding="utf-8"))["data"]["entities"]}

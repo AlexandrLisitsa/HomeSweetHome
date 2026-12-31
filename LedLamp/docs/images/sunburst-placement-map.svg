@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="840" height="475" viewBox="0 0 840 475" xmlns="http://www.w3.org/2000/svg">
+<style>
+  text { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  text.halo { paint-order: stroke; stroke: #ffffff; stroke-width: 3.2px; stroke-linejoin: round; }
+</style>
+<rect width="840" height="475" fill="#f6f8fa"/>
+<text x="224" y="21" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2126">Pan Top Gluing Map (color-coded by Cut Pile A / B / C / D)</text>
+<text x="642" y="21" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2126">Zero-Protractor Marking &amp; Gluing Sequence</text>
+
+
+<g transform="translate(224,248) scale(0.77)">
+  <circle r="250" fill="#eef1f4" stroke="#8e97a1" stroke-width="3"/>
+  <circle r="232" fill="#f9fbfd" stroke="#c0c8d2" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <circle r="200" fill="none" stroke="#dce3ea" stroke-width="1" stroke-dasharray="3 4"/>
+  <!-- 45-deg & 90-deg pencil guide crosshairs from factory holes -->
+  <line x1="-235" y1="0" x2="235" y2="0" stroke="#e2e7ed" stroke-width="1"/>
+  <line x1="0" y1="-235" x2="0" y2="235" stroke="#e2e7ed" stroke-width="1"/>
+  <line x1="-166" y1="-166" x2="166" y2="166" stroke="#e2e7ed" stroke-width="1" stroke-dasharray="4 4"/>
+  <line x1="-166" y1="166" x2="166" y2="-166" stroke="#e2e7ed" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <g transform="rotate(-90.0)"><rect x="130.0" y="-19.16" width="100.3" height="38.33" rx="2" fill="#d9822b" fill-opacity="0.90" stroke="#8f5011" stroke-width="1.6"/></g>
+  <g transform="rotate(-270.0)"><rect x="124.0" y="-19.16" width="100.3" height="38.33" rx="2" fill="#d9822b" fill-opacity="0.90" stroke="#8f5011" stroke-width="1.6"/></g>
+  <g transform="rotate(-0.0)"><rect x="128.0" y="-19.16" width="100.3" height="38.33" rx="2" fill="#d9822b" fill-opacity="0.90" stroke="#8f5011" stroke-width="1.6"/></g>
+  <g transform="rotate(-180.0)"><rect x="128.0" y="-19.16" width="100.3" height="38.33" rx="2" fill="#d9822b" fill-opacity="0.90" stroke="#8f5011" stroke-width="1.6"/></g>
+  <g transform="rotate(-250.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-290.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-20.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(20.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-160.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-200.0)"><rect x="129.0" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-222.5)"><rect x="82.5" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <g transform="rotate(-317.5)"><rect x="82.5" y="-14.88" width="100.3" height="29.76" rx="2" fill="#2b7bb9" fill-opacity="0.90" stroke="#1b4f78" stroke-width="1.6"/></g>
+  <rect x="-24.75" y="-62.9" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/>
+  <rect x="-24.75" y="33.14" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/>
+  <g transform="rotate(-0.0)"><rect x="19.5" y="-19.16" width="49.5" height="38.33" rx="2" fill="#7b5ea7" fill-opacity="0.90" stroke="#4a3569" stroke-width="1.6"/></g>
+  <g transform="rotate(-180.0)"><rect x="19.5" y="-19.16" width="49.5" height="38.33" rx="2" fill="#7b5ea7" fill-opacity="0.90" stroke="#4a3569" stroke-width="1.6"/></g>
+  <g transform="rotate(-21.0)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(-159.0)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(19.5)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(-199.5)"><rect x="74.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(-71.5)"><rect x="147.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(-108.5)"><rect x="147.0" y="-14.88" width="49.5" height="29.76" rx="2" fill="#2a9d8f" fill-opacity="0.90" stroke="#18635a" stroke-width="1.6"/></g>
+  <g transform="rotate(-56.0)"><rect x="168.0" y="-19.16" width="49.5" height="38.33" rx="2" fill="#7b5ea7" fill-opacity="0.90" stroke="#4a3569" stroke-width="1.6"/></g>
+  <g transform="rotate(-124.0)"><rect x="168.0" y="-19.16" width="49.5" height="38.33" rx="2" fill="#7b5ea7" fill-opacity="0.90" stroke="#4a3569" stroke-width="1.6"/></g>
+
+  <rect x="-111.2" y="-126.1" width="222.4" height="60.2" rx="4" fill="#3d7ea6" fill-opacity="0.08" stroke="#1b435d" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <rect x="-48.9" y="68.2" width="97.8" height="47.6" rx="4" fill="#3d7ea6" fill-opacity="0.08" stroke="#1b435d" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <text class="halo" x="0" y="-92" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1b435d">PSU bay outline (dry-fit carrier first)</text>
+  <text class="halo" x="0" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#1b435d">Moes outline</text>
+  <g fill="#3d7ea6" stroke="#1d2126" stroke-width="1.4">
+    <circle cx="-141.4" cy="-141.4" r="8"/><circle cx="141.4" cy="-141.4" r="8"/>
+    <circle cx="-141.4" cy="141.4" r="8"/><circle cx="141.4" cy="141.4" r="8"/>
+    <circle cx="-141.4" cy="-141.4" r="2.7" fill="#fff"/><circle cx="141.4" cy="-141.4" r="2.7" fill="#fff"/>
+    <circle cx="-141.4" cy="141.4" r="2.7" fill="#fff"/><circle cx="141.4" cy="141.4" r="2.7" fill="#fff"/>
+  </g>
+  <rect x="-19.5" y="-33.1" width="39.0" height="66.2" rx="4" fill="#2d8a4e" fill-opacity="0.08" stroke="#2d8a4e" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <circle cx="0" cy="0" r="10" fill="#fff" stroke="#1d2126" stroke-width="2"/>
+
+  <text x="0.0" y="-175.1" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">B</text>
+  <text class="halo" x="0.0" y="-260.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">90° N</text>
+  <text x="-0.0" y="179.2" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">B</text>
+  <text class="halo" x="-0.0" y="268.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">270° S</text>
+  <text x="178.2" y="5.0" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">B</text>
+  <text class="halo" x="264.0" y="4.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">0° E</text>
+  <text x="-178.2" y="5.0" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">B</text>
+  <text class="halo" x="-264.0" y="4.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">180° W</text>
+  <text x="-61.3" y="173.4" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="-91.0" y="254.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">250°</text>
+  <text x="61.3" y="173.4" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="91.0" y="254.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">290°</text>
+  <text x="168.3" y="-56.2" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="250.0" y="-87.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">20°</text>
+  <text x="168.3" y="66.3" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="250.0" y="95.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">340°</text>
+  <text x="-168.3" y="-56.2" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="-250.0" y="-87.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">160°</text>
+  <text x="-168.3" y="66.3" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="-250.0" y="95.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">200°</text>
+  <text x="-97.8" y="94.7" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="-196.1" y="183.7" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">222.5°</text>
+  <text x="97.8" y="94.7" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">A</text>
+  <text class="halo" x="196.1" y="183.7" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">317.5°</text>
+  <text x="0.0" y="-43.7" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="0.0" y="52.3" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="44.2" y="4.3" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">D</text>
+  <text x="-44.2" y="4.3" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">D</text>
+  <text x="92.2" y="-31.1" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="-92.2" y="-31.1" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="93.1" y="37.3" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="-93.1" y="37.3" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text x="54.5" y="-158.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text class="halo" x="84.4" y="-248.3" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">71.5°</text>
+  <text x="-54.5" y="-158.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">C</text>
+  <text class="halo" x="-84.4" y="-248.3" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">108.5°</text>
+  <text x="107.8" y="-155.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">D</text>
+  <text class="halo" x="148.7" y="-216.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">56°</text>
+  <text x="-107.8" y="-155.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">D</text>
+  <text class="halo" x="-148.7" y="-216.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d2126">124°</text>
+</g>
+
+
+<rect x="456" y="34" width="368" height="148" rx="6" fill="#ffffff" stroke="#cfd6de" stroke-width="1.2"/>
+<path d="M456 40 a6 6 0 0 1 6 -6 h356 a6 6 0 0 1 6 6 v18 h-368 z" fill="#2f6f8f"/>
+<text x="466" y="51" font-size="10.5" font-weight="700" fill="#fff">4-Pile Inventory Check (from 6 tiles, 0% scrap)</text>
+
+<circle cx="476" cy="76" r="10" fill="#2b7bb9"/><text x="476" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">A</text>
+<text x="494" y="80" font-size="9.8" font-weight="700" fill="#1d2126">8 pcs</text>
+<text x="530" y="80" font-size="9.3" fill="#4a525c">5-fin full · 29.8 × 100.3 mm (outer flanks &amp; SE/SW)</text>
+
+<circle cx="476" cy="102" r="10" fill="#d9822b"/><text x="476" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">B</text>
+<text x="494" y="106" font-size="9.8" font-weight="700" fill="#1d2126">4 pcs</text>
+<text x="530" y="106" font-size="9.3" fill="#4a525c">6-fin full · 38.3 × 100.3 mm (N, S, E, W cardinals)</text>
+
+<circle cx="476" cy="128" r="10" fill="#2a9d8f"/><text x="476" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">C</text>
+<text x="494" y="132" font-size="9.8" font-weight="700" fill="#1d2126">8 pcs</text>
+<text x="530" y="132" font-size="9.3" fill="#4a525c">5-fin short · 29.8 × 49.5 mm (inner N/S, mid, NNE/NNW)</text>
+
+<circle cx="476" cy="154" r="10" fill="#7b5ea7"/><text x="476" y="158" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">D</text>
+<text x="494" y="158" font-size="9.8" font-weight="700" fill="#1d2126">4 pcs</text>
+<text x="530" y="158" font-size="9.3" fill="#4a525c">6-fin short · 38.3 × 49.5 mm (inner E/W &amp; NE/NW)</text>
+
+<rect x="456" y="192" width="368" height="266" rx="6" fill="#ffffff" stroke="#cfd6de" stroke-width="1.2"/>
+<path d="M456 198 a6 6 0 0 1 6 -6 h356 a6 6 0 0 1 6 6 v18 h-368 z" fill="#2f6f8f"/>
+<text x="466" y="209" font-size="10.5" font-weight="700" fill="#fff">5-Step Marking &amp; Gluing Workflow (on IPA-cleaned pan)</text>
+
+<text x="468" y="236" font-size="9.8" font-weight="700" fill="#2f6f8f">1. Draw exact N/S/E/W axes using factory pan holes</text>
+<text x="468" y="250" font-size="9" fill="#4a525c">The 4 mounting holes sit at 45°/135°/225°/315° around the Ø20 center hole.</text>
+<text x="468" y="262" font-size="9" fill="#4a525c">Mark opposite diagonals, then mark midpoints between holes for exact 0°/90°.</text>
+
+<text x="468" y="284" font-size="9.8" font-weight="700" fill="#2f6f8f">2. Trace the 3D-printed carrier &amp; standoffs in pencil</text>
+<text x="468" y="298" font-size="9" fill="#4a525c">Lay the 1-piece PETG carrier centered on (0,0) along N/S and trace both</text>
+<text x="468" y="310" font-size="9" fill="#4a525c">PSU (+96 mm) &amp; Moes (−92 mm) footprints + 4 standoff sleeves (Ø 16 mm).</text>
+
+<text x="468" y="332" font-size="9.8" font-weight="700" fill="#2f6f8f">3. Glue Anchor Cross FIRST: 4× B + 2× C (horiz) + 2× D (E/W)</text>
+<text x="468" y="346" font-size="9" fill="#4a525c">Place the 4 B cardinals (124–130 mm), two C strips horizontally at y = ±48 mm</text>
+<text x="468" y="358" font-size="9" fill="#4a525c">(leaving a 39 × 66 mm center-hole zone for ±2 cm offset holes) &amp; D at 19.5 mm.</text>
+
+<text x="468" y="380" font-size="9.8" font-weight="700" fill="#2f6f8f">4. Fill E/W/S sector fans: 8× Pile A + 4× Mid Pile C</text>
+<text x="468" y="394" font-size="9" fill="#4a525c">Align ±20° flanks around E/W (leaving a clean ~6 mm channel at outer ends)</text>
+<text x="468" y="406" font-size="9" fill="#4a525c">and aim the two A diagonals (82.5 mm in) toward the SW/SE standoff holes.</text>
+
+<text x="468" y="428" font-size="9.8" font-weight="700" fill="#2f6f8f">5. Finish behind PSU (2× C + 2× D) &amp; bond firmly</text>
+<text x="468" y="442" font-size="9" fill="#4a525c">Center C behind PSU flanks (71.5°/108.5°) and D in NE/NW pockets (56°/124°).</text>
+<text x="468" y="453" font-size="9" fill="#4a525c">Press every ray for 30 s — gravity also presses all 24 rays onto the pan!</text>
+</svg>

@@ -53,7 +53,13 @@ function house(over) {
   const st = {};
   for (const l of CFG.lights) {
     st[l.entity] = l.entity.startsWith("media_player.") ? S("off", {})
+      : l.overlay_cool ? S("off", {
+        supported_color_modes: ["color_temp", "xy"],
+        min_color_temp_kelvin: 2000,
+        max_color_temp_kelvin: 6535,
+      })
       : S("off", { supported_color_modes: /relay/.test(l.entity) ? ["onoff"] : ["brightness"] });
+    if (l.boost_entity) st[l.boost_entity] = S("off", {});
   }
   for (const d of CFG.devices) {
     const dom = d.entity.split(".")[0];
@@ -72,6 +78,12 @@ function house(over) {
   for (const p of CFG.printers || []) Object.assign(st, printer(p, { online: "off", status: "offline" }));
   // Night: the noon picture hidden.
   st[CFG.sun] = S("below_horizon", { elevation: -30 });
+  if (CFG.weather) {
+    st[CFG.weather] = S("sunny", {
+      temperature: 19, temperature_unit: "°C", humidity: 44,
+      wind_speed: 8, wind_speed_unit: "km/h",
+    });
+  }
   Object.assign(st, {
     [P.hub_entity]: S("376", W),
     [P.battery_entity]: S("64", { unit_of_measurement: "%" }),
@@ -627,7 +639,8 @@ group = "pause: ";
     observe() {}
     disconnect() {}
   };
-  L.sandbox.document.addEventListener = (type, fn) => { if (type === "visibilitychange") L.sandbox.onVis = fn; };
+  const vis = [];
+  L.sandbox.document.addEventListener = (type, fn) => { if (type === "visibilitychange") vis.push(fn); };
   L.sandbox.document.removeEventListener = () => {};
   const card = new L.Card();
   card.setConfig(JSON.parse(JSON.stringify(CFG)));
@@ -640,10 +653,10 @@ group = "pause: ";
   seen[0].fn([{ isIntersecting: true }]);
   check("back in view: moving", !paused());
   L.sandbox.document.hidden = true;
-  L.sandbox.onVis();
+  vis.forEach((fn) => fn());
   check("tab hidden: still", paused());
   L.sandbox.document.hidden = false;
-  L.sandbox.onVis();
+  vis.forEach((fn) => fn());
   check("tab back: moving", !paused());
 }
 
@@ -984,8 +997,8 @@ group = "consoles: ";
   const plug = m.card._devices.find((x) => x.cfg.entity === "switch.test_plain_plug");
   fire(plug.btn, "pointerdown", { button: 0 });
   fire(plug.btn, "pointerup");
-  eq("a plug's tap still toggles it", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
-    [["toggle " + plug.cfg.entity], false]);
+  eq("a plug's tap does not toggle it directly", [m.card._hass.calls.map((c) => c[1] + " " + c[2].entity_id), !!m.dialog()],
+    [[], false]);
   check("a plug's tooltip does not promise a console", !/console/.test(plug.btn.dataset.tip));
 }
 
@@ -1148,8 +1161,9 @@ group = "purifier: ";
   check("purifier airflow defines #fp-pur-grad linearGradient", !!grad && grad.querySelectorAll("stop").length === 3);
   eq("purifier airflow gradient origin stop tracks poor colour", grad.querySelectorAll("stop")[0].getAttribute("stop-color"), "#F2664A");
 
-  eq("purifier panel uses compact modal card", [pur.panel, pur.panel_compact, pur.panel_config],
-    ["air-purifier-console-card", true, { dashboard: "/dashboard-climate/purifier" }]);
+  eq("purifier panel opens shared climate console config without compact flag",
+    [pur.panel, !!pur.panel_compact, pur.panel_config],
+    ["air-purifier-console-card", false, { dashboard: "/dashboard-climate/purifier" }]);
 
   // Tapping purifier opens compact dialog.panel containing air-purifier-console-card, and close-panel closes it
   const SL = loadCard("floorplan-card.js");
@@ -1168,7 +1182,7 @@ group = "purifier: ";
   fire(sDev.btn, "pointerup", {});
   const dlg = card.shadowRoot.querySelector("dialog.panel");
   const inner = dlg && dlg.querySelector(pur.panel);
-  check("tap opens compact dialog", !!dlg && dlg.classList.contains("compact"));
+  check("tap opens fullscreen tabbed climate modal", !!dlg && dlg.classList.contains("tabbed") && !dlg.classList.contains("compact"));
   eq("modal card receives panel_config", inner && inner.configs, [pur.panel_config]);
   if (inner) fire(inner, "close-panel", {});
   check("close-panel event closes the dialog", !card.shadowRoot.querySelector("dialog.panel"));
@@ -1287,6 +1301,333 @@ group = "voltage guard: ";
   check("console starts 1s ticker during stabilizing", cc._tick != null);
   cc.disconnectedCallback();
   eq("console cleans up ticker on disconnect", cc._tick, null);
+}
+
+/* --- living room CCT ceiling lamp ------------------------------------------ */
+
+group = "living cct lamp: ";
+{
+  const ceilCfg = CFG.lights.find((l) => l.entity === "light.living_room_ceiling_light");
+  check("dashboard living ceiling light config exists with dual overlay, cap & panel",
+    !!ceilCfg && !!ceilCfg.overlay_cool && ceilCfg.cap_pct === 60
+    && ceilCfg.boost_entity === "input_boolean.living_room_light_boost"
+    && ceilCfg.panel === "living-light-console-card" && !ceilCfg.panel_compact);
+
+  const ceilOf = (r) => r.card._lights.find((x) => x.cfg.entity === ceilCfg.entity);
+  const cctStates = (pct, kelvin, boost = "off") => ({
+    [ceilCfg.entity]: pct > 0
+      ? S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: Math.round((pct / 100) * 255),
+        color_temp_kelvin: kelvin,
+      })
+      : S("off", { supported_color_modes: ["color_temp", "xy"] }),
+    [ceilCfg.boost_entity]: S(boost),
+  });
+
+  // Off state zeros both warm and cool overlays
+  {
+    const r = render(cctStates(0, 3200));
+    const L = ceilOf(r);
+    eq("off zeroes warm & cool overlays", [L.overlay.style.opacity, L.overlayCool.style.opacity], ["0", "0"]);
+  }
+
+  // Warm (2700 K), neutral-balanced (4000 K), and cool (6500 K) mixing + live glow RGB
+  {
+    const rw = render(cctStates(60, 2700));
+    const Lw = ceilOf(rw);
+    const rn = render(cctStates(60, 4000));
+    const Ln = ceilOf(rn);
+    const rc = render(cctStates(60, 6500));
+    const Lc = ceilOf(rc);
+    check("2700 K is warm-overlay dominant",
+      Number(Lw.overlay.style.opacity) > Number(Lw.overlayCool.style.opacity)
+      && Number(Lw.overlayCool.style.opacity) > 0);
+    check("4000 K shifts more light to cool overlay than warm",
+      Number(Ln.overlayCool.style.opacity) > Number(Ln.overlay.style.opacity));
+    check("6500 K zeroes warm overlay and drives cool overlay full",
+      Lw.overlay.style.opacity !== "0" && Lc.overlay.style.opacity === "0"
+      && Number(Lc.overlayCool.style.opacity) > 0.5);
+    const parseRgb = (s) => (s.match(/\d+/g) || []).map(Number);
+    const glowWarm = parseRgb(Lw.spot.style.getPropertyValue("--glow"));
+    const glowCool = parseRgb(Lc.spot.style.getPropertyValue("--glow"));
+    check("spot glow shifts from amber at 2700 K to blue-white at 6500 K",
+      glowWarm[0] > glowWarm[2] && glowCool[2] > glowCool[0]);
+    eq("row readout includes brightness and Kelvin", Lw.value.textContent, "60% · 2700 K");
+  }
+
+  // Dynamic 60% / 100% slider cap via boost_entity
+  {
+    const r = render(cctStates(50, 3200, "off"));
+    const L = ceilOf(r);
+    eq("capped slider max is 60 when boost is off", [L.slider.max, L.rowSlider.max], ["60", "60"]);
+    L.slider.value = "88";
+    fire(L.slider, "change");
+    eq("capped slider clamps sent brightness to 60",
+      r.hass.calls.slice(-1)[0], ["light", "turn_on", { entity_id: ceilCfg.entity, brightness_pct: 60 }]);
+
+    const h2 = mkHass(house(cctStates(50, 3200, "on")));
+    r.card.hass = h2;
+    r.L.flushTimers();
+    eq("unlocked slider max is 100 when boost is on", [L.slider.max, L.rowSlider.max], ["100", "100"]);
+    L.slider.value = "88";
+    fire(L.slider, "change");
+    eq("unlocked slider sends 88% when boost is on",
+      h2.calls.slice(-1)[0], ["light", "turn_on", { entity_id: ceilCfg.entity, brightness_pct: 88 }]);
+  }
+
+  // Tap toggles light; 500 ms hold opens living-light-console-card; mobile row head tap opens it too
+  {
+    const mountPanel = () => {
+      const L = loadCard("floorplan-card.js");
+      L.sandbox.window.customElements = { get: (t) => (t === ceilCfg.panel ? class {} : undefined) };
+      L.sandbox.document.createElement = ((make) => (t) => {
+        const e = make(t);
+        if (t === ceilCfg.panel) { e.configs = []; e.setConfig = function (c) { this.configs.push(c); }; }
+        return e;
+      })(L.sandbox.document.createElement);
+      const card = new L.Card();
+      card.setConfig(JSON.parse(JSON.stringify(CFG)));
+      const hass = mkHass(house(cctStates(60, 3200, "off")));
+      card.hass = hass;
+      L.flushTimers();
+      return { L, card, hass, item: card._lights.find((x) => x.cfg.entity === ceilCfg.entity) };
+    };
+
+    const mTap = mountPanel();
+    fire(mTap.item.btn, "pointerdown", { button: 0 });
+    fire(mTap.item.btn, "pointerup");
+    eq("tap toggles ceiling light without opening modal",
+      [mTap.hass.calls, mTap.card.shadowRoot.querySelector("dialog.panel")],
+      [[["homeassistant", "toggle", { entity_id: ceilCfg.entity }]], null]);
+
+    const mHold = mountPanel();
+    fire(mHold.item.btn, "pointerdown", { button: 0 });
+    mHold.L.flushTimers();
+    fire(mHold.item.btn, "pointerup");
+    const dlg = mHold.card.shadowRoot.querySelector("dialog.panel");
+    const panelEl = dlg && dlg.querySelector(ceilCfg.panel);
+    const hLeft = dlg && dlg.querySelector(".panel-head .panel-head-left");
+    eq("hold opens fullscreen living-light-console-card modal with left close button",
+      [!!dlg && !dlg.classList.contains("compact"), !!hLeft && hLeft.children[0].classList.contains("panel-close"), !!panelEl, panelEl && panelEl.configs, mHold.hass.calls.length],
+      [true, true, true, [ceilCfg.panel_config], 0]);
+    mHold.card.disconnectedCallback();
+
+    const mRow = mountPanel();
+    fire(mRow.item.name, "click");
+    const dlgRow = mRow.card.shadowRoot.querySelector("dialog.panel");
+    check("mobile row name click opens living-light-console-card modal",
+      !!dlgRow && !!dlgRow.querySelector(ceilCfg.panel));
+    mRow.card.disconnectedCallback();
+  }
+}
+
+/* --- shared fullscreen modal wrapper (card-modal.js) ----------------------- */
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-modal.js",
+    /^import \{ CARD_MODAL_CSS, openCardModal \} from "\.\/card-modal\.js\?v=1\.0\.1";$/m.test(src));
+  check("floorplan-card interpolates CARD_MODAL_CSS", src.includes("${CARD_MODAL_CSS}"));
+  check("floorplan-card defines no shrunken .compact dialog", !/dialog\.panel\.compact/.test(src));
+  check("floorplan-card defines no .stage.panel-open isolation rule", !/\.stage\.panel-open\b/.test(src));
+  const stageCss = /\n\.stage \{([^}]*)\}/.exec(src);
+  check(".stage creates no stacking context (no transform/filter/isolation/z-index)",
+    !!stageCss && !/\b(transform|filter|isolation|z-index|will-change)\b/.test(stageCss[1]),
+    stageCss ? stageCss[1] : "missing .stage rule");
+  check("dashboard_home.json contains no panel_compact", !JSON.stringify(CFG).includes("panel_compact"));
+
+  const L = loadCard("floorplan-card.js");
+  L.sandbox.window.customElements = { get: (t) => (t === "router-console-card" || t === "climate-console-card" ? class {} : undefined) };
+  const card = new L.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  L.flushTimers();
+
+  const routerDev = card._devices.find((x) => x.cfg.panel === "router-console-card");
+  fire(routerDev.btn, "pointerdown", { button: 0 });
+  fire(routerDev.btn, "pointerup", {});
+  const rDlg = card.shadowRoot.querySelector("dialog.panel");
+  const rLeft = rDlg && rDlg.querySelector(".panel-head .panel-head-left");
+  check("non-tabbed modal opens fullscreen with .panel-head and left .panel-close",
+    !!rDlg && rDlg.classList.contains("cm-dialog") && !rDlg.classList.contains("compact")
+      && !!rLeft && rLeft.children[0].classList.contains("panel-close")
+      && rLeft.children[1].classList.contains("cm-head-sep"));
+  check(".stage does not get panel-open class while modal is open",
+    !card._stage.classList.contains("panel-open"));
+  card._closePanel();
+  check(".stage does not have panel-open class after modal closes",
+    !card._stage.classList.contains("panel-open"));
+
+  const climateDev = card._devices.find((x) => x.cfg.panel === "climate-console-card");
+  fire(climateDev.btn, "pointerdown", { button: 0 });
+  fire(climateDev.btn, "pointerup", {});
+  const cDlg = card.shadowRoot.querySelector("dialog.panel");
+  const cLeft = cDlg && cDlg.querySelector(".panel-head .panel-head-left");
+  check("tabbed climate modal opens fullscreen with left .panel-close",
+    !!cDlg && cDlg.classList.contains("tabbed") && cDlg.classList.contains("cm-dialog")
+      && !cDlg.classList.contains("compact")
+      && !!cLeft && cLeft.children[0].classList.contains("panel-close")
+      && cLeft.children[1].classList.contains("cm-head-sep"));
+  card.disconnectedCallback();
+}
+
+/* --- split two-layer toolbar wrapper (card-layout.js) ---------------------- */
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-layout.js",
+    /^import \{ CARD_LAYOUT_CSS, createToolbarSplitLayout \} from "\.\/card-layout\.js\?v=1\.0\.1";$/m.test(src));
+  check("floorplan-card interpolates CARD_LAYOUT_CSS", src.includes("${CARD_LAYOUT_CSS}"));
+  const topBarCss = /\n\.top-bar \{([^}]*)\}/.exec(src);
+  check(".top-bar is not position: absolute",
+    !!topBarCss && !/position:\s*absolute/.test(topBarCss[1]));
+
+  const L = loadCard("floorplan-card.js");
+  const card = new L.Card();
+  card.setConfig(JSON.parse(JSON.stringify(CFG)));
+  card.hass = mkHass(house({}));
+  L.flushTimers();
+  const shell = card.shadowRoot.querySelector(".cl-shell");
+  const toolbar = shell && shell.querySelector(".cl-toolbar.top-bar");
+  const content = shell && shell.querySelector(".cl-content.stage-layer");
+  const stage = content && content.querySelector(".stage");
+  const backEl = shell && shell.querySelector(".cw-scene-back");
+  check("split layout separates .top-bar and .stage into independent sibling layers",
+    !!shell && !!toolbar && !!content && !!stage
+      && toolbar.parentNode === shell
+      && content.parentNode === shell
+      && shell.children.indexOf(toolbar) < shell.children.indexOf(content)
+      && (!backEl || shell.children.indexOf(backEl) < shell.children.indexOf(toolbar))
+      && !stage.querySelector(".top-bar"));
+  check("quick-links live inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".quick-links"));
+  check("status chip lives inside Layer 1 toolbar", !!toolbar && !!toolbar.querySelector(".status"));
+  check("toolbar is visible when links exist", !toolbar.classList.contains("cl-empty"));
+  card.disconnectedCallback();
+
+  // Config without links or weather: toolbar collapses when status is hidden and expands when shown.
+  const noLinksCfg = JSON.parse(JSON.stringify(CFG));
+  delete noLinksCfg.links;
+  delete noLinksCfg.weather;
+  const L2 = loadCard("floorplan-card.js");
+  const c2 = new L2.Card();
+  c2.setConfig(noLinksCfg);
+  c2.hass = mkHass(house({}));
+  L2.flushTimers();
+  const tb2 = c2.shadowRoot.querySelector(".cl-toolbar.top-bar");
+  const sh2 = c2.shadowRoot.querySelector(".cl-shell");
+  eq("no links + hidden status collapses toolbar",
+    [tb2.classList.contains("cl-empty"), sh2.classList.contains("cl-toolbar-empty")],
+    [true, true]);
+  c2.hass = mkHass(house({ [P.down]: S("on", {}), [P.runtime]: S("3.4", {}) }));
+  L2.flushTimers();
+  eq("no links + visible status chip expands toolbar",
+    [tb2.classList.contains("cl-empty"), sh2.classList.contains("cl-toolbar-empty")],
+    [false, false]);
+  c2.disconnectedCallback();
+}
+
+/* --- independent weather component (card-weather.js) ----------------------- */
+
+group = "weather: ";
+{
+  const src = fs.readFileSync(path.join(__dirname, "..", "config", "www", "floorplan-card.js"), "utf8");
+  check("floorplan-card imports card-weather.js",
+    /^import \{ CARD_WEATHER_CSS, WEATHER_HELP, createWeatherComponent \} from "\.\/card-weather\.js\?v=1\.2\.0";$/m.test(src));
+  check("floorplan-card CSS has zero backdrop-filter", !/backdrop-filter/i.test(src));
+  check("floorplan-card .flow path and .stream path.current have zero drop-shadow",
+    !/\.flow path \{[^}]*drop-shadow/.test(src) && !/\.stream path\.current \{[^}]*drop-shadow/.test(src));
+  check("floorplan-card @keyframes printer-glow is GPU opacity-only",
+    /@keyframes printer-glow \{[^}]*opacity:/.test(src) && !/@keyframes printer-glow \{[^}]*box-shadow/.test(src));
+  {
+    const lamp = CFG.lights[0];
+    const offR = render({ [lamp.entity]: S("off", { supported_color_modes: ["onoff"] }) });
+    const onR = render({ [lamp.entity]: S("on", { supported_color_modes: ["onoff"] }) });
+    check(".overlay.lit toggles cleanly with lamp state",
+      !offR.card._lights[0].overlay.classList.contains("lit")
+        && onR.card._lights[0].overlay.classList.contains("lit"));
+  }
+  check("floorplan-card interpolates CARD_WEATHER_CSS", src.includes("${CARD_WEATHER_CSS}"));
+  eq("dashboard configures weather.forecast_home_assistant", CFG.weather, "weather.forecast_home_assistant");
+
+  const r = render({ [CFG.sun]: S("above_horizon", { elevation: 25 }) });
+  const shell = r.$(".cl-shell");
+  const toolbar = r.$(".cl-toolbar.top-bar");
+  const content = r.$(".cl-content.stage-layer");
+  const stage = r.$(".stage");
+  const plane = r.$(".plane");
+  const bar = r.$(".cw-bar");
+  const back = r.$(".cw-scene-back");
+  const front = r.$(".cw-scene-front");
+  check(".cw-bar is a direct child of Layer 1 toolbar, outside stage and plane",
+    !!bar && !!toolbar && bar.parentNode === toolbar && !stage.querySelector(".cw-bar") && !plane.querySelector(".cw-bar"));
+  check(".cw-scene-back fills .cl-shell before .top-bar and .cw-scene-front fills .cl-content after .stage",
+    !!back && !!front && !!shell && !!content
+      && shell.children[0] === back && shell.children[1] === toolbar && shell.children[2] === content
+      && content.children[0] === stage && content.children[1] === front
+      && !stage.querySelector(".cw-scene-back, .cw-scene-front")
+      && !plane.querySelector(".cw-scene-back, .cw-scene-front"));
+
+  const states = [
+    ["sunny", "clear", "Sunny", "mdi:weather-sunny"],
+    ["clear-night", "clear-night", "Clear", "mdi:weather-night"],
+    ["cloudy", "cloudy", "Cloudy", "mdi:weather-cloudy"],
+    ["rainy", "rain", "Rainy", "mdi:weather-rainy"],
+    ["lightning-rainy", "storm", "Thunderstorm", "mdi:weather-lightning-rainy"],
+    ["snowy", "snow", "Snowy", "mdi:weather-snowy"],
+    ["fog", "fog", "Fog", "mdi:weather-fog"],
+    ["windy", "wind", "Windy", "mdi:weather-windy"],
+    ["unavailable", "none", "Unavailable", "mdi:weather-cloudy-alert"],
+  ];
+  for (const [st, visual, label, icon] of states) {
+    const x = render({
+      [CFG.sun]: S("above_horizon", { elevation: 25 }),
+      [CFG.weather]: S(st, st === "unavailable" ? {} : {
+        temperature: 4.2, temperature_unit: "°C", humidity: 80, wind_speed: 12, wind_speed_unit: "km/h",
+      }),
+    });
+    eq(st + " updates data-weather, label and icon",
+      [x.$(".cw-bar").dataset.weather, x.$(".cw-scene-back").dataset.weather,
+        x.$(".cw-scene-front").dataset.weather, x.$(".cw-cond").textContent,
+        x.$(".cw-icon").getAttribute("icon")],
+      [visual, visual, visual, label, icon]);
+    const tipLines = x.$(".cw-pill").dataset.tip.split("\n");
+    check(st + " tooltip format valid",
+      tipLines.length === 4 && tipLines.every((l) => l.length <= 90) && /^E\.g\. /.test(tipLines[2]),
+      tipLines);
+  }
+
+  // Click on weather pill opens hass-more-info for the weather entity.
+  const opened = [];
+  r.card.addEventListener("hass-more-info", (e) => opened.push(e.detail.entityId));
+  fire(r.$(".cw-pill"), "click");
+  eq("clicking .cw-pill opens weather entity dialog", opened, [CFG.weather]);
+  r.card.disconnectedCallback();
+
+  // Weather alone (without links and with hidden status) keeps toolbar expanded.
+  const weatherOnlyCfg = JSON.parse(JSON.stringify(CFG));
+  delete weatherOnlyCfg.links;
+  const Lw = loadCard("floorplan-card.js");
+  const cw = new Lw.Card();
+  cw.setConfig(weatherOnlyCfg);
+  cw.hass = mkHass(house({}));
+  Lw.flushTimers();
+  eq("weather alone keeps toolbar expanded",
+    [cw.shadowRoot.querySelector(".cl-toolbar.top-bar").classList.contains("cl-empty"),
+      cw.shadowRoot.querySelector(".cl-shell").classList.contains("cl-toolbar-empty")],
+    [false, false]);
+  cw.disconnectedCallback();
+
+  // Config without weather creates no .cw-bar or .cw-scene-* elements.
+  const noWeatherCfg = JSON.parse(JSON.stringify(CFG));
+  delete noWeatherCfg.weather;
+  const Ln = loadCard("floorplan-card.js");
+  const cn = new Ln.Card();
+  cn.setConfig(noWeatherCfg);
+  cn.hass = mkHass(house({}));
+  Ln.flushTimers();
+  check("no weather config creates no weather nodes",
+    !cn.shadowRoot.querySelector(".cw-bar, .cw-scene-back, .cw-scene-front"));
+  cn.disconnectedCallback();
 }
 
 /* --- report ---------------------------------------------------------------- */

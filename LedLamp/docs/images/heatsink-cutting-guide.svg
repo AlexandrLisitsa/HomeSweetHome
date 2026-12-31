@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="840" height="630" viewBox="0 0 840 630" xmlns="http://www.w3.org/2000/svg">
+<style>
+  text { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .card { fill: #ffffff; stroke: #cfd6de; stroke-width: 1.2; }
+  .hdr  { fill: #2f6f8f; }
+  .htxt { font-size: 11px; font-weight: 700; fill: #ffffff; }
+  .lbl  { font-size: 9.5px; fill: #1d2126; }
+  .muted{ font-size: 8.8px; fill: #525b66; }
+  .cut  { stroke: #d92d20; stroke-width: 2; stroke-dasharray: 5 3; fill: none; }
+</style>
+<rect width="840" height="630" fill="#f6f8fa"/>
+<text x="420" y="21" text-anchor="middle" font-size="14.5" font-weight="700" fill="#1d2126">Hacksaw Cutting Blueprint: 6 × 16-Fin Heatsinks → 24 Sunburst Rays (0% Scrap)</text>
+<text x="420" y="36" text-anchor="middle" font-size="10" fill="#4a525c">Original tile: 100.3 × 100.1 × 18.2 mm, 16 fins (1.45 mm fin, 6.58 mm pitch, 2.73 mm base) · 24–32 TPI blade · 18 total cuts (16 base-only rips + 2 cross-cuts)</text>
+
+
+<rect class="card" x="16" y="46" width="398" height="278" rx="6"/>
+<path d="M16 52 a6 6 0 0 1 6 -6 h386 a6 6 0 0 1 6 6 v20 h-398 z" class="hdr"/>
+<text x="26" y="64" class="htxt">STEP 1 · 16-fin profile — saw ONLY valleys 5|6 and 11|12</text>
+
+<rect x="137.8" y="149.2" width="17.7" height="70.8" fill="#fde8e8" rx="2"/>
+<rect x="273.9" y="149.2" width="17.7" height="70.8" fill="#fde8e8" rx="2"/>
+<rect x="42.0" y="206.6" width="103.1" height="9.4" fill="#b8d6ec" stroke="#2b7bb9" stroke-width="0.9"/>
+<rect x="148.1" y="206.6" width="133.1" height="9.4" fill="#f8dbae" stroke="#d9822b" stroke-width="0.9"/>
+<rect x="284.2" y="206.6" width="103.1" height="9.4" fill="#b8d6ec" stroke="#2b7bb9" stroke-width="0.9"/>
+<rect x="42.00" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="44.50" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">1</text>
+<rect x="64.69" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="67.19" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">2</text>
+<rect x="87.38" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="89.88" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">3</text>
+<rect x="110.07" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="112.57" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">4</text>
+<rect x="132.76" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="135.26" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">5</text>
+<rect x="155.45" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="157.95" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">6</text>
+<rect x="178.14" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="180.64" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">7</text>
+<rect x="200.83" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="203.33" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">8</text>
+<rect x="223.52" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="226.02" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">9</text>
+<rect x="246.21" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="248.71" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">10</text>
+<rect x="268.89" y="153.2" width="5.00" height="53.9" fill="#d9822b" stroke="#1d2126" stroke-width="0.5"/>
+<text x="271.40" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#d9822b">11</text>
+<rect x="291.58" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="294.09" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">12</text>
+<rect x="314.27" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="316.78" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">13</text>
+<rect x="336.96" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="339.46" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">14</text>
+<rect x="359.65" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="362.15" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">15</text>
+<rect x="382.34" y="153.2" width="5.00" height="53.9" fill="#2b7bb9" stroke="#1d2126" stroke-width="0.5"/>
+<text x="384.84" y="149.2" text-anchor="middle" font-size="8.2" font-weight="600" fill="#2b7bb9">16</text>
+<line x1="146.6" y1="105" x2="146.6" y2="232.0" class="cut"/>
+<rect x="144.6" y="112" width="4" height="32" fill="#495057" rx="1"/>
+<rect x="139.6" y="102" width="14" height="11" fill="#d92d20" rx="2"/>
+<text x="146.6" y="96" text-anchor="middle" font-size="8.8" font-weight="700" fill="#d92d20">CUT 1 (valley 5|6)</text>
+<line x1="282.7" y1="105" x2="282.7" y2="232.0" class="cut"/>
+<rect x="280.7" y="112" width="4" height="32" fill="#495057" rx="1"/>
+<rect x="275.7" y="102" width="14" height="11" fill="#d92d20" rx="2"/>
+<text x="282.7" y="96" text-anchor="middle" font-size="8.8" font-weight="700" fill="#d92d20">CUT 2 (valley 11|12)</text>
+<line x1="42.0" y1="242.0" x2="145.1" y2="242.0" stroke="#2b7bb9" stroke-width="1.6"/>
+<line x1="42.0" y1="238.0" x2="42.0" y2="246.0" stroke="#2b7bb9" stroke-width="1.4"/>
+<line x1="145.1" y1="238.0" x2="145.1" y2="246.0" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="93.6" y="255.0" text-anchor="middle" font-size="9" font-weight="700" fill="#2b7bb9">5 fins · 29.8 mm</text>
+<line x1="148.1" y1="242.0" x2="281.2" y2="242.0" stroke="#b86512" stroke-width="1.6"/>
+<line x1="148.1" y1="238.0" x2="148.1" y2="246.0" stroke="#b86512" stroke-width="1.4"/>
+<line x1="281.2" y1="238.0" x2="281.2" y2="246.0" stroke="#b86512" stroke-width="1.4"/>
+<text x="214.7" y="255.0" text-anchor="middle" font-size="9" font-weight="700" fill="#b86512">6 fins · 38.3 mm</text>
+<line x1="284.2" y1="242.0" x2="387.3" y2="242.0" stroke="#2b7bb9" stroke-width="1.6"/>
+<line x1="284.2" y1="238.0" x2="284.2" y2="246.0" stroke="#2b7bb9" stroke-width="1.4"/>
+<line x1="387.3" y1="238.0" x2="387.3" y2="246.0" stroke="#2b7bb9" stroke-width="1.4"/>
+<text x="335.8" y="255.0" text-anchor="middle" font-size="9" font-weight="700" fill="#2b7bb9">5 fins · 29.8 mm</text>
+
+<rect x="28" y="268" width="374" height="44" rx="4" fill="#f3f6f9" stroke="#d5dde5"/>
+<text x="38" y="285" font-size="9" font-weight="700" fill="#1d2126">Why valley cuts are effortless &amp; straight:</text>
+<text x="38" y="299" class="muted">Neighboring aluminum fins (5.1 mm channel) guide the saw blade automatically —</text>
+<text x="38" y="309" class="muted">you saw ONLY through the 2.73 mm flat base. Zero fins are ever cut.</text>
+
+
+<rect class="card" x="426" y="46" width="398" height="278" rx="6"/>
+<path d="M426 52 a6 6 0 0 1 6 -6 h386 a6 6 0 0 1 6 6 v20 h-398 z" class="hdr"/>
+<text x="436" y="64" class="htxt">STEP 2 · Group 1: Take 4 whole tiles → 12 FULL rays (100.3 mm)</text>
+
+<rect x="446.0" y="96.0" width="35.7" height="118.0" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.2"/>
+<rect x="481.7" y="96.0" width="46.5" height="118.0" fill="#fef5ea" stroke="#d9822b" stroke-width="1.2"/>
+<rect x="528.3" y="96.0" width="35.7" height="118.0" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.2"/>
+<line x1="446.9" y1="98.0" x2="446.9" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="454.6" y1="98.0" x2="454.6" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="462.4" y1="98.0" x2="462.4" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="470.1" y1="98.0" x2="470.1" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="477.9" y1="98.0" x2="477.9" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="485.6" y1="98.0" x2="485.6" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="493.4" y1="98.0" x2="493.4" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="501.1" y1="98.0" x2="501.1" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="508.9" y1="98.0" x2="508.9" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="516.6" y1="98.0" x2="516.6" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="524.4" y1="98.0" x2="524.4" y2="212.0" stroke="#e3a664" stroke-width="1.3"/>
+<line x1="532.1" y1="98.0" x2="532.1" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="539.9" y1="98.0" x2="539.9" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="547.6" y1="98.0" x2="547.6" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="555.4" y1="98.0" x2="555.4" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="563.1" y1="98.0" x2="563.1" y2="212.0" stroke="#6aa7d4" stroke-width="1.3"/>
+<line x1="481.7" y1="89.0" x2="481.7" y2="221.0" class="cut"/>
+<line x1="528.3" y1="89.0" x2="528.3" y2="221.0" class="cut"/>
+<text x="505.0" y="234.0" text-anchor="middle" font-size="9" font-weight="700" fill="#1d2126">4 tiles × 2 rips = 8 easy cuts</text>
+<text x="505.0" y="84.0" text-anchor="middle" font-size="8.8" fill="#525b66">100.1 mm wide × 100.3 mm long</text>
+<path d="M572 155 H598 M592 149 L600 155 L592 161" fill="none" stroke="#2f6f8f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+<rect x="608" y="92" width="204" height="58" rx="5" fill="#e8f3fb" stroke="#2b7bb9" stroke-width="1.5"/>
+<circle cx="628" cy="121" r="13" fill="#2b7bb9"/>
+<text x="628" y="125" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">A</text>
+<text x="649" y="114" font-size="10.5" font-weight="700" fill="#1d2126">Pile A · 8 pcs (full 5-fin)</text>
+<text x="649" y="129" font-size="9.5" fill="#2b7bb9" font-weight="600">29.8 × 100.3 mm (outer edges)</text>
+<text x="649" y="142" class="muted">Flanks E/W/S &amp; SW/SE diagonals</text>
+
+<rect x="608" y="158" width="204" height="58" rx="5" fill="#fef5ea" stroke="#d9822b" stroke-width="1.5"/>
+<circle cx="628" cy="187" r="13" fill="#d9822b"/>
+<text x="628" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">B</text>
+<text x="649" y="180" font-size="10.5" font-weight="700" fill="#1d2126">Pile B · 4 pcs (full 6-fin)</text>
+<text x="649" y="195" font-size="9.5" fill="#b86512" font-weight="600">38.3 × 100.3 mm (center strip)</text>
+<text x="649" y="208" class="muted">4 main cardinals: N, S, E, W</text>
+
+<rect x="438" y="246" width="374" height="66" rx="4" fill="#fff9e6" stroke="#e2c36b"/>
+<text x="448" y="263" font-size="9" font-weight="700" fill="#6b4e00">Clamping &amp; sawing tip (Group 1 &amp; Group 2):</text>
+<text x="448" y="278" font-size="8.7" fill="#4a3d14">1. Set tile fins UP on a flat scrap wood board; clamp firmly with a C-clamp or vise.</text>
+<text x="448" y="292" font-size="8.7" fill="#4a3d14">2. Keep the saw blade nearly flat (~15° angle) along the full valley length for cleaner</text>
+<text x="448" y="304" font-size="8.7" fill="#4a3d14">   cutting. Add a drop of soapy water or WD-40 so soft aluminum never binds teeth.</text>
+
+
+<rect class="card" x="16" y="336" width="398" height="278" rx="6"/>
+<path d="M16 342 a6 6 0 0 1 6 -6 h386 a6 6 0 0 1 6 6 v20 h-398 z" class="hdr"/>
+<text x="26" y="354" class="htxt">STEP 3 · Group 2: 2 tiles → cross-cut FIRST → 12 SHORT rays (49.5 mm)</text>
+<text x="89" y="381" text-anchor="middle" font-size="9.0" font-weight="700" fill="#d92d20">3a · Cross-cut midpoint FIRST</text>
+<text x="89" y="393" text-anchor="middle" font-size="8.2" fill="#525b66">(50.15 mm — while tile is whole!)</text>
+
+<rect x="34.0" y="404.0" width="104.0" height="104.0" fill="#eef4f8" stroke="#525b66" stroke-width="1.3"/>
+<line x1="34.8" y1="406.0" x2="34.8" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="41.6" y1="406.0" x2="41.6" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="48.4" y1="406.0" x2="48.4" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="55.3" y1="406.0" x2="55.3" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="62.1" y1="406.0" x2="62.1" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="68.9" y1="406.0" x2="68.9" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="75.8" y1="406.0" x2="75.8" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="82.6" y1="406.0" x2="82.6" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="89.4" y1="406.0" x2="89.4" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="96.2" y1="406.0" x2="96.2" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="103.1" y1="406.0" x2="103.1" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="109.9" y1="406.0" x2="109.9" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="116.7" y1="406.0" x2="116.7" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="123.6" y1="406.0" x2="123.6" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="130.4" y1="406.0" x2="130.4" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<line x1="137.2" y1="406.0" x2="137.2" y2="506.0" stroke="#9aa6b2" stroke-width="1.2"/>
+<rect x="32.0" y="445.0" width="108.0" height="22" fill="#ffe58f" fill-opacity="0.45" stroke="#d4a017" stroke-width="0.8"/>
+<line x1="26.0" y1="456.0" x2="146.0" y2="456.0" class="cut"/>
+<text x="86.0" y="523.0" text-anchor="middle" font-size="8.6" font-weight="700" fill="#1d2126">2 tiles × 1 cross-cut = 4 halves</text>
+<text x="86.0" y="534.0" text-anchor="middle" font-size="8" fill="#525b66">Tip: wrap painter's tape across fins</text>
+<text x="86.0" y="544.0" text-anchor="middle" font-size="8" fill="#525b66">so fins don't buzz during cross-cut</text>
+<path d="M144 456 H162 M157 451 L163 456 L157 461" fill="none" stroke="#2f6f8f" stroke-width="2" stroke-linecap="round"/>
+<text x="218" y="381" text-anchor="middle" font-size="9.2" font-weight="700" fill="#1d2126">3b · Rip 4 halves</text>
+<text x="218" y="393" text-anchor="middle" font-size="8.3" fill="#525b66">(4 halves × 2 valley rips)</text>
+<rect x="171.0" y="404.0" width="28.5" height="44.0" fill="#e6f6f4" stroke="#2a9d8f" stroke-width="1.1"/>
+<rect x="199.5" y="404.0" width="37.1" height="44.0" fill="#f1ecf8" stroke="#7b5ea7" stroke-width="1.1"/>
+<rect x="236.5" y="404.0" width="28.5" height="44.0" fill="#e6f6f4" stroke="#2a9d8f" stroke-width="1.1"/>
+<line x1="171.7" y1="406.0" x2="171.7" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="177.9" y1="406.0" x2="177.9" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="184.0" y1="406.0" x2="184.0" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="190.2" y1="406.0" x2="190.2" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="196.4" y1="406.0" x2="196.4" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="202.6" y1="406.0" x2="202.6" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="208.7" y1="406.0" x2="208.7" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="214.9" y1="406.0" x2="214.9" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="221.1" y1="406.0" x2="221.1" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="227.3" y1="406.0" x2="227.3" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="233.4" y1="406.0" x2="233.4" y2="446.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="239.6" y1="406.0" x2="239.6" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="245.8" y1="406.0" x2="245.8" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="252.0" y1="406.0" x2="252.0" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="258.1" y1="406.0" x2="258.1" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="264.3" y1="406.0" x2="264.3" y2="446.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="199.5" y1="399.0" x2="199.5" y2="453.0" class="cut"/>
+<line x1="236.5" y1="399.0" x2="236.5" y2="453.0" class="cut"/>
+<rect x="171.0" y="464.0" width="28.5" height="44.0" fill="#e6f6f4" stroke="#2a9d8f" stroke-width="1.1"/>
+<rect x="199.5" y="464.0" width="37.1" height="44.0" fill="#f1ecf8" stroke="#7b5ea7" stroke-width="1.1"/>
+<rect x="236.5" y="464.0" width="28.5" height="44.0" fill="#e6f6f4" stroke="#2a9d8f" stroke-width="1.1"/>
+<line x1="171.7" y1="466.0" x2="171.7" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="177.9" y1="466.0" x2="177.9" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="184.0" y1="466.0" x2="184.0" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="190.2" y1="466.0" x2="190.2" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="196.4" y1="466.0" x2="196.4" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="202.6" y1="466.0" x2="202.6" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="208.7" y1="466.0" x2="208.7" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="214.9" y1="466.0" x2="214.9" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="221.1" y1="466.0" x2="221.1" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="227.3" y1="466.0" x2="227.3" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="233.4" y1="466.0" x2="233.4" y2="506.0" stroke="#a691c7" stroke-width="1.1"/>
+<line x1="239.6" y1="466.0" x2="239.6" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="245.8" y1="466.0" x2="245.8" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="252.0" y1="466.0" x2="252.0" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="258.1" y1="466.0" x2="258.1" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="264.3" y1="466.0" x2="264.3" y2="506.0" stroke="#63bdb2" stroke-width="1.1"/>
+<line x1="199.5" y1="459.0" x2="199.5" y2="513.0" class="cut"/>
+<line x1="236.5" y1="459.0" x2="236.5" y2="513.0" class="cut"/>
+<text x="218" y="523" text-anchor="middle" font-size="8.6" font-weight="700" fill="#1d2126">49.5 × 100.1 mm halves</text>
+<path d="M270 456 H286 M281 451 L287 456 L281 461" fill="none" stroke="#2f6f8f" stroke-width="2" stroke-linecap="round"/>
+
+<rect x="292" y="400" width="112" height="54" rx="5" fill="#e6f6f4" stroke="#2a9d8f" stroke-width="1.5"/>
+<circle cx="310" cy="427" r="11" fill="#2a9d8f"/>
+<text x="310" y="431" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">C</text>
+<text x="327" y="418" font-size="9.5" font-weight="700" fill="#1d2126">Pile C · 8 pcs</text>
+<text x="327" y="431" font-size="8.5" font-weight="600" fill="#1d7469">5-fin short</text>
+<text x="327" y="443" font-size="8.3" fill="#525b66">29.8 × 49.5 mm</text>
+
+<rect x="292" y="462" width="112" height="54" rx="5" fill="#f1ecf8" stroke="#7b5ea7" stroke-width="1.5"/>
+<circle cx="310" cy="489" r="11" fill="#7b5ea7"/>
+<text x="310" y="493" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">D</text>
+<text x="327" y="480" font-size="9.5" font-weight="700" fill="#1d2126">Pile D · 4 pcs</text>
+<text x="327" y="493" font-size="8.5" font-weight="600" fill="#5b4182">6-fin short</text>
+<text x="327" y="505" font-size="8.3" fill="#525b66">38.3 × 49.5 mm</text>
+
+<rect x="28" y="558" width="374" height="44" rx="4" fill="#edf7ed" stroke="#8fc792"/>
+<text x="215" y="576" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e5c21">Cut summary for ALL 6 tiles: 8 + 4 + 8 + 4 = 24 rays, ZERO leftover scrap!</text>
+<text x="215" y="592" text-anchor="middle" font-size="8.6" fill="#2c572e">Mark each piece on a corner or sort into 4 labeled cups (A, B, C, D) immediately.</text>
+
+
+<rect class="card" x="426" y="336" width="398" height="278" rx="6"/>
+<path d="M426 342 a6 6 0 0 1 6 -6 h386 a6 6 0 0 1 6 6 v20 h-398 z" class="hdr"/>
+<text x="436" y="354" class="htxt">STEP 4 · Deburr, mask base, paint matte black &amp; 20 mm tape</text>
+
+<!-- 4a Deburr -->
+<rect x="438" y="372" width="182" height="106" rx="5" fill="#f8fafc" stroke="#d5dde5"/>
+<text x="448" y="389" font-size="9.8" font-weight="700" fill="#2f6f8f">4a · File burrs flat</text>
+<rect x="458" y="405" width="90" height="8" fill="#b8d6ec" stroke="#2b7bb9"/>
+<polygon points="525,399 576,399 586,406 525,406" fill="#6c757d" stroke="#343a40"/>
+<path d="M526 396 L562 396" stroke="#d92d20" stroke-width="1.5"/>
+<text x="448" y="438" class="lbl">Run a flat file along every</text>
+<text x="448" y="451" class="lbl">sawn underside edge so no</text>
+<text x="448" y="464" class="lbl">ridge lifts off the thermal tape.</text>
+
+<!-- 4b Mask Bottom -->
+<rect x="630" y="372" width="182" height="106" rx="5" fill="#f8fafc" stroke="#d5dde5"/>
+<text x="640" y="389" font-size="9.8" font-weight="700" fill="#2f6f8f">4b · Mask bare bottoms FIRST</text>
+<rect x="665" y="402" width="110" height="16" fill="#d0d7de" stroke="#495057"/>
+<rect x="662" y="418" width="116" height="7" fill="#ffe066" stroke="#b58900" stroke-width="1"/>
+<text x="720" y="414" text-anchor="middle" font-size="7.5" fill="#495057">aluminum fins UP</text>
+<text x="720" y="438" text-anchor="middle" font-size="8.5" font-weight="700" fill="#9a6700">100% painter's tape on base!</text>
+<text x="640" y="454" class="lbl">Paint is an insulator — keep</text>
+<text x="640" y="467" class="lbl">all mounting faces bare Al.</text>
+
+<!-- 4c Spray Matte Black -->
+<rect x="438" y="488" width="182" height="114" rx="5" fill="#f8fafc" stroke="#d5dde5"/>
+<text x="448" y="505" font-size="9.8" font-weight="700" fill="#2f6f8f">4c · Paint matte black &amp; clean</text>
+<rect x="462" y="520" width="128" height="22" fill="#22262b" rx="2"/>
+<line x1="462" y1="544" x2="590" y2="544" stroke="#d0d7de" stroke-width="3.5"/>
+<text x="526" y="534" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">matte black fins (ε≈0.92)</text>
+<text x="448" y="562" class="lbl">Spray 2 light matte-black coats</text>
+<text x="448" y="575" class="lbl">from all angles down into valleys.</text>
+<text x="448" y="588" class="lbl">Let dry, peel masking, IPA-wipe.</text>
+
+<!-- 4d Apply 20 mm Tape -->
+<rect x="630" y="488" width="182" height="114" rx="5" fill="#f8fafc" stroke="#d5dde5"/>
+<text x="640" y="505" font-size="9.8" font-weight="700" fill="#2f6f8f">4d · Center 20 mm thermal tape</text>
+<!-- 5-fin profile + tape -->
+<rect x="650" y="518" width="54" height="10" fill="#2b7bb9"/>
+<rect x="659" y="528" width="36" height="5" fill="#2e90e8" stroke="#1b5ea3" stroke-width="0.7"/>
+<text x="677" y="544" text-anchor="middle" font-size="8.2" font-weight="700" fill="#2b7bb9">A/C (29.8): 67%</text>
+<!-- 6-fin profile + tape -->
+<rect x="724" y="518" width="70" height="10" fill="#d9822b"/>
+<rect x="741" y="528" width="36" height="5" fill="#2e90e8" stroke="#1b5ea3" stroke-width="0.7"/>
+<text x="759" y="544" text-anchor="middle" font-size="8.2" font-weight="700" fill="#b86512">B/D (38.3): 52%</text>
+<text x="640" y="563" class="lbl">1× centered 20 mm blue strip</text>
+<text x="640" y="576" class="lbl">per ray (~97 mm on A/B, ~46 mm</text>
+<text x="640" y="589" class="lbl">on C/D). Press firmly 30 s to pan.</text>
+</svg>

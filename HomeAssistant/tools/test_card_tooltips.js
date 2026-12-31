@@ -76,6 +76,7 @@ const READ_ONLY = {
   "router-console-card.js": [".pill", ".tile", ".plot"],
   "voltage-guard-console-card.js": [".tile-volt", ".tile-power", ".tile-state", ".gauge"],
   "air-purifier-console-card.js": [".pill", ".dial-card", ".tile", ".gauge-card", ".fcard", ".mwell"],
+  "living-light-console-card.js": [".pill", ".pad"],
 };
 
 /** Selectors that are in scope by the rules above but exempt by the standard. */
@@ -90,6 +91,7 @@ const EXEMPT = {
   "router-console-card.js": [],
   "voltage-guard-console-card.js": [],
   "air-purifier-console-card.js": [],
+  "living-light-console-card.js": [],
 };
 
 /**
@@ -296,6 +298,12 @@ const FIXTURES = {
       });
     });
     if (cfg.sun) out[cfg.sun] = S("above_horizon", { elevation: 25 });
+    if (cfg.weather) {
+      out[cfg.weather] = S("rainy", {
+        temperature: 3.5, temperature_unit: "°C", humidity: 86,
+        wind_speed: 13, wind_speed_unit: "km/h",
+      });
+    }
     // An outage: on battery with hours left, the LED strip stepped down and an
     // A/C plug cut by load shedding, so every outage tooltip is checked.
     const P = cfg.power;
@@ -317,6 +325,13 @@ const FIXTURES = {
       });
     }
     Object.assign(out, {
+      "light.living_room_ceiling_light": S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: 153,
+        color_temp_kelvin: 3200,
+      }),
+      "input_boolean.living_room_light_boost": S("off"),
       "input_boolean.freezer_voltage_protection": S("on"),
       "input_boolean.fridge_voltage_protection": S("on"),
       "input_number.freezer_stabilize_minutes": S("10"),
@@ -521,7 +536,7 @@ const TIP_SRC = fs.readFileSync(path.join(WWW, "card-tip.js"), "utf8");
 const TIP_VERSION = (TIP_SRC.match(/^export const VERSION = "([^"]+)";$/m) || [])[1];
 checked++;
 if (!TIP_VERSION) fail("card-tip.js", "VERSION", ["no `export const VERSION`"]);
-Object.values(FILES).forEach((f) => {
+Object.values(FILES).concat(["motion-console-card.js", "tv-console-card.js"]).forEach((f) => {
   const src = fs.readFileSync(path.join(WWW, f), "utf8");
   checked++;
   const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
@@ -530,6 +545,141 @@ Object.values(FILES).forEach((f) => {
   if (/function cardTip\(/.test(src)) fail(f, "cardTip", ["carries its own copy; import the shared one"]);
   if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(f, "cardTip", ["never started in the constructor"]);
 });
+
+/* Top-layer popover CSS overrides so UA [popover] styles never center or clip #card-tip. */
+{
+  const mustCss = [
+    ["inset: auto", /inset:\s*auto\s*;/],
+    ["margin: 0", /margin:\s*0\s*;/],
+    ["overflow: visible", /overflow:\s*visible\s*;/],
+    ["::backdrop", /#\$\{ID\}::backdrop\s*\{\s*display:\s*none\s*;\s*\}/],
+  ];
+  mustCss.forEach(([label, re]) => {
+    checked++;
+    if (!re.test(TIP_SRC)) fail("card-tip.js", "popover CSS", ["missing " + label]);
+  });
+}
+
+/* Popover top-layer lifecycle: promote on open/switch, stay steady on live updates, hide on disconnect. */
+{
+  const calls = [];
+  const body = new Element("body");
+  const head = new Element("head");
+  const timers = [];
+  const observers = [];
+  const addPopoverApi = (node) => {
+    node._mockPopOpen = false;
+    node.matches = (sel) => (sel === ":popover-open" ? node._mockPopOpen : false);
+    node.showPopover = () => {
+      calls.push(["show", node.getAttribute("popover"), node.style.display || ""]);
+      node._mockPopOpen = true;
+    };
+    node.hidePopover = () => {
+      calls.push(["hide", node.getAttribute("popover"), node.style.display || ""]);
+      node._mockPopOpen = false;
+    };
+    return node;
+  };
+  const doc = {
+    body,
+    head,
+    getElementById: (id) => body.querySelector("#" + id) || head.querySelector("#" + id),
+    addEventListener: () => {},
+    createElement: (t) => addPopoverApi(new Element(t)),
+    createElementNS: (_ns, t) => new Element(t),
+  };
+  const sb = {
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800 },
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {},
+    requestAnimationFrame: (fn) => fn(),
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; this.observing = false; this.observeCalls = 0; observers.push(this); }
+      observe() { this.observing = true; this.observeCalls++; }
+      disconnect() { this.observing = false; this.disconnected = true; }
+    },
+  };
+  vm.createContext(sb);
+  vm.runInContext(TIP_SRC.replace(/^export /gm, "") + "\nthis.cardTip = cardTip;", sb);
+
+  const mkHost = (tip1, tip2) => {
+    const host = new Element("x-card");
+    host.isConnected = true;
+    const root = new Element("shadow-root");
+    const t1 = new Element("div");
+    t1.setAttribute("data-tip", tip1);
+    root.appendChild(t1);
+    let t2 = null;
+    if (tip2) {
+      t2 = new Element("div");
+      t2.setAttribute("data-tip", tip2);
+      root.appendChild(t2);
+    }
+    let hit = t1;
+    root.elementFromPoint = () => hit;
+    const ctl = sb.cardTip(host, root);
+    const mo = observers[observers.length - 1];
+    return { host, root, t1, t2, setHit: (n) => { hit = n; }, ctl, mo };
+  };
+
+  const c1 = mkHost("A — 1\nDesc\nE.g. x", "B — 2\nDesc\nE.g. y");
+  const c2 = mkHost("C — 3\nDesc\nE.g. z");
+  checked++;
+  if (c1.mo.observeCalls !== 0 || c2.mo.observeCalls !== 0) {
+    fail("card-tip.js", "lazy MutationObserver", ["expected 0 observe() calls before open, got " + JSON.stringify([c1.mo.observeCalls, c2.mo.observeCalls])]);
+  }
+
+  // 1. Open on c1.t1
+  (c1.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 10, clientY: 10 }));
+  if (timers.length) timers.pop()();
+  const tipBox = doc.getElementById("card-tip");
+  checked++;
+  if (!c1.mo.observing || c1.mo.observeCalls !== 1) {
+    fail("card-tip.js", "lazy MutationObserver open", ["expected mo.observe() once when tooltip opens"]);
+  }
+  checked++;
+  if (!tipBox || tipBox.getAttribute("popover") !== "manual") {
+    fail("card-tip.js", "popover attr", ["expected popover=\"manual\" on #card-tip"]);
+  }
+  checked++;
+  if (!tipBox || !tipBox._mockPopOpen || tipBox.style.display !== "flex"
+      || calls.length !== 1 || calls[0][0] !== "show" || calls[0][1] !== "manual") {
+    fail("card-tip.js", "popover open", ["expected one showPopover() call and display=flex, got " + JSON.stringify(calls)]);
+  }
+
+  // 2. Live DOM update on the same element must not churn hide/show
+  c1.t1.setAttribute("data-tip", "A — 2\nDesc\nE.g. x");
+  c1.mo.cb();
+  checked++;
+  if (calls.length !== 1 || tipBox.getAttribute("data-text") !== "A — 2\nDesc\nE.g. x" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover live update", ["expected no extra hide/show on same element, got " + JSON.stringify(calls)]);
+  }
+
+  // 3. Switching to another target element re-promotes via hide then show
+  c1.setHit(c1.t2);
+  (c1.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 20, clientY: 20 }));
+  checked++;
+  if (calls.length !== 3 || calls[1][0] !== "hide" || calls[2][0] !== "show" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover switch element", ["expected hide then show on target switch, got " + JSON.stringify(calls)]);
+  }
+
+  // 4. Switching to a second card host (e.g. inside a modal) re-promotes via hide then show
+  (c2.host._listeners.pointermove || []).forEach((fn) => fn({ pointerType: "mouse", clientX: 30, clientY: 30 }));
+  if (timers.length) timers.pop()();
+  checked++;
+  if (calls.length !== 5 || calls[3][0] !== "hide" || calls[4][0] !== "show"
+      || tipBox.getAttribute("data-text") !== "C — 3\nDesc\nE.g. z" || !tipBox._mockPopOpen) {
+    fail("card-tip.js", "popover switch host", ["expected hide then show on host switch, got " + JSON.stringify(calls)]);
+  }
+
+  // 5. disconnect() hides the popover and leaves :popover-open false
+  c2.ctl.disconnect();
+  checked++;
+  if (calls.length !== 6 || calls[5][0] !== "hide" || tipBox._mockPopOpen || tipBox.style.display !== "none" || !c2.mo.disconnected || c2.mo.observing) {
+    fail("card-tip.js", "popover disconnect", ["expected hidePopover() and display=none, got " + JSON.stringify({ calls, popOpen: tipBox._mockPopOpen, display: tipBox.style.display })]);
+  }
+}
 
 /* The parser that turns a data-tip string into the design's parts. */
 {
@@ -848,6 +998,80 @@ hoverSurvivesUpdate("load-shedding-card.js", cfgOf("load-shedding-card.js"),
 
   hoverSurvivesUpdate(vf, { device: "freezer" }, vgStates("idle", "on"), ".tile-volt",
     { "sensor.freezer_plug_voltage": S("215", { unit_of_measurement: "V" }) });
+}
+
+// Validate modal-only living-light-console-card.js (module version, HELP map, all states, hover patch).
+{
+  const lf = "living-light-console-card.js";
+  const src = fs.readFileSync(path.join(WWW, lf), "utf8");
+  checked++;
+  const m = src.match(/^import \{ cardTip \} from "\.\/card-tip\.js\?v=([^"]+)";$/m);
+  if (!m) fail(lf, "cardTip", ["does not import cardTip from ./card-tip.js"]);
+  else if (m[1] !== TIP_VERSION) fail(lf, "cardTip", ["imports card-tip.js?v=" + m[1] + ", but its VERSION is " + TIP_VERSION]);
+  if (/function cardTip\(/.test(src)) fail(lf, "cardTip", ["carries its own copy; import the shared one"]);
+  if (src.indexOf("cardTip(this, this.shadowRoot);") < 0) fail(lf, "cardTip", ["never started in the constructor"]);
+
+  const llStates = (onState, pct, kelvin, boost, preset) => ({
+    "light.living_room_ceiling_light": onState
+      ? S("on", {
+        supported_color_modes: ["color_temp", "xy"],
+        color_mode: "color_temp",
+        brightness: Math.round((pct / 100) * 255),
+        color_temp_kelvin: kelvin,
+      })
+      : S("off", { supported_color_modes: ["color_temp", "xy"] }),
+    "input_boolean.living_room_light_boost": S(boost),
+    "input_select.living_room_light_preset": S(preset, {
+      options: ["Night", "Relax", "Normal", "Work", "Max", "Custom"],
+    }),
+  });
+  const llCfg = {
+    entity: "light.living_room_ceiling_light",
+    boost_entity: "input_boolean.living_room_light_boost",
+    preset_entity: "input_select.living_room_light_preset",
+    preset_script: "living_room_light_apply_preset",
+    cap_pct: 60,
+  };
+
+  const L = loadCard(lf);
+  checkHelp(lf, L);
+  const scenarios = [
+    ["off", llCfg, llStates(false, 0, 3200, "off", "Normal")],
+    ["on-capped-normal", llCfg, llStates(true, 60, 3200, "off", "Normal")],
+    ["on-boost-max", llCfg, llStates(true, 100, 4000, "on", "Max")],
+  ];
+  scenarios.forEach(([label, cfg, stMap]) => {
+    const SL = loadCard(lf);
+    const card = new SL.Card();
+    card.setConfig(cfg);
+    const states = house(stMap);
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    const root = card.shadowRoot;
+    root.querySelectorAll("[title], title").forEach((el) => {
+      fail(lf + "#" + label, describe(el), ["a native title: it closes on every update, use data-tip"]);
+    });
+    const els = inScope(root, lf);
+    const first = new Map();
+    els.forEach((el) => {
+      checked++;
+      const t = tipOf(el);
+      first.set(el, t);
+      const p = tipProblems(t);
+      if (p.length) fail(lf + "#" + label, describe(el), p);
+    });
+    card.hass = mkHass(states);
+    SL.flushTimers();
+    inScope(root, lf).forEach((el) => {
+      if (!first.has(el)) return;
+      const t = tipOf(el);
+      if (t !== first.get(el)) fail(lf + "#" + label, describe(el), ["tooltip changed on re-patch: " + JSON.stringify(t)]);
+    });
+    card.disconnectedCallback();
+  });
+
+  hoverSurvivesUpdate(lf, llCfg, llStates(true, 60, 3200, "off", "Normal"), ".pill",
+    { "light.living_room_ceiling_light": S("on", { color_mode: "color_temp", brightness: 77, color_temp_kelvin: 2700 }) });
 }
 
 if (failures.length) {

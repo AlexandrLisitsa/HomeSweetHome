@@ -1,15 +1,16 @@
 # ---------------------------------------------------------------------------
-# Bambu Lab P2S: print done / plate cool / failed / HMS error, to the
+# Bambu Lab P2S: print done / plate cool / paused / failed / HMS error, to the
 # household's phones
 #
 # The printer comes in through ha-bambulab (greghesp/ha-bambulab, installed
 # from the Marketplace), a config entry: none of its entities are defined in
 # this repo. The device is "P2S" and every entity id starts with p2s_.
 #
-# Each alert carries the job's cover image (the sliced plate), fetched by the
-# companion app through HA's image proxy. They share one tag, so a "failed"
-# or "plate cool" replaces the "done" of the same job on the phone instead of
-# stacking.
+# Print alerts prefer image.p2s_print_snapshot (a real camera still refreshed
+# during printing in ha-bambulab v3.0.1+) when it is fresh for the current job,
+# falling back to image.p2s_cover_image (the sliced plate) fetched through HA's
+# image proxy. Done, plate cool, paused and failed share one tag, so each
+# replaces the last of the same job on the phone instead of stacking.
 #
 # The from: lists keep a restart from firing them: after a restart the status
 # comes back from unknown/offline straight to finish or failed, which is a
@@ -270,14 +271,34 @@ automation:
         data:
           title: '🖨️ Print done'
           message: >-
-            {% set task = states('sensor.p2s_task_name') %}
-            {% set weight = states('sensor.p2s_print_weight') %}
+            {%- set task = states('sensor.p2s_task_name') -%}
+            {%- set weight = states('sensor.p2s_print_weight') -%}
+            {%- set el_raw = states('sensor.p2s_print_elapsed_time') -%}
+            {%- set el_unit = state_attr('sensor.p2s_print_elapsed_time', 'unit_of_measurement') -%}
+            {%- set ns = namespace(parts=[]) -%}
+            {%- if is_number(weight) and weight | float > 0 -%}
+              {%- set ns.parts = ns.parts + [weight | float | round(0) | int ~ ' g'] -%}
+            {%- endif -%}
+            {%- if is_number(el_raw) -%}
+              {%- set mins = (el_raw | float * (1 if el_unit in ['min', 'minutes'] else 60)) | round(0) | int -%}
+              {%- if mins > 0 -%}
+                {%- set dur = (mins // 60 ~ ' h ' ~ '%02d' | format(mins % 60) ~ ' min') if mins >= 60 else (mins ~ ' min') -%}
+                {%- set ns.parts = ns.parts + [dur] -%}
+              {%- endif -%}
+            {%- endif -%}
             {{ task if task not in ['unknown', 'unavailable', ''] else 'The print' }} is ready on the P2S
-            {%- if is_number(weight) and weight | float > 0 %} ({{ weight | float | round(0) | int }} g){% endif %}.
+            {%- if ns.parts %} ({{ ns.parts | join(' · ') }}){% endif %}.
           data:
             channel: 3D printer
             tag: p2s_print
-            image: /api/image_proxy/image.p2s_cover_image
+            image: >-
+              {%- set s_ts = as_timestamp(states('image.p2s_print_snapshot'), 0) -%}
+              {%- set start_ts = as_timestamp(states('sensor.p2s_start_time'), 0) -%}
+              {%- if s_ts > 0 and (s_ts >= start_ts - 60 if start_ts > 0 else (as_timestamp(now()) - s_ts) <= 600) -%}
+                /api/image_proxy/image.p2s_print_snapshot
+              {%- else -%}
+                /api/image_proxy/image.p2s_cover_image
+              {%- endif -%}
 
   # Prints come off the plate cleanly once it has cooled: the plastic shrinks
   # off the PEI by itself. 40 °C suits every filament (PLA, PETG, ABS), so the
@@ -311,7 +332,49 @@ automation:
           data:
             channel: 3D printer
             tag: p2s_print
-            image: /api/image_proxy/image.p2s_cover_image
+            image: >-
+              {%- set s_ts = as_timestamp(states('image.p2s_print_snapshot'), 0) -%}
+              {%- set start_ts = as_timestamp(states('sensor.p2s_start_time'), 0) -%}
+              {%- if s_ts > 0 and (s_ts >= start_ts - 60 if start_ts > 0 else (as_timestamp(now()) - s_ts) <= 4200) -%}
+                /api/image_proxy/image.p2s_print_snapshot
+              {%- else -%}
+                /api/image_proxy/image.p2s_cover_image
+              {%- endif -%}
+
+  - id: p2s_print_paused
+    alias: '3D printer: print paused'
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.p2s_print_status
+        from: running
+        to: pause
+        for:
+          seconds: 5
+    action:
+      - service: notify.household
+        data:
+          title: '⏸️ Print paused'
+          message: >-
+            {%- set task = states('sensor.p2s_task_name') -%}
+            {%- set layer = states('sensor.p2s_current_layer') -%}
+            {%- set total = states('sensor.p2s_total_layer_count') -%}
+            {%- set stage = states('sensor.p2s_current_stage') -%}
+            {%- set st_clean = (stage[7:] if stage.startswith('paused_') else stage) | replace('_', ' ') | trim -%}
+            {{ task if task not in ['unknown', 'unavailable', ''] else 'The print' }} paused on the P2S
+            {%- if is_number(total) and total | float > 0 %} at layer {{ layer | int(0) }} / {{ total | int }}{% endif -%}
+            {%- if stage not in ['unknown', 'unavailable', '', 'idle', 'printing'] and st_clean %} ({{ st_clean }}){% endif %}.
+          data:
+            channel: 3D printer
+            tag: p2s_print
+            image: >-
+              {%- set s_ts = as_timestamp(states('image.p2s_print_snapshot'), 0) -%}
+              {%- set start_ts = as_timestamp(states('sensor.p2s_start_time'), 0) -%}
+              {%- if s_ts > 0 and (s_ts >= start_ts - 60 if start_ts > 0 else (as_timestamp(now()) - s_ts) <= 600) -%}
+                /api/image_proxy/image.p2s_print_snapshot
+              {%- else -%}
+                /api/image_proxy/image.p2s_cover_image
+              {%- endif -%}
 
   - id: p2s_print_failed
     alias: '3D printer: print failed'
@@ -326,18 +389,36 @@ automation:
         data:
           title: '🖨️ Print failed'
           message: >-
-            {% set task = states('sensor.p2s_task_name') %}
-            {% set err = state_attr('binary_sensor.p2s_print_error', 'error') %}
+            {%- set task = states('sensor.p2s_task_name') -%}
+            {%- set err = state_attr('binary_sensor.p2s_print_error', 'error') -%}
+            {%- set code = state_attr('binary_sensor.p2s_print_error', 'code') -%}
+            {%- set el_raw = states('sensor.p2s_print_elapsed_time') -%}
+            {%- set el_unit = state_attr('sensor.p2s_print_elapsed_time', 'unit_of_measurement') -%}
+            {%- set ns = namespace(dur='') -%}
+            {%- if is_number(el_raw) -%}
+              {%- set mins = (el_raw | float * (1 if el_unit in ['min', 'minutes'] else 60)) | round(0) | int -%}
+              {%- if mins > 0 -%}
+                {%- set ns.dur = (mins // 60 ~ ' h ' ~ '%02d' | format(mins % 60) ~ ' min') if mins >= 60 else (mins ~ ' min') -%}
+              {%- endif -%}
+            {%- endif -%}
             {{ task if task not in ['unknown', 'unavailable', ''] else 'The print' }} stopped on the P2S
-            {%- if err %}: {{ err | string | truncate(300) }}{% else %}.{% endif %}
+            {%- if ns.dur %} after {{ ns.dur }}{% endif %}
+            {%- if err %}: {{ err | string | truncate(300) }}{% if code and (code | string) not in (err | string) %} ({{ code }}){% endif %}{% elif code %} ({{ code }}).{% else %}.{% endif %}
           data:
             channel: 3D printer
             tag: p2s_print
-            image: /api/image_proxy/image.p2s_cover_image
+            image: >-
+              {%- set s_ts = as_timestamp(states('image.p2s_print_snapshot'), 0) -%}
+              {%- set start_ts = as_timestamp(states('sensor.p2s_start_time'), 0) -%}
+              {%- if s_ts > 0 and (s_ts >= start_ts - 60 if start_ts > 0 else (as_timestamp(now()) - s_ts) <= 600) -%}
+                /api/image_proxy/image.p2s_print_snapshot
+              {%- else -%}
+                /api/image_proxy/image.p2s_cover_image
+              {%- endif -%}
 
   # HMS is the printer's health system: clogs, AMS feed problems, a door
   # open mid-print, a fan that stopped. The attributes are numbered from 1:
-  # "1-Error", "1-Severity", ... and "Count".
+  # "1-Error", "1-Severity", "1-Code", "1-Wiki" and "Count".
   - id: p2s_hms_error
     alias: '3D printer: HMS error'
     mode: single
@@ -347,18 +428,93 @@ automation:
         from: 'off'
         to: 'on'
     action:
-      - service: notify.household
-        data:
-          title: '🖨️ P2S needs attention'
-          message: >-
-            {% set a = trigger.to_state.attributes %}
-            {% set n = a.get('Count', 0) | int(0) %}
-            {% set ns = namespace(lines=[]) %}
-            {% for i in range(1, n + 1) %}
-              {% set ns.lines = ns.lines + [(a.get(i ~ '-Severity', '') | string | capitalize)
-                                            ~ ': ' ~ a.get(i ~ '-Error', '')] %}
-            {% endfor %}
-            {{ ns.lines | join('\n') if ns.lines else 'The printer reported a problem. Check its screen.' }}
-          data:
-            channel: 3D printer
-            tag: p2s_hms
+      - variables:
+          hms: >-
+            {%- set a = trigger.to_state.attributes -%}
+            {%- set n = a.get('Count', 0) | int(0) -%}
+            {%- set ranks = {'fatal': 0, 'serious': 1, 'common': 2, 'info': 3} -%}
+            {%- set ns = namespace(items=[]) -%}
+            {%- for i in range(1, n + 1) -%}
+              {%- set err = (a.get(i ~ '-Error') or '') | string | trim -%}
+              {%- if err -%}
+                {%- set sev_raw = (a.get(i ~ '-Severity') or '') | string | trim -%}
+                {%- set sev = sev_raw | lower -%}
+                {%- set code = (a.get(i ~ '-Code') or '') | string | trim -%}
+                {%- set raw_wiki = (a.get(i ~ '-Wiki') or '') | string | trim -%}
+                {%- set wiki_ok = raw_wiki.startswith('https://') or raw_wiki.startswith('http://') -%}
+                {%- set label = (sev_raw | capitalize) if sev_raw else 'Notice' -%}
+                {%- set line = label ~ (' [' ~ code ~ ']' if code else '') ~ ': ' ~ err -%}
+                {%- set ns.items = ns.items + [{
+                  'rank': ranks.get(sev, 4),
+                  'line': line,
+                  'wiki': raw_wiki if wiki_ok else ''
+                }] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.items | sort(attribute='rank') }}
+          body: >-
+            {{ (hms | map(attribute='line') | join('\n')) if hms
+               else 'The printer reported a problem. Check its screen.' }}
+          wiki: >-
+            {%- set urls = hms | selectattr('wiki', 'ne', '') | map(attribute='wiki') | list -%}
+            {{ urls[0] if urls else '' }}
+          snap: >-
+            {%- set s_ts = as_timestamp(states('image.p2s_print_snapshot'), 0) -%}
+            {%- set st = states('sensor.p2s_print_status') -%}
+            {%- set start_ts = as_timestamp(states('sensor.p2s_start_time'), 0) -%}
+            {%- if s_ts > 0 and st in ['prepare', 'running', 'pause', 'failed']
+                   and (s_ts >= start_ts - 60 if start_ts > 0 else (as_timestamp(now()) - s_ts) <= 600) -%}
+              /api/image_proxy/image.p2s_print_snapshot
+            {%- endif -%}
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ wiki != '' and snap != '' }}"
+            sequence:
+              - service: notify.household
+                data:
+                  title: '🖨️ P2S needs attention'
+                  message: "{{ body }}"
+                  data:
+                    channel: 3D printer
+                    tag: p2s_hms
+                    image: "{{ snap }}"
+                    actions:
+                      - action: URI
+                        title: Open Wiki
+                        uri: "{{ wiki }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ wiki != '' }}"
+            sequence:
+              - service: notify.household
+                data:
+                  title: '🖨️ P2S needs attention'
+                  message: "{{ body }}"
+                  data:
+                    channel: 3D printer
+                    tag: p2s_hms
+                    actions:
+                      - action: URI
+                        title: Open Wiki
+                        uri: "{{ wiki }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ snap != '' }}"
+            sequence:
+              - service: notify.household
+                data:
+                  title: '🖨️ P2S needs attention'
+                  message: "{{ body }}"
+                  data:
+                    channel: 3D printer
+                    tag: p2s_hms
+                    image: "{{ snap }}"
+        default:
+          - service: notify.household
+            data:
+              title: '🖨️ P2S needs attention'
+              message: "{{ body }}"
+              data:
+                channel: 3D printer
+                tag: p2s_hms

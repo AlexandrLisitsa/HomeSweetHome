@@ -337,7 +337,7 @@ async function inverterSuite() {
     eq("title escaped default", r.c.shadowRoot.querySelector(".title").textContent, "Power Station");
     // The CSS gates the pulse on BOTH classes; the patch only sets `live`.
     const css = r.c.shadowRoot.querySelector("style").textContent;
-    check("pulse needs .on AND .live", css.indexOf(".chip.on.live {") >= 0);
+    check("pulse needs .on AND .live", css.indexOf(".chip.on.live::after {") >= 0);
     check("dimmed adaptive icon is styled", css.indexOf(".chip .dw.i.dis {") >= 0);
     check("a lit icon takes its own colour", css.indexOf(".chip .dw.i.on ha-icon { color: var(--dc);") >= 0);
     check("the chip's main icon pulses when it has no dot", css.indexOf(".chip.on.live.nodot .ic ha-icon { animation: pmpulse") >= 0);

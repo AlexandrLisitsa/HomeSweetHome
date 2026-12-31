@@ -1,0 +1,132 @@
+{
+  "title": "Curtain Hooks (29.8 mm, for 2 mm Printed Rings, PETG)",
+  "model_stem": "curtain_hooks",
+  "project_out": "CurtainHooks-P2S-PETG.3mf",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "bed_type": "Textured PEI Plate",
+  "process": "0.16mm High Quality @BBL P2S",
+  "filaments": [
+    {
+      "profile": "Bambu PETG Basic @BBL P2S 0.4 nozzle",
+      "colour": "#FFFFFF",
+      "overrides": {
+        "nozzle_temperature": "250",
+        "nozzle_temperature_initial_layer": "245",
+        "textured_plate_temp": "70",
+        "textured_plate_temp_initial_layer": "70",
+        "filament_max_volumetric_speed": "12",
+        "filament_flow_ratio": "0.95"
+      }
+    }
+  ],
+  "process_overrides": {
+    "layer_height": "0.16",
+    "initial_layer_print_height": "0.2",
+    "wall_generator": "arachne",
+    "wall_loops": "4",
+    "line_width": "0.42",
+    "outer_wall_line_width": "0.42",
+    "inner_wall_line_width": "0.42",
+    "top_surface_line_width": "0.42",
+    "internal_solid_infill_line_width": "0.42",
+    "initial_layer_line_width": "0.45",
+    "initial_layer_infill_line_width": "0.45",
+    "elefant_foot_compensation": "0.15",
+    "sparse_infill_density": "25%",
+    "sparse_infill_pattern": "gyroid",
+    "top_shell_layers": "5",
+    "top_shell_thickness": "0.8",
+    "bottom_shell_layers": "5",
+    "bottom_shell_thickness": "0.8",
+    "outer_wall_speed": "120",
+    "seam_position": "aligned",
+    "enable_arc_fitting": "1",
+    "enable_support": "0",
+    "brim_type": "no_brim"
+  },
+  "parts": {
+    "hook": {
+      "preserve_bed_xy": false,
+      "extruder": 1
+    }
+  },
+  "project_plates": [
+    {
+      "name": "1 Test - 2 hooks (print first)",
+      "items": [
+        { "part": "hook", "bed_xy": [116, 128] },
+        { "part": "hook", "bed_xy": [140, 128] }
+      ]
+    },
+    {
+      "name": "2 Set of 20 hooks (PETG)",
+      "items": [
+        { "part": "hook", "bed_xy": [80, 71] },
+        { "part": "hook", "bed_xy": [104, 71] },
+        { "part": "hook", "bed_xy": [128, 71] },
+        { "part": "hook", "bed_xy": [152, 71] },
+        { "part": "hook", "bed_xy": [176, 71] },
+        { "part": "hook", "bed_xy": [80, 109] },
+        { "part": "hook", "bed_xy": [104, 109] },
+        { "part": "hook", "bed_xy": [128, 109] },
+        { "part": "hook", "bed_xy": [152, 109] },
+        { "part": "hook", "bed_xy": [176, 109] },
+        { "part": "hook", "bed_xy": [80, 147] },
+        { "part": "hook", "bed_xy": [104, 147] },
+        { "part": "hook", "bed_xy": [128, 147] },
+        { "part": "hook", "bed_xy": [152, 147] },
+        { "part": "hook", "bed_xy": [176, 147] },
+        { "part": "hook", "bed_xy": [80, 185] },
+        { "part": "hook", "bed_xy": [104, 185] },
+        { "part": "hook", "bed_xy": [128, 185] },
+        { "part": "hook", "bed_xy": [152, 185] },
+        { "part": "hook", "bed_xy": [176, 185] }
+      ]
+    },
+    {
+      "name": "3 Set of 40 hooks (PETG)",
+      "items": [
+        { "part": "hook", "bed_xy": [44, 52] },
+        { "part": "hook", "bed_xy": [68, 52] },
+        { "part": "hook", "bed_xy": [92, 52] },
+        { "part": "hook", "bed_xy": [116, 52] },
+        { "part": "hook", "bed_xy": [140, 52] },
+        { "part": "hook", "bed_xy": [164, 52] },
+        { "part": "hook", "bed_xy": [188, 52] },
+        { "part": "hook", "bed_xy": [212, 52] },
+        { "part": "hook", "bed_xy": [44, 90] },
+        { "part": "hook", "bed_xy": [68, 90] },
+        { "part": "hook", "bed_xy": [92, 90] },
+        { "part": "hook", "bed_xy": [116, 90] },
+        { "part": "hook", "bed_xy": [140, 90] },
+        { "part": "hook", "bed_xy": [164, 90] },
+        { "part": "hook", "bed_xy": [188, 90] },
+        { "part": "hook", "bed_xy": [212, 90] },
+        { "part": "hook", "bed_xy": [44, 128] },
+        { "part": "hook", "bed_xy": [68, 128] },
+        { "part": "hook", "bed_xy": [92, 128] },
+        { "part": "hook", "bed_xy": [116, 128] },
+        { "part": "hook", "bed_xy": [140, 128] },
+        { "part": "hook", "bed_xy": [164, 128] },
+        { "part": "hook", "bed_xy": [188, 128] },
+        { "part": "hook", "bed_xy": [212, 128] },
+        { "part": "hook", "bed_xy": [44, 166] },
+        { "part": "hook", "bed_xy": [68, 166] },
+        { "part": "hook", "bed_xy": [92, 166] },
+        { "part": "hook", "bed_xy": [116, 166] },
+        { "part": "hook", "bed_xy": [140, 166] },
+        { "part": "hook", "bed_xy": [164, 166] },
+        { "part": "hook", "bed_xy": [188, 166] },
+        { "part": "hook", "bed_xy": [212, 166] },
+        { "part": "hook", "bed_xy": [44, 204] },
+        { "part": "hook", "bed_xy": [68, 204] },
+        { "part": "hook", "bed_xy": [92, 204] },
+        { "part": "hook", "bed_xy": [116, 204] },
+        { "part": "hook", "bed_xy": [140, 204] },
+        { "part": "hook", "bed_xy": [164, 204] },
+        { "part": "hook", "bed_xy": [188, 204] },
+        { "part": "hook", "bed_xy": [212, 204] }
+      ]
+    }
+  ]
+}

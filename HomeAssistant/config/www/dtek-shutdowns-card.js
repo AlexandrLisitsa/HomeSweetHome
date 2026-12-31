@@ -44,9 +44,10 @@
  */
 
 const CARD = "dtek-shutdowns-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { CARD_MODAL_CSS, renderCardModalShell, syncModalDialog } from "./card-modal.js?v=1.0.1";
 
-const VERSION = "2.20.5";
+const VERSION = "2.21.3";
 
 const MAP_CACHE = { url: null, data: null, busy: false, failed: false };
 
@@ -1221,7 +1222,8 @@ class DtekShutdownsCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     installFonts();
     this._fingerprint = null;
     this._timer = null;
@@ -1563,10 +1565,21 @@ class DtekShutdownsCard extends HTMLElement {
     if (this._config) this._render();
   }
 
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused && this._lcModalDn === null;
+    if (want) {
+      // The "now" ring and the countdown move on their own. Nothing else does,
+      // so 30s is enough to keep the minute in the fingerprint honest.
+      if (!this._timer) this._timer = window.setInterval(() => { if (!this._paused && this._lcModalDn === null) this._render(); }, 30000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
   connectedCallback() {
-    // The "now" ring and the countdown move on their own. Nothing else does,
-    // so 30s is enough to keep the minute in the fingerprint honest.
-    if (!this._timer) this._timer = window.setInterval(() => this._render(), 30000);
+    if (this._tipCtl) this._tipCtl.connect();
+    this._syncTimer();
     if (!this._seen && window.IntersectionObserver) {
       this._seen = new window.IntersectionObserver((entries) => {
         this._offscreen = !entries[entries.length - 1].isIntersecting;
@@ -1582,11 +1595,16 @@ class DtekShutdownsCard extends HTMLElement {
     if (typeof window.addEventListener === "function") {
       window.addEventListener("scroll", this._onDocScroll, { capture: true, passive: true });
     }
+    if (this._hass && this._config) this._render();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewSaveT) window.clearTimeout(this._viewSaveT);
+    this._viewSaveT = null;
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._seen) this._seen.disconnect();
     if (typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisibility);
@@ -1614,6 +1632,7 @@ class DtekShutdownsCard extends HTMLElement {
     } else {
       this.removeAttribute("paused");
     }
+    this._syncTimer();
     if (!paused) this._render();
   }
 
@@ -1671,6 +1690,7 @@ class DtekShutdownsCard extends HTMLElement {
       if (prevBase !== url) MAP_CACHE.data = null;
       MAP_CACHE.failed = false;
     }
+    if (this._paused || this.isConnected === false) return MAP_CACHE.data;
     if (MAP_CACHE.busy || MAP_CACHE.failed) return MAP_CACHE.data;
     if (typeof fetch !== "function" || typeof window === "undefined"
         || !window.location || !/^https?:/.test(window.location.protocol || "")) {
@@ -1678,11 +1698,13 @@ class DtekShutdownsCard extends HTMLElement {
     }
     MAP_CACHE.busy = true;
     const sep = url.indexOf("?") >= 0 ? "&" : "?";
+    const gen = this._gen;
     fetch(url + sep + "v=" + encodeURIComponent(ver))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
       .then((data) => {
         MAP_CACHE.data = data;
         MAP_CACHE.busy = false;
+        if (gen !== this._gen || this.isConnected === false) return;
         this._fingerprint = null;
         this._render();
       })
@@ -1750,7 +1772,7 @@ class DtekShutdownsCard extends HTMLElement {
     const blocks = this._config.blocks;
     if (blocks.indexOf("week") < 0 && blocks.indexOf("days") < 0) return false;
     if (!this._lightObj()) return false;
-    if (this._paused || this._lightBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
+    if (this._paused || this.isConnected === false || this._lightBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
     const l = this._light;
     return !l || l.day !== now.toDateString() || l.hour !== now.getHours()
       || (l.failed && now.getTime() - l.at > HISTORY_TTL);
@@ -1763,6 +1785,7 @@ class DtekShutdownsCard extends HTMLElement {
    */
   async _loadLight(now) {
     this._lightBusy = true;
+    const gen = this._gen;
     const id = this._config.light_entity;
     let days = {};
     let spans = {};
@@ -1785,11 +1808,12 @@ class DtekShutdownsCard extends HTMLElement {
     } catch (err) {
       failed = true;
     }
+    this._lightBusy = false;
+    if (gen !== this._gen || this.isConnected === false) return;
     this._light = {
       day: now.toDateString(), hour: now.getHours(), at: Date.now(),
       days, spans, hourFracs, firstDay, failed,
     };
-    this._lightBusy = false;
     this._render();
   }
 
@@ -1895,7 +1919,7 @@ class DtekShutdownsCard extends HTMLElement {
    */
   _wantHistory(now) {
     if (this._config.blocks.indexOf("timeline") < 0) return false;
-    if (this._paused || this._histBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
+    if (this._paused || this.isConnected === false || this._histBusy || !this._hass || typeof this._hass.callWS !== "function") return false;
     const h = this._hist;
     const key = this._timelineEntities().map((id) => this._state(id)).join("|");
     return !h || h.day !== now.toDateString() || h.key !== key || now.getTime() - h.at > HISTORY_TTL;
@@ -1904,6 +1928,7 @@ class DtekShutdownsCard extends HTMLElement {
   /** One recorder request for the four entities since midnight; redraws when it answers. */
   async _loadHistory(now) {
     this._histBusy = true;
+    const gen = this._gen;
     const ids = this._timelineEntities();
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const key = ids.map((id) => this._state(id)).join("|");
@@ -1926,8 +1951,9 @@ class DtekShutdownsCard extends HTMLElement {
       note = "History is unavailable" + (err && err.message ? " (" + err.message + ")" : "")
         + ", so only the schedule is drawn.";
     }
-    this._hist = { day: now.toDateString(), key, at: Date.now(), spans, note };
     this._histBusy = false;
+    if (gen !== this._gen || this.isConnected === false) return;
+    this._hist = { day: now.toDateString(), key, at: Date.now(), spans, note };
     this._render();
   }
 
@@ -1935,7 +1961,7 @@ class DtekShutdownsCard extends HTMLElement {
     if (this._shell) return this._shell;
     this.shadowRoot.innerHTML = "<style>" + STYLE + "</style>"
       + '<div class="wrap"></div>'
-      + '<div class="lc-modal-backdrop" hidden></div>'
+      + '<dialog class="cm-dialog lc-modal-backdrop" hidden></dialog>'
       + '<div class="map-hcard" hidden></div>';
     this._shell = {
       wrap: this.shadowRoot.querySelector(".wrap"),
@@ -1948,22 +1974,66 @@ class DtekShutdownsCard extends HTMLElement {
     return this._shell;
   }
 
+  _watchedIds() {
+    const cfg = this._config;
+    return [cfg.entity, cfg.grid_entity, cfg.unscheduled_entity, cfg.stale_entity,
+      cfg.outage_entity, cfg.scheduled_entity, cfg.emergency_entity, cfg.light_entity,
+      cfg.debug_state_entity, cfg.debug_banner_entity, cfg.map_refresh_entity].filter(Boolean);
+  }
+
+  _refsUnchanged(ids, meta) {
+    const prev = this._lastRefs;
+    if (!prev || this._lastMeta !== meta || prev.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._stateObj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _captureRefs(ids, meta) {
+    this._lastMeta = meta;
+    this._lastRefs = ids.map((id) => {
+      const st = this._stateObj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _render() {
     if (!this._hass || !this._config) return;
-    if (this._lcDragging || this._lcModalDn !== null) {
+    if (this._paused || this._lcDragging || this._lcModalDn !== null) {
       this._lcDeferredRender = true;
       return;
     }
     const now = new Date();
     if (this._wantHistory(now)) this._loadHistory(now);
     if (this._wantLight(now)) this._loadLight(now);
+    const cfg = this._config;
+    const mapVer = this._mapVersion();
+    const mapLoaded = !!(cfg.map_data || (MAP_CACHE.url === cfg.map_url + "|" + mapVer && MAP_CACHE.data));
+    const meta = [
+      now.getDay(), now.getHours(), now.getMinutes(),
+      cfg.debug_state, cfg.debug_banner, cfg.week_style,
+      this._hist && this._hist.at, this._hist && this._hist.note,
+      this._light && this._light.at,
+      this._lcMode, this._lcRange,
+      this._lcView && this._lcView.start, this._lcView && this._lcView.end,
+      this._selectedQueue, this._mapLodMode, this._mapColorMode,
+      mapVer, mapLoaded,
+    ].join("|");
+    const wIds = this._watchedIds();
+    if (this._fingerprint !== null && this._refsUnchanged(wIds, meta)) return;
     const print = this._fingerprintOf(now);
+    this._captureRefs(wIds, meta);
     if (print === this._fingerprint) return;
     this._fingerprint = print;
 
     const shell = this._ensureShell();
     const wrap = shell.wrap;
-    const cfg = this._config;
     const main = this._stateObj(cfg.entity);
     if (!main) {
       wrap.className = "wrap k-warn";
@@ -5012,6 +5082,8 @@ class DtekShutdownsCard extends HTMLElement {
     this._lcModalDn = dn;
     this._lcModalSeg = null;
     this._lcHoverSeg = null;
+    if (shell.wrap) shell.wrap.classList.add("lc-modal-open");
+    this._syncTimer();
 
     const item = this._lcItemFor(d, dn);
     const dt = item.date;
@@ -5021,8 +5093,7 @@ class DtekShutdownsCard extends HTMLElement {
       '<button class="lcm-btn" data-act="lc-prev" aria-label="Previous day"'
       + (dn <= d.minStart ? " disabled" : "") + ">‹ Prev</button>"
       + '<button class="lcm-btn" data-act="lc-next" aria-label="Next day"'
-      + (dn >= d.todayN ? " disabled" : "") + ">Next ›</button>"
-      + '<button class="lcm-btn lcm-x" data-act="lc-close" aria-label="Close modal">×</button>';
+      + (dn >= d.todayN ? " disabled" : "") + ">Next ›</button>";
 
     let bodyHtml;
     let headPill;
@@ -5107,16 +5178,17 @@ class DtekShutdownsCard extends HTMLElement {
         + "<span>No hourly statistics were recorded for this day.</span></div>";
     }
 
-    backdrop.innerHTML =
-      '<div class="lc-modal" role="dialog" aria-modal="true" aria-label="24-hour mains timeline">'
-      + '<div class="lcm-hd">'
-      + '<div class="lcm-title-grp"><span class="lcm-date">' + esc(dayLabel) + "</span>"
-      + headPill + estHtml + "</div>"
-      + '<div class="lcm-nav">' + navHtml + "</div>"
-      + "</div>"
-      + bodyHtml
-      + "</div>";
-    backdrop.hidden = false;
+    backdrop.innerHTML = renderCardModalShell({
+      shellClass: "lc-modal",
+      ariaLabel: "24-hour mains timeline",
+      closeClass: "lcm-x",
+      closeAttrs: 'data-act="lc-close" aria-label="Close modal"',
+      titleHtml: '<div class="lcm-title-grp"><span class="lcm-date">' + esc(dayLabel) + "</span>"
+        + headPill + estHtml + "</div>",
+      actionsHtml: '<div class="lcm-nav">' + navHtml + "</div>",
+      bodyHtml: '<div class="lcm-body-stack">' + bodyHtml + "</div>",
+    });
+    syncModalDialog(backdrop, true, () => this._closeLcModal());
   }
 
   _stepLcModal(delta) {
@@ -5139,10 +5211,12 @@ class DtekShutdownsCard extends HTMLElement {
     this._lcModalDn = null;
     this._lcModalSeg = null;
     this._lcHoverSeg = null;
+    if (this._shell && this._shell.wrap) this._shell.wrap.classList.remove("lc-modal-open");
     if (this._shell && this._shell.modal) {
-      this._shell.modal.hidden = true;
+      syncModalDialog(this._shell.modal, false);
       this._shell.modal.innerHTML = "";
     }
+    this._syncTimer();
   }
 
   _closeLcModal() {
@@ -5244,7 +5318,7 @@ const STYLE = `
   --ds-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 /* Off screen or in a hidden tab: every loop holds where it is. */
-:host([paused]) *, :host([paused]) *::before { animation-play-state: paused !important; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 .wrap {
   --k: var(--ds-ok); --k-hi: var(--ds-ok-hi);
   display: flex; flex-direction: column; gap: 12px;
@@ -5253,7 +5327,7 @@ const STYLE = `
 }
 .wrap.k-warn { --k: var(--ds-warn); --k-hi: var(--ds-warn-hi); }
 .wrap.k-bad { --k: var(--ds-bad); --k-hi: var(--ds-bad-hi); }
-.ds-slot { display: flex; flex-direction: column; gap: 12px; }
+.ds-slot { display: flex; flex-direction: column; gap: 12px; contain: layout style; }
 .ds-slot[hidden] { display: none; }
 /* Outer-tree rules win over ha-card's own :host styles, border included. */
 ha-card {
@@ -5381,7 +5455,7 @@ a:hover { text-decoration: underline; }
   width: 344px; max-width: calc(100vw - 16px);
   padding: 13px 14px; border-radius: 10px;
   background: rgba(12, 14, 19, .97); border: 1px solid var(--ds-line2);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .58); backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .58);
   color: var(--ds-text); font-family: var(--ds-sans);
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -5631,7 +5705,7 @@ a:hover { text-decoration: underline; }
 .bulbs { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 6px; width: 100%; }
 .brow {
   display: grid; grid-template-columns: 74px minmax(0, 1fr) 44px; align-items: center; gap: 10px;
-  padding: 6px 8px; border-radius: 10px;
+  padding: 6px 8px; border-radius: 10px; contain: layout style;
 }
 .brow.today {
   background: color-mix(in srgb, var(--ds-ok) 10%, transparent);
@@ -5816,25 +5890,19 @@ svg.lc-svg.hourly { height: ${LC_HR_H}px; }
 .lct-split { font: 500 10.5px/1.3 var(--ds-mono); font-variant-numeric: tabular-nums; color: #D3DAE3; }
 .lct-wins { font: 400 10.5px/1.35 var(--ds-mono); font-variant-numeric: tabular-nums; color: #93A0AF; }
 .lct-est, .lct-hint { font: 400 10px/1.3 var(--ds-mono); color: #8A95A5; }
-/* Large centered 24-hour modal */
+${CARD_MODAL_CSS}
+/* Fullscreen 24-hour modal via shared card-modal.js wrapper */
+.wrap.lc-modal-open *, .wrap.lc-modal-open *::before, .wrap.lc-modal-open *::after { animation-play-state: paused !important; }
 .lc-modal-backdrop {
-  position: fixed; inset: 0; z-index: 9998;
-  background: rgba(6, 8, 11, .76);
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px; box-sizing: border-box;
+  --cm-bg: #141920;
+  --cm-text: #F1F4F8;
+  background: #141920;
 }
-.lc-modal-backdrop[hidden] { display: none; }
 .lc-modal {
-  width: min(760px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
-  background: #141920; border: 1px solid #2E3844; border-radius: 14px;
-  padding: 18px 20px; box-sizing: border-box;
   font-family: var(--ds-sans); color: #F1F4F8;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .04);
-  display: flex; flex-direction: column; gap: 14px;
 }
-.lcm-hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
-.lcm-title-grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.lcm-body-stack { display: flex; flex-direction: column; gap: 14px; font-family: var(--ds-sans); color: #F1F4F8; }
+.lcm-title-grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .lcm-date { font: 600 17px/1.25 var(--ds-sans); color: #F1F4F8; }
 .lcm-est { font: 400 11px/1.3 var(--ds-mono); color: #93A0AF; }
 .lcm-nav { display: inline-flex; align-items: center; gap: 6px; }
@@ -5845,7 +5913,6 @@ svg.lc-svg.hourly { height: ${LC_HR_H}px; }
   display: inline-flex; align-items: center; justify-content: center;
   transition: background .12s, border-color .12s, color .12s;
 }
-.lcm-btn.lcm-x { width: 28px; padding: 0; font-size: 15px; }
 .lcm-btn:hover:not(:disabled) { border-color: #4A5A6D; color: #F1F4F8; background: #232B35; }
 .lcm-btn:disabled { opacity: .35; cursor: default; }
 .lcm-btn:focus-visible { outline: 2px solid var(--ds-ok-hi); outline-offset: 2px; }

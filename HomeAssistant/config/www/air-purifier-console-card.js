@@ -11,11 +11,11 @@
  *   type: custom:air-purifier-console-card
  *   dashboard: /dashboard-climate/purifier
  */
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
 
 const CARD = "air-purifier-console-card";
-const VERSION = "1.2.0";
+const VERSION = "1.2.4";
 
 const BG = "#0f1214";
 const PANEL = "#1a1e21";
@@ -454,7 +454,17 @@ const STYLE = `
     width: 152px;
     height: 152px;
   }
+  .dial-box::before {
+    content: "";
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, var(--pm-glow), transparent 68%);
+    opacity: 0.35;
+  }
   .dial-box svg {
+    position: relative;
     width: 100%;
     height: 100%;
     display: block;
@@ -468,13 +478,14 @@ const STYLE = `
   }
   .fx-ring.on {
     opacity: 0.55;
+    will-change: transform;
     animation: purSpin var(--spin-s, 14s) linear infinite;
   }
   @keyframes purSpin {
     to { transform: rotate(360deg); }
   }
+  :host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
   #dialArc {
-    filter: drop-shadow(0 0 12px var(--pm-glow));
     transition: opacity 0.3s ease;
   }
   .dial-c {
@@ -1091,7 +1102,7 @@ class AirPurifierConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._config = Object.assign({}, DEFAULTS);
     this._hass = null;
     this._built = false;
@@ -1100,10 +1111,65 @@ class AirPurifierConsoleCard extends HTMLElement {
     this._resetArmUntil = 0;
     this._resetTimer = null;
     this._els = null;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    const keys = this._apKeys || (this._apKeys = Object.keys(DEFAULTS).filter(
+      (k) => k !== "dashboard" && typeof DEFAULTS[k] === "string" && DEFAULTS[k].indexOf(".") > 0
+    ));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === keys.length) {
+      let same = true;
+      for (let i = 0; i < keys.length; i++) {
+        const st = this._st(c[keys[i]]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    const parts = [];
+    const nextRefs = [];
+    for (let i = 0; i < keys.length; i++) {
+      const st = this._st(c[keys[i]]);
+      nextRefs.push(st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null });
+      parts.push(st ? [st.state, st.attributes] : null);
+    }
+    this._lastRefs = nextRefs;
+    return JSON.stringify(parts);
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    if (!paused && this.isConnected !== false && this._deferredRender && this._config && this._hass) {
+      this._deferredRender = false;
+      const key = this._hassKey();
+      if (!this._built || key !== this._lastHassKey) {
+        this._lastHassKey = key;
+        this._render();
+      }
+    }
   }
 
   setConfig(config) {
     this._config = Object.assign({}, DEFAULTS, config || {});
+    this._lastHassKey = null;
     if (this._built) {
       this._built = false;
       this.shadowRoot.innerHTML = "";
@@ -1122,11 +1188,39 @@ class AirPurifierConsoleCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._render();
+  }
+
+  connectedCallback() {
+    if (this._tipCtl) this._tipCtl.connect();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
   }
 
   disconnectedCallback() {
     this._clearResetArm();
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   _clearResetArm() {

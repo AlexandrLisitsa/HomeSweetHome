@@ -107,6 +107,9 @@ def speck_light(m):
     if head == re.match(r"<light [^>]*>", m.group(0)).group(0):
         return m.group(0)                # not a ceiling lamp: untouched
     body = re.sub(r"(<lightSource [^>]*? z=')[^']*'", r"\g<1>0.0'", m.group(0)[m.group(0).index(">") + 1:])
+    if "name='Living room light'" in head:
+        # Neutral white so build_overlays.py can tint warm and cool overlays from one shot.
+        body = re.sub(r"(<lightSource [^>]*? color=')[^']*'", r"\g<1>00FFFFFF'", body)
     return head + body
 
 

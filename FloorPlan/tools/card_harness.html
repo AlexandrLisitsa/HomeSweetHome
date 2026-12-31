@@ -20,6 +20,8 @@
          dtek=HH-HH  a DTEK window today, e.g. dtek=14-18
          shed=<entity>[:cut][,...]  what load shedding stepped down, or whose plug it cut
          sun=<°>    the sun's elevation (default -30: night); 0 is half day, 6 and up is noon
+         weather=<state>  outside weather (default rainy), e.g. sunny, clear-night, cloudy,
+            rainy, pouring, lightning, lightning-rainy, snowy, snowy-rainy, hail, fog, windy, unavailable
          seen=all|none|<entity,...>  which presence sensors see someone (default none)
          p2s=off|ready|heating|printing|paused|cooling|done|error  the 3D printer (default off),
             with door=open for its door and light=on for its chamber light
@@ -80,7 +82,10 @@
   const local = (u) => u.replace("/local/", "/HomeAssistant/config/www/");
   card.image = local(card.image);
   if (card.day_image) card.day_image = local(card.day_image);
-  card.lights.forEach((l) => { l.overlay = local(l.overlay); });
+  card.lights.forEach((l) => {
+    l.overlay = local(l.overlay);
+    if (l.overlay_cool) l.overlay_cool = local(l.overlay_cool);
+  });
   (card.printers || []).forEach((p) => { if (p.overlay) p.overlay = local(p.overlay); });
   card.rooms.forEach((r) => { if (r.tint) r.tint = local(r.tint); });
   const temps = (q.get("temp") || "24.26").split(",");
@@ -115,6 +120,31 @@
     put(p.entity, seen === "all" || (seen !== "none" && seen.split(",").includes(p.entity)) ? "on" : "off");
   }
   if (card.sun) put(card.sun, "x", { elevation: Number(q.get("sun") || -30) });
+
+  const WEATHER_PRESETS = {
+    sunny: { temperature: 19, humidity: 44, wind_speed: 8 },
+    "clear-night": { temperature: 11, humidity: 58, wind_speed: 6 },
+    partlycloudy: { temperature: 14, humidity: 62, wind_speed: 12 },
+    cloudy: { temperature: 10, humidity: 72, wind_speed: 14 },
+    rainy: { temperature: 3.5, humidity: 86, wind_speed: 13 },
+    pouring: { temperature: 6.2, humidity: 93, wind_speed: 22 },
+    lightning: { temperature: 16, humidity: 78, wind_speed: 24 },
+    "lightning-rainy": { temperature: 11.4, humidity: 91, wind_speed: 31 },
+    snowy: { temperature: -3.2, humidity: 79, wind_speed: 11 },
+    "snowy-rainy": { temperature: 0.8, humidity: 90, wind_speed: 16 },
+    hail: { temperature: 4.5, humidity: 84, wind_speed: 26 },
+    fog: { temperature: 4.0, humidity: 96, wind_speed: 4 },
+    windy: { temperature: 12, humidity: 55, wind_speed: 42 },
+    "windy-variant": { temperature: 10, humidity: 64, wind_speed: 38 },
+    exceptional: { temperature: 1, humidity: 88, wind_speed: 55 },
+  };
+  const weatherState = q.get("weather") || "rainy";
+  if (card.weather) {
+    const wp = WEATHER_PRESETS[weatherState];
+    put(card.weather, weatherState, wp ? Object.assign({
+      temperature_unit: "°C", wind_speed_unit: "km/h", pressure: 1016,
+    }, wp) : {});
+  }
 
   // The printer: each preset as the integration reports it.
   const P2S = {
@@ -173,7 +203,39 @@
   const el = document.createElement("floorplan-card");
   el.setConfig(card);
   document.getElementById("host").appendChild(el);
-  el.hass = { states, callService: (d, s, data) => log.push(`${d}.${s} ${JSON.stringify(data)}`) };
+  const mockForecast = (entity) => {
+    const now = new Date();
+    now.setMinutes(0, 0, 0);
+    const seq = [
+      { condition: weatherState === "unavailable" ? "cloudy" : weatherState, temperature: (WEATHER_PRESETS[weatherState]?.temperature ?? 4) },
+      { condition: "cloudy", temperature: 2.6 },
+      { condition: "partlycloudy", temperature: 2.7 },
+      { condition: "clear-night", temperature: 1.5 },
+      { condition: "clear-night", temperature: 0.8 },
+      { condition: "sunny", temperature: 5.2 },
+    ];
+    return {
+      response: {
+        [entity]: {
+          forecast: [1, 2, 4, 5, 7, 10].map((h, i) => ({
+            datetime: new Date(now.getTime() + h * 3600000).toISOString(),
+            condition: seq[i].condition,
+            temperature: seq[i].temperature,
+          })),
+        },
+      },
+    };
+  };
+  el.hass = {
+    states,
+    callService: (d, s, data) => log.push(`${d}.${s} ${JSON.stringify(data)}`),
+    callWS: async (msg) => {
+      if (msg && msg.domain === "weather" && msg.service === "get_forecasts" && card.weather) {
+        return mockForecast(card.weather);
+      }
+      return {};
+    },
+  };
 
   if (q.get("selftest")) {
     const out = document.createElement("pre"); out.id = "log"; document.body.appendChild(out);
