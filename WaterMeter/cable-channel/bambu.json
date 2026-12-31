@@ -1,0 +1,142 @@
+{
+  "title": "WaterMeter 45-Deg Corner Cable Channel 500mm (P2S PETG)",
+  "model_stem": "cable_channel",
+  "project_out": "WaterMeter-CableChannel-P2S.3mf",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "bed_type": "Textured PEI Plate",
+  "process": "0.20mm Standard @BBL P2S",
+  "filaments": [
+    {
+      "profile": "Generic PETG @BBL P2S",
+      "colour": "#E5E5E5",
+      "overrides": {
+        "nozzle_temperature": "255",
+        "nozzle_temperature_initial_layer": "255",
+        "textured_plate_temp": "75",
+        "textured_plate_temp_initial_layer": "75",
+        "filament_max_volumetric_speed": "12",
+        "filament_flow_ratio": "0.95",
+        "filament_bridge_speed": "120"
+      }
+    }
+  ],
+  "process_overrides": {
+    "layer_height": "0.2",
+    "initial_layer_print_height": "0.2",
+    "wall_generator": "arachne",
+    "wall_loops": "3",
+    "line_width": "0.42",
+    "outer_wall_line_width": "0.42",
+    "inner_wall_line_width": "0.45",
+    "top_surface_line_width": "0.42",
+    "internal_solid_infill_line_width": "0.48",
+    "sparse_infill_line_width": "0.5",
+    "initial_layer_line_width": "0.45",
+    "initial_layer_infill_line_width": "0.45",
+    "elefant_foot_compensation": "0.15",
+    "precise_outer_wall": "1",
+    "precise_z_height": "0",
+    "detect_overhang_wall": "1",
+    "sparse_infill_density": "15%",
+    "sparse_infill_pattern": "zig-zag",
+    "internal_solid_infill_pattern": "concentric",
+    "bridge_speed": "120",
+    "bridge_angle": "45",
+    "top_shell_layers": "3",
+    "top_shell_thickness": "0.6",
+    "bottom_shell_layers": "3",
+    "bottom_shell_thickness": "0.6",
+    "top_surface_pattern": "monotonicline",
+    "bottom_surface_pattern": "monotonic",
+    "outer_wall_speed": "120",
+    "inner_wall_speed": "200",
+    "outer_wall_acceleration": "5000",
+    "reduce_crossing_wall": "1",
+    "seam_position": "aligned",
+    "seam_placement_away_from_overhangs": "1",
+    "wall_sequence": "inner wall/outer wall",
+    "enable_arc_fitting": "1",
+    "enable_support": "0",
+    "brim_type": "no_brim"
+  },
+  "parts": {
+    "seg_250": {
+      "preserve_bed_xy": false,
+      "extruder": 1,
+      "object_settings": {
+        "brim_type": "outer_only",
+        "brim_width": "4",
+        "brim_object_gap": "0.18"
+      }
+    },
+    "test_seg": {
+      "preserve_bed_xy": false,
+      "extruder": 1
+    },
+    "key_tight": {
+      "preserve_bed_xy": false,
+      "extruder": 1,
+      "object_settings": {
+        "wall_loops": "5",
+        "sparse_infill_density": "100%",
+        "outer_wall_speed": "60"
+      }
+    },
+    "key_std": {
+      "preserve_bed_xy": false,
+      "extruder": 1,
+      "object_settings": {
+        "wall_loops": "5",
+        "sparse_infill_density": "100%",
+        "outer_wall_speed": "60"
+      }
+    },
+    "key_loose": {
+      "preserve_bed_xy": false,
+      "extruder": 1,
+      "object_settings": {
+        "wall_loops": "5",
+        "sparse_infill_density": "100%",
+        "outer_wall_speed": "60"
+      }
+    }
+  },
+  "project_plates": [
+    {
+      "name": "1 Fit & Cable Test - 2x 40mm + 6 Keys (PETG)",
+      "items": [
+        { "part": "test_seg", "bed_xy": [104, 146] },
+        { "part": "test_seg", "bed_xy": [146, 104] },
+        { "part": "key_tight", "bed_xy": [98, 50] },
+        { "part": "key_tight", "bed_xy": [110, 50] },
+        { "part": "key_std", "bed_xy": [122, 50] },
+        { "part": "key_std", "bed_xy": [134, 50] },
+        { "part": "key_loose", "bed_xy": [146, 50] },
+        { "part": "key_loose", "bed_xy": [158, 50] }
+      ]
+    },
+    {
+      "name": "2 Production 500mm Run - 2x 250mm + 6 Keys (PETG)",
+      "items": [
+        { "part": "seg_250", "bed_xy": [114, 142] },
+        { "part": "seg_250", "bed_xy": [142, 114] },
+        { "part": "key_tight", "bed_xy": [184, 34] },
+        { "part": "key_tight", "bed_xy": [195, 34] },
+        { "part": "key_std", "bed_xy": [206, 34] },
+        { "part": "key_std", "bed_xy": [217, 34] },
+        { "part": "key_loose", "bed_xy": [228, 34] },
+        { "part": "key_loose", "bed_xy": [239, 34] }
+      ]
+    },
+    {
+      "name": "3 Extension +250mm - 1x 250mm + 4 Keys (PETG)",
+      "items": [
+        { "part": "seg_250", "bed_xy": [128, 128] },
+        { "part": "key_std", "bed_xy": [194, 40] },
+        { "part": "key_std", "bed_xy": [206, 40] },
+        { "part": "key_loose", "bed_xy": [218, 40] },
+        { "part": "key_loose", "bed_xy": [230, 40] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="528" viewBox="0 0 1180 528">
+
+<style>
+  text { font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif; fill: #18222f; }
+  .title { font-size: 16px; font-weight: 700; }
+  .subtitle { font-size: 11px; fill: #4a5a6e; }
+  .view { font-size: 12px; font-weight: 700; fill: #123456; }
+  .dim { font-size: 10px; fill: #1c4e80; font-weight: 600; }
+  .note { font-size: 9.5px; fill: #334155; }
+  .note-b { font-size: 9.5px; fill: #0f172a; font-weight: 700; }
+  .pin { font-size: 9px; font-weight: 700; }
+  .outline { fill: #e8eef4; stroke: #18222f; stroke-width: 1.6; stroke-linejoin: round; }
+  .outline2 { fill: #d5e0ea; stroke: #18222f; stroke-width: 1.4; stroke-linejoin: round; }
+  .solid-dark { fill: #475569; stroke: #18222f; stroke-width: 1.2; }
+  .glass { fill: #bae6fd; fill-opacity: 0.7; stroke: #0284c7; stroke-width: 1.3; }
+  .led { fill: #fef08a; stroke: #ca8a04; stroke-width: 1.3; }
+  .silicone { fill: #cbd5e1; stroke: #475569; stroke-width: 1; stroke-dasharray: 3,2; }
+  .hidden { fill: none; stroke: #64748b; stroke-width: 1; stroke-dasharray: 4,3; }
+  .center { fill: none; stroke: #dc2626; stroke-width: 0.9; stroke-dasharray: 10,3,2,3; }
+  .ray { fill: none; stroke: #d97706; stroke-width: 1.2; stroke-dasharray: 5,3; }
+  .dimline { fill: none; stroke: #1c4e80; stroke-width: 1.0; }
+  .extline { fill: none; stroke: #6b8cae; stroke-width: 0.75; }
+  .frame { fill: #ffffff; stroke: #1e293b; stroke-width: 1.8; }
+  .grid { fill: none; stroke: #e2e8f0; stroke-width: 0.5; }
+  .hdr { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1; }
+  .sock { fill: #dcfce7; stroke: #15803d; stroke-width: 1.2; }
+  .buf { fill: #fef9c3; stroke: #a16207; stroke-width: 1; stroke-dasharray: 3,2; }
+  .used-red { fill: #fee2e2; stroke: #b91c1c; stroke-width: 1.3; }
+  .used-blk { fill: #e2e8f0; stroke: #0f172a; stroke-width: 1.3; }
+  .used-led { fill: #dbeafe; stroke: #1d4ed8; stroke-width: 1.3; }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#1c4e80"/>
+  </marker>
+  <marker id="arr-org" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+  </marker>
+  <pattern id="hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1"/>
+  </pattern>
+</defs>
+
+<rect class="frame" x="8" y="8" width="1164" height="512" rx="4"/>
+<rect class="hdr" x="16" y="16" width="1148" height="50" rx="2"/>
+<text class="title" x="28" y="39">WaterMeter Monolithic Silicone-Sealed Enclosure — Engineering Blueprint</text>
+<text class="subtitle" x="28" y="56">AI-Thinker ESP32-CAM + TY-OV3660-21MM-V3.0  |  Plate 2 (Monolith + Lid) &amp; Plate 4 (Lower Angled LED Lid)</text>
+<text class="note-b" x="1152" y="38" text-anchor="end">REV: PROD / PLA 100%</text>
+<text class="note" x="1152" y="55" text-anchor="end">Units: mm  |  Digital CAD Blueprint (no photos)</text>
+<text class="view" x="36" y="96">A. SIDE OPTICAL CROSS-SECTION (Monolith + Lid + KV-1.5 Cap)</text>
+<rect class="outline2" x="82.0" y="117.6" width="38.0" height="244.7"/>
+<rect class="glass" x="112.4" y="123.3" width="7.6" height="233.3"/>
+<text class="note" x="101.0" y="109.6" text-anchor="middle">KV-1.5 cap</text>
+<text class="note" x="101.0" y="121.6" text-anchor="middle">Ø64.4 mm</text>
+<rect class="solid-dark" x="93.4" y="203.9" width="17.1" height="26.6"/>
+<line class="center" x1="70.0" y1="240.0" x2="370.0" y2="240.0"/>
+<line class="center" x1="90.0" y1="217.2" x2="360.0" y2="217.2"/>
+<rect class="outline" x="85.8" y="110.0" width="40.3" height="6.1"/>
+<rect class="outline" x="85.8" y="363.9" width="40.3" height="6.1"/>
+<rect class="outline" x="219.6" y="157.5" width="79.8" height="223.8" rx="3"/>
+<rect fill="#ffffff" stroke="#18222f" stroke-width="1.1" x="219.6" y="169.7" width="73.7" height="199.5"/>
+<rect class="outline2" x="206.6" y="157.5" width="12.9" height="223.8" rx="2"/>
+<rect class="glass" x="211.2" y="179.2" width="7.6" height="76.0"/>
+<rect fill="#15803d" stroke="#0f172a" stroke-width="1.0" x="255.3" y="184.1" width="3.8" height="153.9"/>
+<line stroke="#b45309" stroke-width="1.6" x1="259.1" y1="196.7" x2="288.7" y2="196.7"/>
+<line stroke="#b45309" stroke-width="1.6" x1="259.1" y1="224.8" x2="288.7" y2="224.8"/>
+<line stroke="#b45309" stroke-width="1.6" x1="259.1" y1="251.4" x2="288.7" y2="251.4"/>
+<rect fill="#1e293b" stroke="#0f172a" stroke-width="1" x="224.9" y="203.9" width="30.4" height="26.6"/>
+<circle class="led" cx="216.1" cy="323.6" r="9.5"/>
+<line class="ray" x1="208.5" y1="323.6" x2="122.0" y2="223.2" marker-end="url(#arr-org)"/>
+<line class="ray" x1="211.2" y1="255.2" x2="174.6" y2="331.2"/>
+<text class="note-b" x="206.5" y="341.6" text-anchor="end">LED 5 mm (38°)</text>
+<text class="note" x="206.5" y="352.6" text-anchor="end">X=+28, Y=±10 mm</text>
+<text class="note" x="206.5" y="363.6" text-anchor="end">Ø5.2 bore / Ø6.1 silicone</text>
+<rect class="outline2" x="256.2" y="381.4" width="36.1" height="30.4"/>
+<text class="note" x="279.4" y="423.4" text-anchor="middle">Gland Ø6.6 funnel</text>
+<line class="extline" x1="120.0" y1="370.0" x2="120.0" y2="422.0"/><line class="extline" x1="299.4" y1="381.4" x2="299.4" y2="422.0"/><line class="dimline" x1="120.0" y1="422.0" x2="299.4" y2="422.0" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="122.6" y="409.0" width="174.2" height="12" fill="#ffffff"/><text class="dim" x="209.7" y="418.0" text-anchor="middle">47.2 mm (lens axis back wall)</text>
+<line class="extline" x1="120.0" y1="203.9" x2="120.0" y2="128.0"/><line class="extline" x1="224.9" y1="203.9" x2="224.9" y2="128.0"/><line class="dimline" x1="120.0" y1="128.0" x2="224.9" y2="128.0" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="149.1" y="115.0" width="46.6" height="12" fill="#ffffff"/><text class="dim" x="172.4" y="124.0" text-anchor="middle">27.6 mm</text>
+<line class="extline" x1="206.6" y1="381.4" x2="206.6" y2="448.0"/><line class="extline" x1="299.4" y1="381.4" x2="299.4" y2="448.0"/><line class="dimline" x1="206.6" y1="448.0" x2="299.4" y2="448.0" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="168.8" y="435.0" width="168.4" height="12" fill="#ffffff"/><text class="dim" x="253.0" y="444.0" text-anchor="middle">24.4 mm box (21.0 + 3.4 lid)</text>
+<line class="extline" x1="299.4" y1="157.5" x2="382.0" y2="157.5"/><line class="extline" x1="299.4" y1="381.4" x2="382.0" y2="381.4"/><line class="dimline" x1="382.0" y1="157.5" x2="382.0" y2="381.4" marker-start="url(#arr)" marker-end="url(#arr)"/><text class="dim" x="388.0" y="272.9" text-anchor="start">58.9 mm (outer X)</text>
+<line class="extline" x1="206.6" y1="179.2" x2="178.0" y2="179.2"/><line class="extline" x1="206.6" y1="255.2" x2="178.0" y2="255.2"/><line class="dimline" x1="178.0" y1="179.2" x2="178.0" y2="255.2" marker-start="url(#arr)" marker-end="url(#arr)"/><text class="dim" x="172.0" y="220.7" text-anchor="end">20 mm glass</text>
+<text class="note-b" x="210.6" y="139.5">Lens gap 1.4 mm</text>
+<text class="note" x="210.6" y="150.5">(allows +1.0 mm focus turn)</text>
+<text class="note-b" x="132.0" y="470.0">Right-corner depth from ring lip: 46.35 mm (caliper limit 44.37 + 2.0 = 46.37 mm)</text>
+<text class="note" x="132.0" y="484.0">Silicone labyrinth groove: 1.4 × 1.6 mm  |  tongue: 0.85 × 0.8 mm  |  baffle to LED: 14.55 mm</text>
+<text class="view" x="530" y="96">B. LID FRONT VIEW &amp; SEALING (100% PLA, 0 Supports)</text>
+<circle class="outline2" cx="707.2" cy="182.6" r="14.7"/>
+<circle fill="#fff" stroke="#18222f" stroke-width="1" cx="707.2" cy="182.6" r="4.2"/>
+<circle class="outline2" cx="707.2" cy="409.7" r="14.7"/>
+<circle fill="#fff" stroke="#18222f" stroke-width="1" cx="707.2" cy="409.7" r="4.2"/>
+<circle class="outline2" cx="612.8" cy="182.6" r="14.7"/>
+<circle fill="#fff" stroke="#18222f" stroke-width="1" cx="612.8" cy="182.6" r="4.2"/>
+<circle class="outline2" cx="612.8" cy="409.7" r="14.7"/>
+<circle fill="#fff" stroke="#18222f" stroke-width="1" cx="612.8" cy="409.7" r="4.2"/>
+<rect class="outline" x="584.4" y="193.1" width="151.2" height="206.2" rx="7.0"/>
+<rect class="silicone" x="590.0" y="198.7" width="140.0" height="195.0" rx="4.2"/>
+<rect class="hidden" x="628.0" y="212.5" width="64.0" height="71.0"/>
+<rect class="glass" x="637.2" y="221.8" width="45.5" height="52.5" rx="5.2"/>
+<line class="center" x1="615.0" y1="248.0" x2="705.0" y2="248.0"/>
+<line class="center" x1="660.0" y1="183.1" x2="660.0" y2="409.2"/>
+<circle class="outline2" cx="695.0" cy="346.0" r="15.0"/>
+<circle class="led" cx="695.0" cy="346.0" r="9.1"/>
+<text class="note" x="695.0" y="371.0" text-anchor="middle">LED2</text>
+<circle class="outline2" cx="625.0" cy="346.0" r="15.0"/>
+<circle class="led" cx="625.0" cy="346.0" r="9.1"/>
+<text class="note" x="625.0" y="371.0" text-anchor="middle">LED1</text>
+<line class="extline" x1="584.4" y1="193.1" x2="584.4" y2="169.1"/><line class="extline" x1="735.6" y1="193.1" x2="735.6" y2="169.1"/><line class="dimline" x1="584.4" y1="169.1" x2="735.6" y2="169.1" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="607.7" y="156.1" width="104.6" height="12" fill="#ffffff"/><text class="dim" x="660.0" y="165.1" text-anchor="middle">43.2 mm (outer Y)</text>
+<line class="extline" x1="637.2" y1="221.8" x2="637.2" y2="198.0"/><line class="extline" x1="682.8" y1="221.8" x2="682.8" y2="198.0"/><line class="dimline" x1="637.2" y1="198.0" x2="682.8" y2="198.0" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="642.5" y="185.0" width="35.0" height="12" fill="#ffffff"/><text class="dim" x="660.0" y="194.0" text-anchor="middle">13 mm</text>
+<line class="extline" x1="625.0" y1="346.0" x2="625.0" y2="386.0"/><line class="extline" x1="695.0" y1="346.0" x2="695.0" y2="386.0"/><line class="dimline" x1="625.0" y1="386.0" x2="695.0" y2="386.0" marker-start="url(#arr)" marker-end="url(#arr)"/><rect x="607.7" y="373.0" width="104.6" height="12" fill="#ffffff"/><text class="dim" x="660.0" y="382.0" text-anchor="middle">20.0 mm LED pitch</text>
+<line class="extline" x1="692.0" y1="283.5" x2="761.6" y2="283.5"/><line class="extline" x1="704.1" y1="336.9" x2="761.6" y2="336.9"/><line class="dimline" x1="761.6" y1="283.5" x2="761.6" y2="336.9" marker-start="url(#arr)" marker-end="url(#arr)"/><text class="dim" x="767.6" y="313.7" text-anchor="start">14.55 mm baffle</text>
+<line class="extline" x1="612.8" y1="182.6" x2="558.4" y2="182.6"/><line class="extline" x1="612.8" y1="409.7" x2="558.4" y2="409.7"/><line class="dimline" x1="558.4" y1="182.6" x2="558.4" y2="409.7" marker-start="url(#arr)" marker-end="url(#arr)"/><text class="dim" x="552.4" y="299.6" text-anchor="end">64.9 mm (4×M2)</text>
+<rect class="hdr" x="875" y="88" width="290" height="398" rx="3"/>
+<text class="view" x="890" y="112">C. KEY PARAMETERS (camera_box.scad)</text>
+<rect x="883" y="125" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="136">Meter cap OD (caliper)</text>
+<text class="note-b" x="1152" y="136" text-anchor="end">64.42 mm (ring ID 65.2 mm)</text>
+<text class="note" x="889" y="150.2">Material / Nozzle</text>
+<text class="note-b" x="1152" y="150.2" text-anchor="end">100% Generic PLA / 0.4 mm</text>
+<rect x="883" y="153.39999999999998" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="164.39999999999998">Sealing method</text>
+<text class="note-b" x="1152" y="164.39999999999998" text-anchor="end">Neutral silicone (no TPU)</text>
+<text class="note" x="889" y="178.59999999999997">Monolith U-leg</text>
+<text class="note-b" x="1152" y="178.59999999999997" text-anchor="end">16.0 mm wide, 2.6 mm wall</text>
+<rect x="883" y="181.79999999999995" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="192.79999999999995">Leg flanges</text>
+<text class="note-b" x="1152" y="192.79999999999995" text-anchor="end">3.0 × 7.0 mm + twin gussets</text>
+<text class="note" x="889" y="206.99999999999994">Lens X offset (cap)</text>
+<text class="note-b" x="1152" y="206.99999999999994" text-anchor="end">−6.0 mm (up toward 12h)</text>
+<rect x="883" y="210.19999999999993" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="221.19999999999993">Lens Y offset (cap)</text>
+<text class="note-b" x="1152" y="221.19999999999993" text-anchor="end">+6.5 mm (left toward hot)</text>
+<text class="note" x="889" y="235.39999999999992">Aim yaw angle</text>
+<text class="note-b" x="1152" y="235.39999999999992" text-anchor="end">+2.0° RIGHT (~1.8 mm shift)</text>
+<rect x="883" y="238.5999999999999" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="249.5999999999999">Back wall Z (lens axis)</text>
+<text class="note-b" x="1152" y="249.5999999999999" text-anchor="end">47.2 mm from cap face</text>
+<text class="note" x="889" y="263.7999999999999">Right edge vs lip</text>
+<text class="note-b" x="1152" y="263.7999999999999" text-anchor="end">46.35 mm (limit 46.37 mm)</text>
+<rect x="883" y="266.9999999999999" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="277.9999999999999">Lens-to-cap distance</text>
+<text class="note-b" x="1152" y="277.9999999999999" text-anchor="end">27.6 mm (gap 1.4 mm to glass)</text>
+<text class="note" x="889" y="292.1999999999999">Enclosure outer size</text>
+<text class="note-b" x="1152" y="292.1999999999999" text-anchor="end">58.9 × 43.2 × 24.4 mm</text>
+<rect x="883" y="295.39999999999986" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="306.39999999999986">PCB height (pcb_z)</text>
+<text class="note-b" x="1152" y="306.39999999999986" text-anchor="end">10.6 mm (under_gap 9.0 mm)</text>
+<text class="note" x="889" y="320.59999999999985">Wall thickness</text>
+<text class="note-b" x="1152" y="320.59999999999985" text-anchor="end">3.2 mm (floor 1.6 mm)</text>
+<rect x="883" y="323.79999999999984" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="334.79999999999984">Lid thickness</text>
+<text class="note-b" x="1152" y="334.79999999999984" text-anchor="end">3.4 mm + 3.6 mm LED cups</text>
+<text class="note" x="889" y="348.99999999999983">Window glass</text>
+<text class="note-b" x="1152" y="348.99999999999983" text-anchor="end">18 × 20 × 2.0 mm (13×15 clear)</text>
+<rect x="883" y="352.1999999999998" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="363.1999999999998">LEDs (lower lid)</text>
+<text class="note-b" x="1152" y="363.1999999999998" text-anchor="end">2 × 5 mm white, 38° tilt</text>
+<text class="note" x="889" y="377.3999999999998">LED pockets</text>
+<text class="note-b" x="1152" y="377.3999999999998" text-anchor="end">Ø5.2 bore / Ø6.1 silicone</text>
+<rect x="883" y="380.5999999999998" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="391.5999999999998">LED cup OD</text>
+<text class="note-b" x="1152" y="391.5999999999998" text-anchor="end">8.6 mm (stop depth 6.0 mm)</text>
+<text class="note" x="889" y="405.7999999999998">Fasteners</text>
+<text class="note-b" x="1152" y="405.7999999999998" text-anchor="end">4 × M2×10–12 mm + 4× M2 nut</text>
+<rect x="883" y="408.9999999999998" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="419.9999999999998">Cable entry (6h)</text>
+<text class="note-b" x="1152" y="419.9999999999998" text-anchor="end">Ø4.2 bore / Ø6.6 silicone funnel</text>
+<text class="note" x="889" y="434.19999999999976">Internal PCB lock</text>
+<text class="note-b" x="1152" y="434.19999999999976" text-anchor="end">6 printed female sockets + 2 clips</text>
+<rect x="883" y="437.39999999999975" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="448.39999999999975">Pin buffer (heat-shrink)</text>
+<text class="note-b" x="1152" y="448.39999999999975" text-anchor="end">≥ 1 empty pin (3.81 mm) sides</text>
+<text class="note" x="889" y="462.59999999999974">Total box + lid mass</text>
+<text class="note-b" x="1152" y="462.59999999999974" text-anchor="end">57.57 g PLA (~2 h 29 m)</text>
+<rect x="883" y="465.7999999999997" width="274" height="14" fill="#ffffff"/>
+<text class="note" x="889" y="476.7999999999997">Lid-only plate (Plate 4)</text>
+<text class="note-b" x="1152" y="476.7999999999997" text-anchor="end">8.38 g PLA (~27 m, 0 supports)</text>
+<rect class="hdr" x="16" y="492" width="1148" height="20" rx="2"/>
+<text class="note" x="26" y="506">HomeSweetHome / WaterMeter — Cold-water meter KV-1.5 (caliper cap OD 64.42 mm)  |  Projection: Orthographic / Section</text>
+<text class="note" x="1154" y="506" text-anchor="end">Generated from OpenSCAD sources</text>
+</svg>

@@ -4,7 +4,8 @@ config.h.example without a compiler.
     python tests/test_firmware_config.py
 
 One source, two boards: gas-cam (the kitchen, live since 2026-10-02) and
-water-cam (the bathroom). The water env overrides the meter, the version and
+water-cam (the bathroom), plus water-cam-setup, the water board's 15 s build
+for focusing that hands over to water-cam-1 by itself. The water env overrides the meter, the version and
 the binary with -D flags, which only works while config.h guards those three
 with #ifndef. What must never happen: the gas env picking up a water override,
 the two builds sharing a version prefix or a binary (MeterCam would hand one
@@ -63,6 +64,20 @@ check("water-cam reads the water meter", water.get("METERCAM_METER") == "water",
 check("water-cam versions as water-cam-<n>",
       re.fullmatch(r"water-cam-\d+", water.get("FIRMWARE_VERSION", "")) is not None, water)
 check("water-cam fetches water-cam.bin", water.get("FIRMWARE_BINARY") == "water-cam.bin", water)
+check("water-cam keeps the 30 min sleep", "SLEEP_SECONDS" not in water, water)
+
+check("a water-cam-setup env", ini.has_section("env:water-cam-setup"), ini.sections())
+setup = flags("env:water-cam-setup")
+check("setup builds the same board", ini["env:water-cam-setup"].get("extends", "").strip() == "env:gas-cam")
+check("setup keeps gas-cam's flags (PSRAM)",
+      "${env:gas-cam.build_flags}" in ini["env:water-cam-setup"].get("build_flags", ""))
+check("setup reads the water meter", setup.get("METERCAM_METER") == "water", setup)
+check("setup fetches water-cam.bin, so it updates into production",
+      setup.get("FIRMWARE_BINARY") == "water-cam.bin", setup)
+check("setup is water-cam-0, below every production build",
+      setup.get("FIRMWARE_VERSION") == "water-cam-0"
+      and int(water.get("FIRMWARE_VERSION", "x-0").rsplit("-", 1)[1]) > 0, setup)
+check("setup wakes every 15 s", setup.get("SLEEP_SECONDS") == "15", setup)
 
 print("config.h.example")
 cfg = (FW / "include" / "config.h.example").read_text(encoding="utf-8")
@@ -73,9 +88,11 @@ def define(name):
     return m.group(1) if m else None
 
 
-for name in GUARDED:
+for name in GUARDED + ("SLEEP_SECONDS", "LED_BRIGHTNESS"):
     guarded = re.search(r"^#ifndef %s\n#define %s\b[^\n]*\n#endif" % (name, name), cfg, re.M)
     check("%s is #ifndef-guarded" % name, guarded is not None)
+m = re.search(r"^#define SLEEP_SECONDS\s+(\d+)", cfg, re.M)
+check("the default sleep is 30 min", m is not None and m.group(1) == "1800", m and m.group(1))
 check("the default meter is gas", define("METERCAM_METER") == "gas", define("METERCAM_METER"))
 check("the default version is gas-cam-<n>",
       re.fullmatch(r"gas-cam-\d+", define("FIRMWARE_VERSION") or "") is not None,

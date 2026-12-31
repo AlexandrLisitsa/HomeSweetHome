@@ -52,6 +52,13 @@ rest:
           {% set lr = value_json.last_refusal | default({}) %}
           {% set r = (lr.gas | default('')) if lr is mapping else '' %}
           {{ r[:255] if r else none }}
+      - name: "Water camera last refusal"
+        unique_id: metercam_water_last_refusal
+        icon: mdi:alert-circle-outline
+        value_template: >-
+          {% set lr = value_json.last_refusal | default({}) %}
+          {% set r = (lr.water | default('')) if lr is mapping else '' %}
+          {{ r[:255] if r else none }}
 
 automation:
   - id: metercam_gas_stale
@@ -98,16 +105,21 @@ automation:
         entity_id: sensor.water_camera_last_accepted
         above: 360
         id: stale
+      - platform: numeric_state
+        entity_id: sensor.water_camera_last_accepted
+        above: 1440
+        id: stale_24h
     action:
       - variables:
           hours: "{{ ((states('sensor.water_camera_last_accepted') | float(0)) / 60) | round(1) }}"
+          refusal: "{{ states('sensor.water_camera_last_refusal') }}"
       - service: notify.household
         data:
           title: '📷 Water camera'
           message: >-
             No accepted cold-water reading for {{ hours }} h. The camera may have
             stopped waking, or every frame is being refused: see its last photo and
-            the refused frames (MeterCam/docs/operations.md).
+            the refused frames (MeterCam/docs/operations.md).{% if refusal and refusal not in ('unknown', 'unavailable', 'none', 'None') %} Last refusal: {{ refusal }}.{% endif %}
           data:
             channel: Water meter
             tag: metercam-water-stale

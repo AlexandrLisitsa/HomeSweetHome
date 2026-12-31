@@ -130,63 +130,99 @@
     },
     "water": {
       "_comment": [
-        "The bathroom's cold-water meter, KV-1.5 (Qn 1.5, Qmax about 3 m3/h). 8 drums:",
-        "five black (whole m3), three red (0.001 m3), dark digits on light drums.",
-        "The board is not mounted yet (WaterMeter/README.md): the ROIs below are",
-        "PLACEHOLDERS, redone with the reference frame at install."
+        "The bathroom's cold-water meter, KV-1.5 (Qn 1.5, Qmax about 3 m3/h),",
+        "permanently sealed under a monolithic PLA enclosure with TY-OV3660-21MM-V3.0.",
+        "The camera frames four whole-m3 drums (2 8 9 7->8); leading 0 and red litres",
+        "sit outside the cropped 1600x1200 frame. ROIs and /data/ref/water.jpg are",
+        "matched to the final installed position (WaterMeter/README.md)."
       ],
       "transform": {"flip": "none", "rotate": 0, "deskew": 0.0},
       "align": {
         "enabled": true,
         "reference": "/data/ref/water.jpg",
         "min_matches": 12,
-        "min_inliers": 60,
-        "min_inlier_ratio": 0.35,
-        "max_shift_px": 300,
-        "max_rotation_deg": 10,
-        "on_failure": "reject"
-      },
-      "model": "/models/dig-class100-0180-s2-q.tflite",
-      "decimals": 3,
-      "report_decimals": 2,
-      "counter_type": "continuous",
-      "round_last_drum_down": false,
-      "_comment_reading": [
-        "counter_type continuous until a photo of the dial says otherwise: the",
-        "usual gearing on water meters (digits.assemble has how to tell).",
-        "round_last_drum_down applies to jump counters only.",
-        "",
-        "report_decimals 2: the frames of a wake may differ by one published",
-        "step, so the step sets a flow ceiling. At 0.01 m3 that is 3.6 m3/h,",
-        "above the meter's Qmax; at 0.001 it would be 0.36 m3/h and a running",
-        "shower would refuse every read. The 0.001 drum is still read: it",
-        "decides whether the 0.01 drum is arriving or leaving."
-      ],
-      "rois": [
-        {"x": 100,  "y": 500, "w": 140, "h": 210},
-        {"x": 280,  "y": 500, "w": 140, "h": 210},
-        {"x": 460,  "y": 500, "w": 140, "h": 210},
-        {"x": 640,  "y": 500, "w": 140, "h": 210},
-        {"x": 820,  "y": 500, "w": 140, "h": 210},
-        {"x": 1000, "y": 500, "w": 140, "h": 210},
-        {"x": 1180, "y": 500, "w": 140, "h": 210},
-        {"x": 1360, "y": 500, "w": 140, "h": 210}
-      ],
-      "gate": {
-        "max_delta": 0.3,
-        "max_delta_window_s": 300,
-        "max_rate_per_hour": 1.5,
-        "max_delta_cap": 9.0,
-        "tolerance_down": 0.0,
-        "min_confidence": 0.5,
-        "min_confidence_last_digit": 0.3,
-        "require_prevalue": true,
+        "min_inliers": 80,
+        "min_inlier_ratio": 0.45,
+        "max_shift_px": 80,
+        "max_rotation_deg": 5.0,
+        "min_scale": 0.95,
+        "max_scale": 1.05,
+        "max_reproj_rmse": 2.5,
+        "min_inlier_span_px": 200,
+        "max_roi_oob_px": 35,
+        "mask_rois": true,
+        "mask_query": true,
+        "mask_regions": [{"x": 786, "y": 482, "w": 814, "h": 718}],
+        "refine": {
+          "x": 248,
+          "y": 429,
+          "w": 520,
+          "h": 120,
+          "search_px": 20,
+          "min_score": 0.85
+        },
+        "on_failure": "reject",
         "_comment": [
-          "max_delta 0.3 m3 burst + max_rate_per_hour 1.5 m3/h, capped at 9.0 m3.",
-          "tolerance_down 0.0 for the same reason as gas."
+          "mask_regions excludes the spinning star wheel on both reference and",
+          "incoming frames (mask_query). Stage-2 refine aligns on the static lower",
+          "bezel via matchTemplate in a single final warp; align_gate checks scale,",
+          "reprojection RMSE, inlier spread, and inverse-mapped ROI border overflow."
         ]
       },
-      "confirm": {"samples": 2, "max_last_digit_step": 1},
+      "quality": {
+        "min_laplacian_var": 3.5,
+        "min_mean": 30.0,
+        "max_mean": 215.0,
+        "max_clip_high": 0.15,
+        "max_clip_low": 0.4
+      },
+      "preprocess": "row_normalize",
+      "model": "/models/dig-class100-0182-s2_q.tflite",
+      "confirm_models": [
+        "/models/dig-class100-0180-s2-q.tflite",
+        "/models/dig-cont_0900_s3_q.tflite"
+      ],
+      "confirm_model_min_confidence": 0.5,
+      "confirm_model_max_drum_diff": 0.35,
+      "tta": {"shift_px": 4, "max_spread": 0.3},
+      "decimals": 0,
+      "report_decimals": 0,
+      "counter_type": "jump",
+      "round_last_drum_down": true,
+      "last_down_margin": 0.25,
+      "max_upper_phase_offset": 0.3,
+      "_comment_reading": [
+        "row_normalize removes the vertical shadow cast by the lower 38-deg LEDs.",
+        "Three-model consensus (0182 + 0180 + cont_0900) plus per-drum circular",
+        "diff <= 0.35, +/-4 px TTA stability check, and upper-drum phase guard",
+        "protect against whole-m3 false positives when decimals=0."
+      ],
+      "rois": [
+        {"x": 305,  "y": 83, "w": 230, "h": 340},
+        {"x": 666,  "y": 62, "w": 230, "h": 340},
+        {"x": 1032, "y": 75, "w": 230, "h": 340},
+        {"x": 1365, "y": 74, "w": 235, "h": 340}
+      ],
+      "gate": {
+        "max_delta": 1.0,
+        "max_delta_window_s": 300,
+        "max_rate_per_hour": 0.5,
+        "max_delta_cap": 5.0,
+        "tolerance_down": 0.0,
+        "min_confidence": 0.8,
+        "min_confidence_last_digit": 0.5,
+        "require_prevalue": true,
+        "_comment": [
+          "At whole m3 one step is 1 m3. Gate caps growth at 1.0 + 0.5 m3/h (hard",
+          "cap 5.0 m3), rejects decreases, and enforces confidence on every sample."
+        ]
+      },
+      "confirm": {
+        "samples": 2,
+        "max_last_digit_step": 0,
+        "wakes": 2,
+        "pending_max_age_s": 10800
+      },
       "home_assistant": {
         "url": "http://192.0.2.3:8123",
         "prevalue_entity": "input_number.water_meter_cold_camera_reading",

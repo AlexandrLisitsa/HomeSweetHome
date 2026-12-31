@@ -23,8 +23,11 @@
 // Deep sleep between wakes: the sensor is powered down and held down, the
 // LEDs and the on-board flash are held LOW, the radio is off. Awake, this
 // board runs hot; asleep it draws almost nothing. 30 minutes gives the Energy
-// dashboard real hourly bars at this house's burn.
+// dashboard real hourly bars at this house's burn. Guarded: the water-cam-setup
+// env wakes every 15 s while the lens is focused.
+#ifndef SLEEP_SECONDS
 #define SLEEP_SECONDS    1800
+#endif
 
 // Frames per wake. Two, because MeterCam requires the frames of a wake to
 // agree and one frame cannot be checked against anything -- a flicker or a
@@ -63,8 +66,11 @@
 // (FLASH_LED_GPIO_NUM in board.h): a floating GPIO4 glows.
 #define LED_LEFT_PIN     14
 #define LED_RIGHT_PIN    13
-// 0-255, PWM.
+// 0-255, PWM. Guarded: the water board sits ~23 mm from a glossy dial and
+// clips the lower GOST logo at 255.
+#ifndef LED_BRIGHTNESS
 #define LED_BRIGHTNESS   255
+#endif
 // Let the LEDs settle before any frame is worth looking at.
 #define LED_SETTLE_MS    250
 

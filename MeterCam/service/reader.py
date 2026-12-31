@@ -59,7 +59,8 @@ import numpy as np
 
 # The arithmetic lives in digits.py, which imports nothing third-party, so the
 # tests that guard the irreversible failures run on a bare workstation.
-from .digits import (align_gate, assemble, confirm_samples, gate,  # noqa: F401  (re-exported)
+from .digits import (LAST_DOWN_MARGIN, align_gate, assemble,  # noqa: F401  (re-exported)
+                     check_upper_phase, circular_diff, confirm_samples, gate,
                      reported_decimals, resolve, truncate)
 
 
@@ -203,14 +204,37 @@ def _roi_exclude_mask(shape, rois, pad_x=20, pad_y=30):
     return mask
 
 
-def align(img, ref, min_matches=12, max_features=2000, mask=None):
+def _align_mask(shape, rois, align_cfg):
+    """Build the ORB reference mask from `mask_rois` and `mask_regions`."""
+    if not align_cfg:
+        return None
+    h, w = shape[:2]
+    mask = (_roi_exclude_mask(shape, rois)
+            if align_cfg.get("mask_rois") else None)
+    regions = align_cfg.get("mask_regions") or []
+    if regions:
+        if mask is None:
+            mask = np.full((h, w), 255, dtype=np.uint8)
+        for r in regions:
+            x1 = max(0, int(r["x"]))
+            y1 = max(0, int(r["y"]))
+            x2 = min(w, int(r["x"]) + int(r["w"]))
+            y2 = min(h, int(r["y"]) + int(r["h"]))
+            if x2 > x1 and y2 > y1:
+                mask[y1:y2, x1:x2] = 0
+    return mask
+
+
+def align(img, ref, min_matches=12, max_features=2000, mask=None,
+          mask_query=False, rois=None, refine_cfg=None):
     """Warp `img` onto `ref` using ORB features. Returns (warped, info)."""
     g1 = cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY)
     g2 = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
     orb = cv2.ORB_create(max_features)
     k1, d1 = orb.detectAndCompute(g1, mask)
-    k2, d2 = orb.detectAndCompute(g2, None)
+    k2, d2 = orb.detectAndCompute(
+        g2, mask if (mask_query and mask is not None) else None)
     if d1 is None or d2 is None or len(k1) < min_matches or len(k2) < min_matches:
         return None, {"ok": False, "reason": "too few features"}
 
@@ -232,18 +256,89 @@ def align(img, ref, min_matches=12, max_features=2000, mask=None):
     if matrix is None:
         return None, {"ok": False, "reason": "no transform"}
 
-    n_in = int(inliers.sum()) if inliers is not None else 0
+    in_mask = inliers.ravel().astype(bool) if inliers is not None else np.zeros(len(matches), dtype=bool)
+    n_in = int(in_mask.sum())
     if n_in < min_matches:
         return None, {"ok": False, "reason": "too few inliers", "inliers": n_in}
 
+    scale = math.hypot(float(matrix[0, 0]), float(matrix[1, 0]))
+    s_in = src[in_mask].reshape(-1, 2)
+    d_in = dst[in_mask].reshape(-1, 2)
+    pred = (s_in @ matrix[:, :2].T) + matrix[:, 2]
+    reproj_rmse = float(np.sqrt(np.mean(np.sum((pred - d_in) ** 2, axis=1))))
+    span_x = float(d_in[:, 0].max() - d_in[:, 0].min())
+    span_y = float(d_in[:, 1].max() - d_in[:, 1].min())
+
     h, w = ref.shape[:2]
+    refine_info = None
+    if refine_cfg:
+        rx = max(0, int(refine_cfg["x"]))
+        ry = max(0, int(refine_cfg["y"]))
+        rx2 = min(w, rx + int(refine_cfg["w"]))
+        ry2 = min(h, ry + int(refine_cfg["h"]))
+        rw, rh = rx2 - rx, ry2 - ry
+        pad = int(refine_cfg.get("search_px", 20))
+        tmpl = g1[ry:ry2, rx:rx2]
+        wg = cv2.warpAffine(g2, matrix, (w, h), flags=cv2.INTER_LINEAR,
+                            borderMode=cv2.BORDER_REPLICATE)
+        sx1, sy1 = max(0, rx - pad), max(0, ry - pad)
+        sx2, sy2 = min(w, rx2 + pad), min(h, ry2 + pad)
+        search = wg[sy1:sy2, sx1:sx2]
+        if (rw > 0 and rh > 0 and tmpl.size > 0
+                and search.shape[0] >= tmpl.shape[0]
+                and search.shape[1] >= tmpl.shape[1]):
+            res = cv2.matchTemplate(search, tmpl, cv2.TM_CCOEFF_NORMED)
+            _, maxv, _, maxl = cv2.minMaxLoc(res)
+            score = float(maxv) if math.isfinite(float(maxv)) else 0.0
+            fx = float((rx - sx1) - maxl[0])
+            fy = float((ry - sy1) - maxl[1])
+            matrix = matrix.copy()
+            matrix[0, 2] += fx
+            matrix[1, 2] += fy
+            refine_info = {
+                "refine_score": round(score, 3),
+                "refine_dx": round(fx, 1),
+                "refine_dy": round(fy, 1),
+            }
+        else:
+            refine_info = {
+                "refine_score": None,
+                "refine_dx": None,
+                "refine_dy": None,
+            }
+
     warped = cv2.warpAffine(img, matrix, (w, h), flags=cv2.INTER_LINEAR,
                             borderMode=cv2.BORDER_REPLICATE)
     dx, dy = float(matrix[0, 2]), float(matrix[1, 2])
     rot = math.degrees(math.atan2(float(matrix[1, 0]), float(matrix[0, 0])))
-    return warped, {"ok": True, "inliers": n_in, "matches": len(matches),
-                    "dx": round(dx, 1), "dy": round(dy, 1),
-                    "rotation_deg": round(rot, 2)}
+    info = {
+        "ok": True,
+        "inliers": n_in,
+        "matches": len(matches),
+        "dx": round(dx, 1),
+        "dy": round(dy, 1),
+        "rotation_deg": round(rot, 2),
+        "scale": round(scale, 4),
+        "reproj_rmse": round(reproj_rmse, 2),
+        "inlier_span": [round(span_x), round(span_y)],
+    }
+    if refine_info is not None:
+        info.update(refine_info)
+    if rois:
+        minv = cv2.invertAffineTransform(matrix)
+        ih, iw = img.shape[:2]
+        max_oob = 0.0
+        for r in rois:
+            x1, y1 = float(r["x"]), float(r["y"])
+            x2, y2 = x1 + float(r["w"]), y1 + float(r["h"])
+            pts = np.array([[x1, y1], [x2, y1], [x1, y2], [x2, y2]], dtype=np.float32)
+            orig = (pts @ minv[:, :2].T) + minv[:, 2]
+            oob = max(0.0, float(-orig[:, 0].min()), float(orig[:, 0].max() - iw),
+                      float(-orig[:, 1].min()), float(orig[:, 1].max() - ih))
+            if oob > max_oob:
+                max_oob = oob
+        info["roi_oob_px"] = round(max_oob, 1)
+    return warped, info
 
 
 def crop(img, roi):
@@ -255,6 +350,85 @@ def crop(img, roi):
     if x2 <= x or y2 <= y:
         raise ValueError("ROI %r lies outside the %dx%d frame" % (roi, w, h))
     return img[y:y2, x:x2]
+
+
+def preprocess_roi(bgr, mode=None):
+    """Optional per-ROI contrast normalization before model inference.
+
+    `row_normalize` removes vertical illumination gradients (for example, a
+    bezel shadow cast by low-mounted LEDs across the bottom half of a drum)
+    by estimating row-wise background (p15) and foreground (p97), smoothing
+    them vertically across ~27% of the ROI height, and stretching each row
+    into [15..225]. Clamping the span floor at 35 avoids amplifying sensor
+    noise on fogged, blank, or unlit frames.
+    """
+    if mode is None or mode == "" or mode == "none":
+        return bgr
+    if mode != "row_normalize":
+        raise ValueError("preprocess %r: expected none or row_normalize" % (mode,))
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    h = gray.shape[0]
+    k = max(15, int(round(h * 0.27)) | 1)
+    bg = np.percentile(gray, 15, axis=1).astype(np.float32).reshape(-1, 1)
+    fg = np.percentile(gray, 97, axis=1).astype(np.float32).reshape(-1, 1)
+    bg_s = cv2.GaussianBlur(bg, (1, k), 0)
+    fg_s = cv2.GaussianBlur(fg, (1, k), 0)
+    span = np.maximum(fg_s - bg_s, 35.0)
+    norm = np.clip((gray - bg_s) / span, 0.0, 1.0) * 210.0 + 15.0
+    return cv2.cvtColor(norm.astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
+def check_roi_quality(raw_patches, cfg):
+    """Reject blurry, dark, or glared ROI crops before running inference.
+
+    Returns (ok, reason, info). Always evaluated on raw BGR crops prior to
+    `preprocess_roi`, which would otherwise mask lighting collapse.
+    """
+    if not cfg:
+        return True, None, None
+    laps, means, highs, lows = [], [], [], []
+    for bgr in raw_patches:
+        g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        laps.append(round(float(cv2.Laplacian(g, cv2.CV_64F).var()), 1))
+        means.append(round(float(g.mean()), 1))
+        highs.append(round(float(np.mean(g >= 250)), 4))
+        lows.append(round(float(np.mean(g <= 15)), 4))
+
+    qinfo = {
+        "ok": True,
+        "laplacian_var": laps,
+        "mean": means,
+        "clip_high": highs,
+        "clip_low": lows,
+    }
+    min_lap = cfg.get("min_laplacian_var")
+    min_mean = cfg.get("min_mean")
+    max_mean = cfg.get("max_mean")
+    max_hi = cfg.get("max_clip_high")
+    max_lo = cfg.get("max_clip_low")
+
+    for i in range(len(raw_patches)):
+        if min_lap is not None and laps[i] < float(min_lap):
+            qinfo["ok"] = False
+            return False, "quality: drum %d blur (laplacian %.1f < %.1f)" % (
+                i, laps[i], float(min_lap)), qinfo
+        if min_mean is not None and means[i] < float(min_mean):
+            qinfo["ok"] = False
+            return False, "quality: drum %d too dark (mean %.1f < %.1f)" % (
+                i, means[i], float(min_mean)), qinfo
+        if max_mean is not None and means[i] > float(max_mean):
+            qinfo["ok"] = False
+            return False, "quality: drum %d too bright (mean %.1f > %.1f)" % (
+                i, means[i], float(max_mean)), qinfo
+        if max_hi is not None and highs[i] > float(max_hi):
+            qinfo["ok"] = False
+            return False, "quality: drum %d glare (clip_high %.3f > %.3f)" % (
+                i, highs[i], float(max_hi)), qinfo
+        if max_lo is not None and lows[i] > float(max_lo):
+            qinfo["ok"] = False
+            return False, "quality: drum %d dark clip (clip_low %.3f > %.3f)" % (
+                i, lows[i], float(max_lo)), qinfo
+    return True, None, qinfo
 
 
 # ---------------------------------------------------------------------------
@@ -454,10 +628,14 @@ def read_once(meter, models, image_bytes, prevalue=None):
                                     % ref_path)
                 return _finish(result, started, img)
         else:
-            mask = (_roi_exclude_mask(ref.shape, meter.get("rois"))
-                    if align_cfg.get("mask_rois") else None)
-            warped, info = align(img, ref, align_cfg.get("min_matches", 12),
-                                 mask=mask)
+            mask = _align_mask(ref.shape, meter.get("rois"), align_cfg)
+            warped, info = align(
+                img, ref, align_cfg.get("min_matches", 12),
+                mask=mask,
+                mask_query=bool(align_cfg.get("mask_query", False)),
+                rois=meter.get("rois"),
+                refine_cfg=align_cfg.get("refine"),
+            )
             result["align"] = info
 
             # Producing a transform and producing a TRUSTWORTHY one are
@@ -479,14 +657,26 @@ def read_once(meter, models, image_bytes, prevalue=None):
         result["reason"] = "no ROIs configured"
         return _finish(result, started, img)
 
+    raw_patches = [crop(img, roi) for roi in rois]
+    if meter.get("quality"):
+        qok, qwhy, qinfo = check_roi_quality(raw_patches, meter["quality"])
+        result["quality"] = qinfo
+        if not qok:
+            result["reason"] = qwhy
+            return _finish(result, started, img)
+
     # One model for the whole row by default, overridable per ROI: the first
     # drums are black on white and the last are white on red, which are
     # different enough that they may not want the same network.
     default_model = meter["model"]
-    values, confidences = [], []
-    for roi in rois:
+    default_preprocess = meter.get("preprocess")
+    values, confidences, patches = [], [], []
+    for roi, raw_patch in zip(rois, raw_patches):
+        patch = preprocess_roi(raw_patch,
+                               roi.get("preprocess", default_preprocess))
+        patches.append(patch)
         model = models.get_model(roi.get("model") or default_model)
-        val, conf = model.predict(crop(img, roi))
+        val, conf = model.predict(patch)
         values.append(val)
         confidences.append(conf)
 
@@ -504,10 +694,13 @@ def read_once(meter, models, image_bytes, prevalue=None):
 
     decimals = meter.get("decimals", 0)
     report = reported_decimals(meter)
+    counter_type = meter.get("counter_type", "continuous")
+    last_down = bool(meter.get("round_last_drum_down"))
+    last_down_margin = float(meter.get("last_down_margin", LAST_DOWN_MARGIN))
     try:
         dial, digits, raw_string = assemble(
-            values, decimals, meter.get("counter_type", "continuous"),
-            last_down=bool(meter.get("round_last_drum_down")))
+            values, decimals, counter_type,
+            last_down=last_down, last_down_margin=last_down_margin)
         # Every drum is read. The fast ones simply stop deciding anything:
         # they are the drums that made a burst disagree with itself while the
         # boiler was firing, and they resolve their neighbour's phase whether
@@ -519,6 +712,130 @@ def read_once(meter, models, image_bytes, prevalue=None):
         result["raw"] = raw_string
         if prevalue is not None:
             result["delta"] = round(value - prevalue, report + 1)
+
+        if meter.get("max_upper_phase_offset") is not None:
+            pok, pwhy = check_upper_phase(values, meter["max_upper_phase_offset"])
+            if not pok:
+                result["reason"] = pwhy
+
+        tta_cfg = meter.get("tta") or {}
+        shift_px = int(tta_cfg.get("shift_px") or 0)
+        if result["reason"] is None and shift_px > 0:
+            max_spread = float(tta_cfg.get("max_spread", 0.30))
+            ih, iw = img.shape[:2]
+            spreads = []
+            tta_fail = None
+            for i, roi in enumerate(rois):
+                model = models.get_model(roi.get("model") or default_model)
+                pp = roi.get("preprocess", default_preprocess)
+                rw, rh = int(roi["w"]), int(roi["h"])
+                svals = []
+                for ddx, ddy in ((-shift_px, 0), (shift_px, 0),
+                                 (0, -shift_px), (0, shift_px)):
+                    rx = max(0, min(iw - rw, int(roi["x"]) + ddx))
+                    ry = max(0, min(ih - rh, int(roi["y"]) + ddy))
+                    sv, _ = model.predict(
+                        preprocess_roi(crop(img, {"x": rx, "y": ry, "w": rw, "h": rh}), pp))
+                    if sv is None:
+                        tta_fail = "tta: drum %d unreadable on shift (%+d,%+d)" % (i, ddx, ddy)
+                        break
+                    svals.append(sv)
+                if tta_fail:
+                    spreads.append(None)
+                    break
+                spreads.append(max(circular_diff(values[i], sv) for sv in svals))
+            if tta_fail is None:
+                for i, sp in enumerate(spreads):
+                    if sp > max_spread:
+                        tta_fail = "tta: drum %d unstable (spread %.2f > %.2f)" % (
+                            i, sp, max_spread)
+                        break
+            result["tta"] = {
+                "ok": tta_fail is None,
+                "shift_px": shift_px,
+                "max_spread_per_drum": [None if x is None else round(x, 2) for x in spreads],
+            }
+            if tta_fail:
+                result["reason"] = tta_fail
+
+        cm_paths = list(meter.get("confirm_models") or [])
+        if not cm_paths and meter.get("confirm_model"):
+            cm_paths = [meter["confirm_model"]]
+        if result["reason"] is None and cm_paths:
+            min_req = meter.get("confirm_model_min_confidence")
+            max_diff = meter.get("confirm_model_max_drum_diff")
+            cm_results = []
+            first_failed = None
+            for cpath in cm_paths:
+                cmodel = models.get_model(cpath)
+                cvalues, cconfs = [], []
+                for patch in patches:
+                    cval, cconf = cmodel.predict(patch)
+                    cvalues.append(cval)
+                    cconfs.append(cconf)
+                cknown = [c for c in cconfs if c is not None]
+                raw_cmin = min(cknown) if cknown else None
+                cmin = round(raw_cmin, 3) if raw_cmin is not None else None
+                diffs = None
+                worst_i, worst_diff = None, None
+                if (len(cvalues) == len(values)
+                        and all(v is not None for v in values)
+                        and all(v is not None for v in cvalues)):
+                    diffs = [circular_diff(pv, cv) for pv, cv in zip(values, cvalues)]
+                    if diffs:
+                        worst_i = max(range(len(diffs)), key=lambda idx: diffs[idx])
+                        worst_diff = diffs[worst_i]
+                cm_info = {
+                    "model": os.path.basename(cpath),
+                    "value": None,
+                    "dial": None,
+                    "raw": None,
+                    "drums": [None if v is None else round(float(v), 2) for v in cvalues],
+                    "confidence": {
+                        "per_drum": [None if c is None else round(c, 3) for c in cconfs],
+                        "min": cmin,
+                    },
+                    "max_drum_diff": None if worst_diff is None else round(worst_diff, 2),
+                    "ok": False,
+                }
+                fail_why = None
+                try:
+                    cdial, _cdigits, craw = assemble(
+                        cvalues, decimals, counter_type,
+                        last_down=last_down, last_down_margin=last_down_margin)
+                    cvalue = truncate(cdial, decimals, report)
+                    cm_info["dial"] = cdial
+                    cm_info["value"] = cvalue
+                    cm_info["raw"] = craw
+                except ValueError as exc:
+                    fail_why = "confirm_model: assemble: %s (%s)" % (exc, cm_info["model"])
+                else:
+                    if cvalue != value:
+                        fail_why = (
+                            "confirm_model: disagrees (%s vs %s from %s)"
+                            % (cvalue, value, cm_info["model"])
+                        )
+                    elif (max_diff is not None
+                          and (worst_diff is None or worst_diff > float(max_diff))):
+                        fail_why = (
+                            "confirm_model: drum %d diff %.2f > %.2f (%s)"
+                            % (worst_i if worst_i is not None else -1,
+                               -1.0 if worst_diff is None else worst_diff,
+                               float(max_diff), cm_info["model"])
+                        )
+                    elif min_req is not None and (raw_cmin is None or raw_cmin < float(min_req)):
+                        fail_why = (
+                            "confirm_model: confidence %s < %s (%s)"
+                            % (cmin, min_req, cm_info["model"])
+                        )
+                    else:
+                        cm_info["ok"] = True
+                if fail_why and result["reason"] is None:
+                    result["reason"] = fail_why
+                    first_failed = cm_info
+                cm_results.append(cm_info)
+            result["confirm_models"] = cm_results
+            result["confirm_model"] = first_failed or cm_results[0]
     except ValueError as exc:
         result["reason"] = "assemble: %s" % exc
 
@@ -600,11 +917,21 @@ def read(meter, models, frames, prevalue=None, elapsed_s=None):
                                 "asks for %d" % asked)
             return result
 
+    all_confs = [s.get("_confidences") or [] for s in samples]
+    if all_confs and all(len(c) == len(all_confs[0]) for c in all_confs):
+        worst_confs = [
+            None if any(c[i] is None for c in all_confs)
+            else min(c[i] for c in all_confs)
+            for i in range(len(all_confs[0]))
+        ]
+    else:
+        worst_confs = result.get("_confidences") or []
+
     digits = result.get("digits") or []
     accepted, reason = gate(
         result["value"], prevalue, meter.get("gate") or {},
         len(digits), len(meter.get("rois") or []),
-        result.get("_confidences") or [], elapsed_s,
+        worst_confs, elapsed_s,
     )
     result["accepted"] = accepted
     result["reason"] = reason

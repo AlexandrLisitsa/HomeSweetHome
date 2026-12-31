@@ -37,9 +37,17 @@
 #include <driver/gpio.h>
 #include <esp_camera.h>
 #include <esp_sleep.h>
+#include <img_converters.h>
 
 #include "board.h"
 #include "config.h"
+
+// JPEG quality for a sensor that has no encoder of its own (see cameraBegin),
+// encoded here instead: 0-100, HIGHER is better -- the opposite scale to
+// JPEG_QUALITY. 90 keeps a 1280x720 frame near the OV2640's size.
+#ifndef RAW_JPEG_QUALITY
+#define RAW_JPEG_QUALITY 90
+#endif
 
 static const char *BOUNDARY = "----metercamframeboundary";
 
@@ -53,11 +61,11 @@ static const char *BOUNDARY = "----metercamframeboundary";
 
 static void lightsBegin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcAttach(LED_LEFT_PIN, 2000, 8);
-  ledcAttach(LED_RIGHT_PIN, 2000, 8);
+  ledcAttach(LED_LEFT_PIN, 20000, 8);
+  ledcAttach(LED_RIGHT_PIN, 20000, 8);
 #else
-  ledcSetup(0, 2000, 8);
-  ledcSetup(1, 2000, 8);
+  ledcSetup(0, 20000, 8);
+  ledcSetup(1, 20000, 8);
   ledcAttachPin(LED_LEFT_PIN, 0);
   ledcAttachPin(LED_RIGHT_PIN, 1);
 #endif
@@ -96,6 +104,7 @@ struct Shot {
 };
 
 static bool cameraOn = false;
+static bool rawSensor = false;   // no JPEG encoder on the sensor: frames are encoded here
 
 // Sensor off: driver down, then the power-down pin. Before the upload, not
 // after it. With the sensor up the driver keeps streaming into PSRAM for the
@@ -197,6 +206,23 @@ static bool cameraBegin() {
   cfg.grab_mode = CAMERA_GRAB_LATEST;
 
   esp_err_t err = esp_camera_init(&cfg);
+  if (err == ESP_ERR_NOT_SUPPORTED) {
+    // A sensor with no JPEG encoder -- the water board's GC2145 (RHYX M21-45)
+    // is one. Take raw RGB565 instead and encode on the ESP32. 1280x720,
+    // because a raw UXGA frame is 3.8 MB and PSRAM holds 4; one buffer, for
+    // the same reason. The failed init has already shut the driver down.
+    // XCLK 10 MHz: at 20 the GC2145 outruns the DMA, every frame above
+    // 320x240 comes up a few lines short ("FB-SIZE 610560 != 614400") and is
+    // dropped; at 10 every size up to UXGA arrives (measured 2026-11-10).
+    Serial.println("sensor has no JPEG: raw RGB565 1280x720, encoded here");
+    cfg.xclk_freq_hz = 10000000;
+    cfg.pixel_format = PIXFORMAT_RGB565;
+    cfg.frame_size = FRAMESIZE_HD;
+    cfg.fb_count = 1;
+    cfg.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+    rawSensor = true;
+    err = esp_camera_init(&cfg);
+  }
   if (err != ESP_OK) {
     Serial.printf("camera init failed: 0x%x\n", err);
     return false;
@@ -204,6 +230,7 @@ static bool cameraBegin() {
 
   sensor_t *s = esp_camera_sensor_get();
   if (s) {
+    Serial.printf("camera sensor PID=0x%04x\n", s->id.PID);
     // Fixed and boring on purpose. MeterCam aligns every frame against a
     // stored reference, so a sensor that changes its mind about exposure
     // between wakes is a source of refusals rather than of better pictures.
@@ -212,6 +239,18 @@ static bool cameraBegin() {
     s->set_exposure_ctrl(s, 1);
     s->set_hmirror(s, 0);
     s->set_vflip(s, 0);
+    if (s->id.PID == OV3660_PID) {
+      // OV3660 is vertically inverted out of reset relative to OV2640, so
+      // vflip=0 + hmirror=1 produces a clean 180-degree rotation (non-mirrored)
+      // matching how the water board mounts under the KV-1.5 dial. Neutral
+      // brightness (0) + mild contrast (+1) keeps black drums dark and avoids
+      // blowing out the close-range GOST logo needed for ORB alignment.
+      s->set_vflip(s, 0);
+      s->set_hmirror(s, 1);
+      s->set_brightness(s, 0);
+      s->set_contrast(s, 1);
+      s->set_saturation(s, -2);
+    }
   }
   return true;
 }
@@ -502,14 +541,33 @@ void setup() {
     }
     // Copied out and handed straight back, so the driver can be shut down
     // before a byte goes over the air. PSRAM has room for many of these.
-    uint8_t *copy = (uint8_t *)ps_malloc(fb->len);
-    if (copy) {
-      memcpy(copy, fb->buf, fb->len);
-      frames[kept].buf = copy;
-      frames[kept].len = fb->len;
-      kept++;
+    int prevKept = kept;
+    if (rawSensor) {
+      // Encoding a raw frame IS the copy: frame2jpg allocates its own buffer
+      // (PSRAM when there is some), freed like any other below. About a
+      // second for 1280x720.
+      uint8_t *jpg = nullptr;
+      size_t jpgLen = 0;
+      if (frame2jpg(fb, RAW_JPEG_QUALITY, &jpg, &jpgLen)) {
+        frames[kept].buf = jpg;
+        frames[kept].len = jpgLen;
+        kept++;
+      } else {
+        Serial.println("jpeg encode failed");
+      }
     } else {
-      Serial.println("no PSRAM for a frame copy");
+      uint8_t *copy = (uint8_t *)ps_malloc(fb->len);
+      if (copy) {
+        memcpy(copy, fb->buf, fb->len);
+        frames[kept].buf = copy;
+        frames[kept].len = fb->len;
+        kept++;
+      } else {
+        Serial.println("no PSRAM for a frame copy");
+      }
+    }
+    if (kept > prevKept) {
+      Serial.printf("frame %d: %u bytes\n", kept, (unsigned)frames[kept - 1].len);
     }
     esp_camera_fb_return(fb);
     // A breath between frames. Two frames taken in the same instant share
