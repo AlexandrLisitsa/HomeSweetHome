@@ -109,6 +109,36 @@ version file is offered nothing. `tests/test_firmware_config.py` pins the two
 envs, and `tests/test_routes.py` and `tests/test_reader.py` section 9 pin the
 channels.
 
+### The setup build: 15 s wakes while the lens is focused
+
+`water-cam-setup` is the water build with `SLEEP_SECONDS=15` (guarded with
+`#ifndef` in `config.h` like the three above), so the panel's Live tab follows
+the lens while it is turned and the holder slid. It is **water-cam-0** on
+purpose. Once `version-water.txt` names `water-cam-1`, the board fetches the
+production `water-cam.bin` on its next wake and is back on 30 minutes by
+itself. It is flashed once over USB (`pio run -e water-cam-setup -t upload`)
+and never published.
+
+### Sensor support: OV2640, OV3660 and GC2145
+
+- **OV2640** (gas board): hardware JPEG at UXGA (`1600×1200`), 20 MHz XCLK.
+- **OV3660** (`TY-OV3660-21MM-V3.0`, water board): hardware JPEG at UXGA
+  (`1600×1200`), 20 MHz XCLK. Out of reset the OV3660 image is vertically
+  inverted and slightly dark/oversaturated compared to the OV2640, so
+  `cameraBegin()` detects `OV3660_PID` (`0x3660`) and applies `vflip=0`,
+  `hmirror=1` (a pure 180° rotation for the water board's mounting orientation
+  under the KV-1.5 dial), `brightness=0`, `contrast=1` and `saturation=-2`.
+  The water build runs `LED_BRIGHTNESS=120` (vs default `255` on gas) with
+  LEDC PWM bumped to **20 kHz** (8-bit) to eliminate rolling-shutter banding.
+  Production build `water-cam-2` uses `SLEEP_SECONDS=1800` (30 min).
+- **GC2145** (`RHYX M21-45`): has no JPEG encoder (`esp_camera_init` returns
+  `0x106`, `ESP_ERR_NOT_SUPPORTED`). `cameraBegin()` falls back to raw RGB565 at
+  `1280×720`, one buffer, XCLK **10 MHz**, and every frame is encoded on the
+  ESP32 with `frame2jpg` (quality `RAW_JPEG_QUALITY`, 90, where higher is
+  better). At 20 MHz the GC2145 outruns DMA (`FB-SIZE` short), and a raw
+  `1600×1200` buffer (3.84 MB) leaves no room in the 4 MB PSRAM for the two
+  encoded frames.
+
 ## Flashing over USB
 
 Needed only for the first flash, a partition-table change, or a board that can

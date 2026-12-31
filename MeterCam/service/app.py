@@ -207,6 +207,35 @@ def last_accepted_record(name):
         return None
 
 
+def pending_record(name):
+    """The current pending increase candidate for temporal debounce, or None."""
+    try:
+        with open(IMAGE_DIR / name / "pending.json", encoding="utf-8") as fh:
+            data = json.load(fh)
+            return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def set_pending(name, record):
+    """Persist or clear `pending.json` atomically."""
+    path = IMAGE_DIR / name / "pending.json"
+    if record is None:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(record, fh)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def archive(meter_name, meter, result):
     """Keep the frame of every read, foldered by date and named for the value.
 
@@ -393,10 +422,18 @@ def do_read():
 
     # The rate limit needs the gap since the prevalue was last confirmed, and
     # the camera cannot send it. Without it every read got a flat max_delta
-    # however long the camera slept -- see digits.seconds_since().
+    # however long the camera slept -- see digits.seconds_since(). Only trust
+    # last_accepted.json's timestamp when its value still matches prevalue.
     elapsed = None
     if prevalue is not None:
-        elapsed = digits.seconds_since(last_accepted_record(name), time.time())
+        la_rec = last_accepted_record(name)
+        try:
+            la_matches = (la_rec is not None and la_rec.get("value") is not None
+                          and abs(float(la_rec["value"]) - float(prevalue)) < 1e-6)
+        except (TypeError, ValueError):
+            la_matches = False
+        if la_matches:
+            elapsed = digits.seconds_since(la_rec, time.time())
 
     with _LOCK:
         try:
@@ -409,13 +446,21 @@ def do_read():
         else:
             result["prevalue_from"] = prevalue_from
             result["firmware_running"] = fw
+            if result.get("accepted") and result.get("value") is not None:
+                confirm_cfg = meter.get("confirm") or {}
+                req_wakes = int(confirm_cfg.get("wakes", 1) or 1)
+                max_age_s = confirm_cfg.get("pending_max_age_s", 10800)
+                status, pwhy, next_pending = digits.confirm_pending(
+                    result["value"], prevalue, pending_record(name),
+                    req_wakes, max_age_s=max_age_s, now=time.time())
+                set_pending(name, next_pending)
+                if status == "pending":
+                    result["accepted"] = False
+                    result["reason"] = pwhy
+                    result["pending"] = next_pending
             stored = archive(name, meter, result)
             remember(name, result)
-            if result.get("accepted") and result.get("value") is not None:
-                last_accepted(name, result["value"])
-                remember(name, result, "last_accepted.jpg")
-                _LAST_REFUSAL.pop(name, None)
-            elif result.get("reason"):
+            if not result.get("accepted") and result.get("reason"):
                 _LAST_REFUSAL[name] = str(result["reason"])
         _LAST_READ[name] = time.time()
 
@@ -434,16 +479,25 @@ def do_read():
     payload["elapsed_s"] = None if elapsed is None else round(elapsed)
     payload["firmware"] = latest
 
-    # The write, and only for a reading that already passed the gate. Its
-    # outcome is reported rather than raised: the reading itself is good news
-    # and the caller is a sleepy microcontroller that can do nothing useful
-    # with a 502 except go back to sleep.
+    # The write, and only for a reading that already passed the gate. Commit
+    # last_accepted only after publication succeeds (or when no write is due)
+    # so a failed HA call cannot advance local state ahead of Home Assistant.
+    publish_failed = False
     if result.get("accepted") and ha:
         try:
             payload["published_to"] = ha_publish(ha, result.get("value"))
         except (urllib.error.URLError, OSError, ValueError) as exc:
+            publish_failed = True
             payload["published_to"] = None
             payload["publish_error"] = "%s: %s" % (type(exc).__name__, exc)
+
+    if result.get("accepted") and result.get("value") is not None:
+        if not publish_failed:
+            last_accepted(name, result["value"])
+            remember(name, result, "last_accepted.jpg")
+            _LAST_REFUSAL.pop(name, None)
+        else:
+            _LAST_REFUSAL[name] = "publish: %s" % payload["publish_error"]
 
     print("read %s fw=%s -> %s %s%s" % (
         name, fw, result.get("value"),

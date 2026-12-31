@@ -44,6 +44,36 @@ number lower than the last good reading, from a meter that only counts up.
 
 from __future__ import annotations
 
+import math
+
+
+def circular_diff(a, b):
+    """Shortest distance between two drum readings on the 0..9 wheel."""
+    d = abs(float(a) - float(b)) % 10.0
+    return min(d, 10.0 - d)
+
+
+def check_upper_phase(values, max_offset):
+    """Refuse when any drum left of the last one sits mid-transition.
+
+    On a water meter whose last read drum rotates continuously, upper drums
+    only depart from an integer during a carry (e.g. 9 -> 0). A mid-transition
+    reading on an upper drum outside a rollover is either an alignment shift
+    or an actual rollover where rounding drums independently is unsafe.
+    """
+    if max_offset is None or not values or len(values) < 2:
+        return True, None
+    limit = float(max_offset)
+    for i, raw in enumerate(values[:-1]):
+        if raw is None:
+            continue
+        v = float(raw) % 10.0
+        offset = min(v - math.floor(v), math.ceil(v) - v)
+        if offset > limit:
+            return False, "phase: drum %d at %.2f (offset %.2f > %.2f)" % (
+                i, float(raw), offset, limit)
+    return True, None
+
 
 def resolve(this_raw, right_digit):
     """Decide one drum's digit, given the already-decided drum to its right.
@@ -62,7 +92,7 @@ def resolve(this_raw, right_digit):
     return this_int % 10
 
 
-def _last_down(raw):
+def _last_down(raw, margin=None):
     """The last drum of a jump counter, rounded DOWN rather than to nearest.
 
     A drum caught mid-roll is labelled as the digit that is leaving, the lower
@@ -82,7 +112,8 @@ def _last_down(raw):
     -- a reading too high by 0.09, and the next correct one a DECREASE. There
     it rounds as before.
     """
-    down = int(raw + LAST_DOWN_MARGIN) % 10
+    m = LAST_DOWN_MARGIN if margin is None else float(margin)
+    down = int(raw + m) % 10
     nearest = int(round(raw)) % 10
     if down == 9 and nearest == 0:
         return nearest
@@ -92,7 +123,8 @@ def _last_down(raw):
 LAST_DOWN_MARGIN = 0.3
 
 
-def assemble(values, decimals, counter_type="continuous", last_down=False):
+def assemble(values, decimals, counter_type="continuous", last_down=False,
+             last_down_margin=LAST_DOWN_MARGIN):
     """Turn per-drum readings into a number.
 
     `values` runs most-significant first. Returns (value, digits, raw_string).
@@ -153,7 +185,7 @@ def assemble(values, decimals, counter_type="continuous", last_down=False):
         # the other reason not to truncate.
         digits = [int(round(float(v))) % 10 for v in values]
         if last_down:
-            digits[-1] = _last_down(float(values[-1]))
+            digits[-1] = _last_down(float(values[-1]), margin=last_down_margin)
         value = sum(digits[i] * (10.0 ** (n - 1 - decimals - i))
                     for i in range(n))
         return round(value, decimals), digits, "".join(str(d) for d in digits)
@@ -310,7 +342,92 @@ def align_gate(info, cfg):
         if rot is not None and abs(rot) > max_rot:
             return False, "rotation: %.2f deg, beyond %s" % (rot, max_rot)
 
+    min_scale = cfg.get("min_scale")
+    max_scale = cfg.get("max_scale")
+    if min_scale is not None or max_scale is not None:
+        scale = info.get("scale")
+        if scale is None:
+            return False, "no scale"
+        if ((min_scale is not None and scale < float(min_scale))
+                or (max_scale is not None and scale > float(max_scale))):
+            return False, "scale: %.4f outside [%s, %s]" % (scale, min_scale, max_scale)
+
+    max_rmse = cfg.get("max_reproj_rmse")
+    if max_rmse is not None:
+        rmse = info.get("reproj_rmse")
+        if rmse is None:
+            return False, "no reproj_rmse"
+        if rmse > float(max_rmse):
+            return False, "reproj_rmse: %.2f px, beyond %s" % (rmse, max_rmse)
+
+    min_span = cfg.get("min_inlier_span_px")
+    if min_span is not None:
+        span = info.get("inlier_span")
+        if not span or len(span) < 2:
+            return False, "no inlier_span"
+        if min(span[0], span[1]) < float(min_span):
+            return False, "inlier_span: %sx%s px, below %s" % (
+                span[0], span[1], min_span)
+
+    max_oob = cfg.get("max_roi_oob_px")
+    if max_oob is not None:
+        oob = info.get("roi_oob_px")
+        if oob is None:
+            return False, "no roi_oob_px"
+        if oob > float(max_oob):
+            return False, "roi_oob: %.1f px outside frame, beyond %s" % (oob, max_oob)
+
+    refine_cfg = cfg.get("refine") or {}
+    refine_min = refine_cfg.get("min_score")
+    if refine_min is not None:
+        score = info.get("refine_score")
+        if score is None:
+            return False, "refine: no score"
+        if score < float(refine_min):
+            return False, "refine: score %.3f, below %.3f" % (score, float(refine_min))
+
     return True, None
+
+
+def confirm_pending(value, prevalue, pending, required_wakes,
+                    max_age_s=10800, now=None):
+    """Require an increase to repeat across consecutive wakes before accepting.
+
+    Returns (status, reason, next_pending) where status is 'accept' or 'pending'.
+    A reading <= prevalue accepts immediately and clears any stale candidate.
+    """
+    req = int(required_wakes or 1)
+    if req <= 1 or prevalue is None or value is None or float(value) <= float(prevalue):
+        return "accept", None, None
+
+    same = (isinstance(pending, dict)
+            and pending.get("value") is not None
+            and abs(float(pending["value"]) - float(value)) < 1e-9)
+    if same and max_age_s is not None and now is not None:
+        updated = pending.get("updated_epoch")
+        fresh = (isinstance(updated, (int, float))
+                 and 0 <= (float(now) - float(updated)) <= float(max_age_s))
+    else:
+        fresh = same
+
+    if fresh:
+        count = int(pending.get("count", 1)) + 1
+        first_epoch = pending.get("first_epoch", now)
+    else:
+        count = 1
+        first_epoch = now
+
+    if count >= req:
+        return "accept", None, None
+
+    nxt = {
+        "value": float(value),
+        "count": count,
+        "required": req,
+        "first_epoch": first_epoch,
+        "updated_epoch": now,
+    }
+    return "pending", "pending: %s confirmed %d/%d wakes" % (value, count, req), nxt
 
 
 def confirm_samples(values, decimals, cfg):

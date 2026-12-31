@@ -173,7 +173,8 @@ def day_reads(meter, day, kinds=KINDS):
                 "confidence": conf.get("per_drum"),
                 "confidence_min": conf.get("min"),
                 "align": {k: align.get(k) for k in
-                          ("ok", "inliers", "matches", "dx", "dy", "rotation_deg", "reason")
+                          ("ok", "inliers", "matches", "dx", "dy", "rotation_deg",
+                           "scale", "reproj_rmse", "roi_oob_px", "refine_score", "reason")
                           } if align else None,
                 "firmware": side.get("firmware_running"),
                 "duration_ms": side.get("duration_ms"),
@@ -300,6 +301,7 @@ def api_overview():
         "wake_interval_s": wake_s,
         "next_wake_epoch": (pushed + wake_s) if pushed else None,
         "last_accepted": accepted or None,
+        "pending": _core.pending_record(meter),
         "publish": {"write": ha.get("write", True), "entity": ha.get("write_entity")},
     })
 

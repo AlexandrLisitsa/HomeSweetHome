@@ -84,13 +84,20 @@ if (-not $isAssembly) {
     $cfg = Get-Content $bambuCfg -Raw | ConvertFrom-Json
     if ($cfg.project_plates -and ($cfg.project_plates.Count -gt 0)) {
       $useProject = $true
-      $neededParts = @()
+      $neededStls = @()
       foreach ($entry in $cfg.project_plates) {
-        if ($entry -is [string]) { $neededParts += $entry }
-        elseif ($entry.items) { foreach ($it in $entry.items) { $neededParts += $it.part } }
+        if ($entry -is [string]) {
+          $pCfg = $cfg.parts.$entry
+          $neededStls += if ($pCfg -and $pCfg.stl) { $pCfg.stl } else { "$($cfg.model_stem)-$entry.stl" }
+        } elseif ($entry.items) {
+          foreach ($it in $entry.items) {
+            $pCfg = $cfg.parts.($it.part)
+            $neededStls += if ($it.stl) { $it.stl } elseif ($pCfg -and $pCfg.stl) { $pCfg.stl } else { "$($cfg.model_stem)-$($it.part).stl" }
+          }
+        }
       }
-      $missing = @($neededParts | Select-Object -Unique | Where-Object {
-        -not (Test-Path (Join-Path $outDir "$($cfg.model_stem)-$_.stl"))
+      $missing = @($neededStls | Select-Object -Unique | Where-Object {
+        -not (Test-Path (Join-Path $outDir $_))
       })
       $projName = if ($cfg.project_out) { $cfg.project_out } else { "$($cfg.model_stem).3mf" }
       $projMf = Join-Path $outDir $projName

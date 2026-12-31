@@ -944,10 +944,17 @@ def test_config_example():
               isinstance(cap, (int, float)) and 0 < cap < 10.0, True)
 
     water = meters["water"]
-    check("water: eight drums, three decimals, publishes two",
-          (len(water["rois"]), water["decimals"], water["report_decimals"]), (8, 3, 2))
-    check("water: continuous gearing, no last-drum rounding",
-          (water["counter_type"], water["round_last_drum_down"]), ("continuous", False))
+    check("water: four whole-m3 drums, decimals 0, publishes 0",
+          (len(water["rois"]), water["decimals"], water["report_decimals"]), (4, 0, 0))
+    check("water: jump gearing, last drum down with 0.25 margin",
+          (water["counter_type"], water["round_last_drum_down"], water["last_down_margin"]),
+          ("jump", True, 0.25))
+    check("water: hardened align + row_normalize + 3-model quorum + TTA + wakes",
+          (water["align"].get("mask_query"), bool(water["align"].get("mask_regions")),
+           bool(water["align"].get("refine")), water.get("preprocess"),
+           len(water.get("confirm_models") or []), bool(water.get("quality")),
+           bool(water.get("tta")), water["confirm"].get("wakes")),
+          (True, True, True, "row_normalize", 2, True, True, 2))
     check("water: writes the cold-water camera helper",
           water["home_assistant"]["write_entity"],
           "input_number.water_meter_cold_camera_reading")
@@ -957,61 +964,59 @@ def test_config_example():
 
 
 def test_water_drums():
-    """Section 2h: a water reading through the same arithmetic as gas.
+    """Section 2h: the deployed 4-drum water config + 8-drum continuous check."""
+    from service.digits import (assemble, check_upper_phase, confirm_pending,
+                                confirm_samples, gate, reported_decimals, truncate)
 
-    The water block's own settings, end to end through what read() calls:
-    assemble -> truncate -> confirm_samples -> gate. Readings as dig-class100
-    would return them off a continuously geared 5 black + 3 red dial.
-    """
-    from service.digits import (assemble, confirm_samples, gate,
-                                reported_decimals, truncate)
-
-    section("2h. water: eight continuous drums, 0.001 read, 0.01 published")
+    section("2h. water: 4-drum whole-m3 hardened config + 8-drum continuous")
 
     m = _example_meters()["water"]
     dec, rep = m["decimals"], reported_decimals(m)
     count = len(m["rois"])
 
     def publish(values):
-        dial, digits, raw = assemble(values, dec, m["counter_type"],
-                                     last_down=m["round_last_drum_down"])
+        dial, _digits, raw = assemble(
+            values, dec, m["counter_type"],
+            last_down=m["round_last_drum_down"],
+            last_down_margin=m["last_down_margin"])
         return truncate(dial, dec, rep), raw
 
-    check("a centred dial", publish([0.0, 0.0, 2.0, 3.0, 3.1, 1.9, 8.7, 7.2]),
-          (233.18, "00233187"))
-    # Mid-carry: the units drum already looks like a 4, but the drums to its
-    # right are still at 9 -- continuous gearing, so it is still 3.
-    check("mid-carry across the red drums stays below the turn",
-          publish([0.0, 0.0, 2.0, 3.0, 3.95, 9.95, 9.9, 9.3]), (233.99, "00233999"))
-    check("  and the turn itself",
-          publish([0.0, 0.0, 2.0, 3.0, 4.0, 0.0, 0.05, 0.4]), (234.0, "00234000"))
-    check("the 0.001 drum never moves the published value by itself",
-          publish([0.0, 0.0, 2.0, 3.0, 3.1, 1.9, 8.2, 2.0])[0], 233.18)
+    check("steady 2897.8 reads 2898 with 0.25 margin",
+          publish([2.0, 8.0, 8.9, 7.8]), (2898.0, "2898"))
+    check("7.74 stays 2897 with 0.25 margin",
+          publish([2.0, 8.0, 8.9, 7.74]), (2897.0, "2897"))
+    check("upper phase guard passes steady frame",
+          check_upper_phase([2.0, 8.0, 8.9, 7.8], m["max_upper_phase_offset"]), (True, None))
+    check("upper phase guard blocks mid-transition upper drum",
+          check_upper_phase([2.0, 8.5, 9.0, 7.8], m["max_upper_phase_offset"])[0], False)
 
     gcfg, ccfg = m["gate"], m["confirm"]
-    ok = [0.9] * count
-    check("the turn is accepted after the reading before it",
-          gate(234.0, 233.99, gcfg, count, count, ok), (True, None))
-    check("a decrease of one step is refused",
-          gate(233.17, 233.18, gcfg, count, count, ok)[0], False)
-    check("a shower's half hour is within the rate (scaled to 1800 s)",
-          gate(233.18 + 0.6, 233.18, gcfg, count, count, ok, elapsed_s=1800)[0], True)
-    check("a misread m3 drum (+1 m3 in 5 min) is refused",
-          gate(234.18, 233.18, gcfg, count, count, ok, elapsed_s=300)[0], False)
-    check("seven drums read off an eight-drum dial is refused",
-          gate(233.18, 233.17, gcfg, 7, count, ok[:7])[0], False)
-    check("a weak m3 drum is refused",
-          gate(233.18, 233.17, gcfg, count, count, [0.2] + [0.9] * 7)[0], False)
-    check("no prevalue: refused, as for gas",
-          gate(233.18, None, gcfg, count, count, ok)[0], False)
-    check("zero is refused", gate(0.0, 233.18, gcfg, count, count, ok)[0], False)
+    ok = [0.95] * count
+    check("valid +1 m3 accepted by gate",
+          gate(2898.0, 2897.0, gcfg, count, count, ok, elapsed_s=1800), (True, None))
+    check("decrease refused", gate(2897.0, 2898.0, gcfg, count, count, ok)[0], False)
+    check("+2 m3 jump in 30 min refused",
+          gate(2899.0, 2897.0, gcfg, count, count, ok, elapsed_s=1800)[0], False)
+    check("wrong drum count refused",
+          gate(2898.0, 2897.0, gcfg, 3, count, ok[:3])[0], False)
+    check("weak upper drum refused (<0.8)",
+          gate(2898.0, 2897.0, gcfg, count, count, [0.75, 0.95, 0.95, 0.95])[0], False)
+    check("no prevalue refused", gate(2898.0, None, gcfg, count, count, ok)[0], False)
+    check("zero refused", gate(0.0, 2897.0, gcfg, count, count, ok)[0], False)
+    check("identical burst samples pass",
+          confirm_samples([2898.0, 2898.0], rep, ccfg)[0], True)
+    check("disagreeing burst samples refused (max_last_digit_step=0)",
+          confirm_samples([2897.0, 2898.0], rep, ccfg)[0], False)
+    st1, _, p1 = confirm_pending(2898.0, 2897.0, None, ccfg["wakes"],
+                                 max_age_s=ccfg["pending_max_age_s"], now=1000)
+    check("wake 1/2 stays pending", st1, "pending")
+    check("wake 2/2 accepts", confirm_pending(2898.0, 2897.0, p1, ccfg["wakes"],
+                                              max_age_s=ccfg["pending_max_age_s"], now=2800)[0], "accept")
 
-    check("two frames one published step apart agree (water running)",
-          confirm_samples([233.18, 233.19], rep, ccfg)[0], True)
-    check("three steps apart: refused",
-          confirm_samples([233.18, 233.21], rep, ccfg)[0], False)
-    check("a frame lower than the one before: refused",
-          confirm_samples([233.19, 233.18], rep, ccfg)[0], False)
+    # Preserve 8-drum continuous gearing coverage for future multi-drum dials.
+    cont_dial, _, cont_raw = assemble([0.0, 0.0, 2.0, 3.0, 3.95, 9.95, 9.9, 9.3], 3, "continuous")
+    check("8-drum continuous mid-carry stays below turn",
+          (truncate(cont_dial, 3, 2), cont_raw), (233.99, "00233999"))
     done()
 
 
@@ -1129,9 +1134,427 @@ def test_single_push():
     done()
 
 
+def test_water_hardening():
+    """Star-wheel mask, row_normalize lighting fix, and confirm_model check."""
+    section("8. water hardening: mask_regions, row_normalize, confirm_model")
+    import cv2
+    import numpy as np
+    from service import reader
+
+    # --- _align_mask -------------------------------------------------------
+    rois = [{"x": 100, "y": 50, "w": 60, "h": 80}]
+    check("no mask flags -> None", reader._align_mask((400, 600, 3), rois, {}), None)
+    m_reg = reader._align_mask(
+        (400, 600, 3), rois,
+        {"mask_regions": [{"x": 380, "y": 240, "w": 300, "h": 250}]})
+    check("mask_regions alone zeros region (clipped)", int(m_reg[300, 500]), 0)
+    check("  leaves outside unmasked", int(m_reg[90, 120]), 255)
+    m_both = reader._align_mask(
+        (400, 600, 3), rois,
+        {"mask_rois": True, "mask_regions": [{"x": 380, "y": 240, "w": 220, "h": 160}]})
+    check("mask_rois + mask_regions zeros ROI", int(m_both[90, 120]), 0)
+    check("  and zeros mask_regions", int(m_both[300, 500]), 0)
+    check("  and keeps static corner", int(m_both[10, 10]), 255)
+
+    # Synthetic frame: static rich texture on left/top, rotating high-texture
+    # star wheel in lower-right. Masking the wheel lets ORB track the static
+    # shift (dx=12, dy=-8) without getting pulled by the wheel rotation.
+    rng = np.random.default_rng(7)
+    ref = np.full((480, 640, 3), 200, dtype=np.uint8)
+    for y in range(20, 220, 24):
+        for x in range(20, 320, 28):
+            c = int(rng.integers(10, 90))
+            cv2.rectangle(ref, (x, y), (x + 12, y + 10), (c, c, c), -1)
+    for y in range(260, 460, 16):
+        for x in range(20, 260, 18):
+            cv2.circle(ref, (x, y), 5, (30, 30, 30), -1)
+    wheel = np.full((220, 260, 3), 220, dtype=np.uint8)
+    for k in range(18):
+        ang = k * 20.0
+        rad = np.deg2rad(ang)
+        p2 = (int(130 + 95 * np.cos(rad)), int(110 + 95 * np.sin(rad)))
+        cv2.line(wheel, (130, 110), p2, (20, 20, 20), 4)
+        cv2.circle(wheel, (int(130 + 60 * np.cos(rad)), int(110 + 60 * np.sin(rad))), 4, (10, 10, 10), -1)
+    ref[250:470, 370:630] = wheel
+
+    rot_mat = cv2.getRotationMatrix2D((130.0, 110.0), 33.0, 1.0)
+    wheel_rot = cv2.warpAffine(wheel, rot_mat, (260, 220), borderValue=(220, 220, 220))
+    shifted_src = ref.copy()
+    shifted_src[250:470, 370:630] = wheel_rot
+    shift_mat = np.float32([[1, 0, -12], [0, 1, 8]])
+    moved = cv2.warpAffine(shifted_src, shift_mat, (640, 480), borderValue=(200, 200, 200))
+
+    mask = reader._align_mask(
+        ref.shape, [], {"mask_regions": [{"x": 360, "y": 240, "w": 280, "h": 240}]})
+    _, info = reader.align(moved, ref, min_matches=12, mask=mask)
+    check("masked align succeeds despite rotating wheel", info["ok"], True)
+    check("  dx within 2 px of +12", abs(info["dx"] - 12.0) <= 2.0, True)
+    check("  dy within 2 px of -8", abs(info["dy"] + 8.0) <= 2.0, True)
+    check("  rotation within 1 deg", abs(info["rotation_deg"]) <= 1.0, True)
+
+    # --- preprocess_roi ----------------------------------------------------
+    plain = np.full((120, 80, 3), 100, dtype=np.uint8)
+    check("preprocess None is identity", reader.preprocess_roi(plain, None) is plain, True)
+    check("preprocess 'none' is identity", reader.preprocess_roi(plain, "none") is plain, True)
+    try:
+        reader.preprocess_roi(plain, "bogus")
+        bad_mode = False
+    except ValueError:
+        bad_mode = True
+    check("invalid preprocess mode raises ValueError", bad_mode, True)
+
+    # Dark/noisy blank patch: span >= 35.0 floor prevents blowing up noise.
+    noise = np.clip(40 + rng.integers(-3, 4, size=(120, 80)), 0, 255).astype(np.uint8)
+    blank = cv2.cvtColor(noise, cv2.COLOR_GRAY2BGR)
+    blank_out = cv2.cvtColor(reader.preprocess_roi(blank, "row_normalize"), cv2.COLOR_BGR2GRAY)
+    check("row_normalize floor keeps dark noise bounded", int(blank_out.max() - blank_out.min()) < 50, True)
+
+    # Shadowed digit patch: top bright (140..220), bottom shadowed (40..100).
+    shadowed = np.zeros((160, 100), dtype=np.uint8)
+    shadowed[:80, :] = 220
+    shadowed[:80, 30:70] = 140
+    shadowed[80:, :] = 100
+    shadowed[80:, 30:70] = 40
+    norm_s = cv2.cvtColor(
+        reader.preprocess_roi(cv2.cvtColor(shadowed, cv2.COLOR_GRAY2BGR), "row_normalize"),
+        cv2.COLOR_BGR2GRAY)
+    top_gap = int(norm_s[40, 10]) - int(norm_s[40, 50])
+    bot_gap = int(norm_s[120, 10]) - int(norm_s[120, 50])
+    check("row_normalize lifts shadowed bottom contrast", bot_gap >= 170, True)
+    check("  matches top contrast", abs(top_gap - bot_gap) <= 10, True)
+
+    # --- confirm_model -----------------------------------------------------
+    class _StubModel:
+        def __init__(self, outputs):
+            self.outputs = list(outputs)
+            self.i = 0
+            self.seen = []
+
+        def predict(self, patch):
+            self.seen.append(patch)
+            out = self.outputs[self.i % len(self.outputs)]
+            self.i += 1
+            return out
+
+    class _FakeCache(dict):
+        def get_model(self, path):
+            return self[path]
+
+    ok, buf = cv2.imencode(".jpg", cv2.cvtColor(shadowed, cv2.COLOR_GRAY2BGR))
+    assert ok
+    blob = buf.tobytes()
+    meter = {
+        "model": "primary",
+        "confirm_model": "confirm",
+        "confirm_model_min_confidence": 0.5,
+        "preprocess": "row_normalize",
+        "decimals": 0,
+        "report_decimals": 0,
+        "counter_type": "jump",
+        "round_last_drum_down": True,
+        "rois": [
+            {"x": 0, "y": 0, "w": 50, "h": 160},
+            {"x": 50, "y": 0, "w": 50, "h": 160},
+            {"x": 0, "y": 0, "w": 50, "h": 160},
+            {"x": 50, "y": 0, "w": 50, "h": 160},
+        ],
+    }
+
+    agree = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "confirm": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (7.9, 0.95)]),
+    })
+    r_ok = reader.read_once(meter, agree, blob)
+    check("confirm_model agree -> no reason", r_ok["reason"], None)
+    check("  ok flag true", r_ok["confirm_model"]["ok"], True)
+    check("  value matches", r_ok["confirm_model"]["value"], 2898.0)
+    check("  preprocess reached confirm_model", len(agree["confirm"].seen), 4)
+
+    disagree = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "confirm": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (8.8, 0.95)]),
+    })
+    r_bad = reader.read_once(meter, disagree, blob)
+    check("confirm_model disagree rejected", (r_bad["reason"] or "").startswith("confirm_model: disagrees"), True)
+    check("  ok flag false", r_bad["confirm_model"]["ok"], False)
+
+    low_conf = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "confirm": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (7.9, 0.40)]),
+    })
+    r_low = reader.read_once(meter, low_conf, blob)
+    check("confirm_model low confidence rejected", (r_low["reason"] or "").startswith("confirm_model: confidence"), True)
+    check("  ok flag false", r_low["confirm_model"]["ok"], False)
+
+    # --- align diagnostics, mask_query, Stage-2 refine, roi_oob_px ---------
+    refine_cfg = {"x": 30, "y": 270, "w": 200, "h": 140, "search_px": 16, "min_score": 0.85}
+    _, rinfo = reader.align(
+        moved, ref, min_matches=12, mask=mask, mask_query=True,
+        rois=[{"x": 100, "y": 50, "w": 80, "h": 80}], refine_cfg=refine_cfg)
+    check("align with mask_query+refine succeeds", rinfo["ok"], True)
+    check("  scale near 1.0", 0.98 <= rinfo["scale"] <= 1.02, True)
+    check("  reproj_rmse small", rinfo["reproj_rmse"] < 2.5, True)
+    check("  inlier_span populated", min(rinfo["inlier_span"]) >= 150, True)
+    check("  roi_oob_px == 0", rinfo["roi_oob_px"], 0.0)
+    check("  refine_score high", rinfo["refine_score"] >= 0.85, True)
+
+    # --- check_roi_quality -------------------------------------------------
+    sharp = np.full((120, 100), 180, dtype=np.uint8)
+    for y in range(20, 100, 16):
+        sharp[y:y + 8, 25:75] = 40
+    sharp_bgr = cv2.cvtColor(sharp, cv2.COLOR_GRAY2BGR)
+    qcfg = {
+        "min_laplacian_var": 3.5,
+        "min_mean": 30.0,
+        "max_mean": 215.0,
+        "max_clip_high": 0.15,
+        "max_clip_low": 0.40,
+    }
+    check("quality sharp passes", reader.check_roi_quality([sharp_bgr], qcfg)[0], True)
+    blurred = cv2.GaussianBlur(sharp_bgr, (21, 21), 6.0)
+    qok, qwhy, _ = reader.check_roi_quality([blurred], qcfg)
+    check("quality blur refused", (qok, "blur" in (qwhy or "")), (False, True))
+    dark = np.full((120, 100, 3), 12, dtype=np.uint8)
+    qok, qwhy, _ = reader.check_roi_quality([dark], {"min_mean": 30.0})
+    check("quality dark refused", (qok, "too dark" in (qwhy or "")), (False, True))
+    glare = np.full((120, 100, 3), 255, dtype=np.uint8)
+    qok, qwhy, _ = reader.check_roi_quality([glare], {"max_clip_high": 0.15})
+    check("quality glare refused", (qok, "glare" in (qwhy or "")), (False, True))
+
+    # --- TTA ---------------------------------------------------------------
+    tta_meter = dict(meter, confirm_model=None, tta={"shift_px": 4, "max_spread": 0.30})
+    tta_ok_cache = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95)]),
+    })
+    r_tta_ok = reader.read_once(tta_meter, tta_ok_cache, blob)
+    check("tta stable passes", (r_tta_ok["reason"], r_tta_ok["tta"]["ok"]), (None, True))
+
+    class _ShiftSensitive:
+        def __init__(self):
+            self.n = 0
+
+        def predict(self, patch):
+            self.n += 1
+            # First 4 calls are nominal drums; shifted calls jump on drum 0.
+            if self.n <= 4:
+                return [(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)][self.n - 1]
+            return (3.0, 0.95)
+
+    r_tta_bad = reader.read_once(tta_meter, _FakeCache({"primary": _ShiftSensitive()}), blob)
+    check("tta unstable refused", (r_tta_bad["reason"] or "").startswith("tta: drum 0 unstable"), True)
+    check("  tta ok false", r_tta_bad["tta"]["ok"], False)
+
+    # --- 3-model quorum + per-drum circular diff ---------------------------
+    q_meter = dict(
+        meter,
+        confirm_model=None,
+        confirm_models=["c1", "c2"],
+        confirm_model_max_drum_diff=0.35,
+    )
+    q_ok = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "c1": _StubModel([(1.9, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "c2": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (7.9, 0.95)]),
+    })
+    r_qok = reader.read_once(q_meter, q_ok, blob)
+    check("3-model quorum agree passes", r_qok["reason"], None)
+    check("  both confirm_models ok", [x["ok"] for x in r_qok["confirm_models"]], [True, True])
+
+    q_3rd_bad = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "c1": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.8, 0.90)]),
+        "c2": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (8.8, 0.95)]),
+    })
+    r_q3 = reader.read_once(q_meter, q_3rd_bad, blob)
+    check("3rd model disagree refused", (r_q3["reason"] or "").startswith("confirm_model: disagrees"), True)
+    check("  status list [True, False]", [x["ok"] for x in r_q3["confirm_models"]], [True, False])
+
+    q_diff_bad = _FakeCache({
+        "primary": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (7.75, 0.90)]),
+        "c1": _StubModel([(2.0, 0.95), (8.0, 0.95), (9.0, 0.95), (8.25, 0.90)]),
+        "c2": _StubModel([(2.0, 0.98), (8.0, 0.98), (9.0, 0.98), (7.80, 0.95)]),
+    })
+    r_qd = reader.read_once(q_meter, q_diff_bad, blob)
+    check("same rounded value but drum diff > 0.35 refused",
+          (r_qd["reason"] or "").startswith("confirm_model: drum 3 diff 0.50 > 0.35"), True)
+
+    # --- read() checks confidence across ALL frames in a burst -------------
+    real_read_once = reader.read_once
+    burst_seq = [
+        {"value": 2898.0, "digits": [2, 8, 9, 8], "reason": None,
+         "_confidences": [0.30, 0.95, 0.95, 0.95], "_frame": None},
+        {"value": 2898.0, "digits": [2, 8, 9, 8], "reason": None,
+         "_confidences": [0.95, 0.95, 0.95, 0.95], "_frame": None},
+    ]
+    idx = [0]
+
+    def _fake_ro(m, mc, b, prevalue=None):
+        out = dict(burst_seq[idx[0]])
+        idx[0] += 1
+        return out
+
+    reader.read_once = _fake_ro
+    try:
+        bm = {
+            "decimals": 0, "report_decimals": 0, "rois": [{}] * 4,
+            "confirm": {"samples": 2, "max_last_digit_step": 0},
+            "gate": {"max_delta": 1.0, "min_confidence": 0.8, "min_confidence_last_digit": 0.5},
+        }
+        rb = reader.read(bm, None, [b"a", b"b"], prevalue=2897.0)
+        check("burst refuses low confidence in frame 1 even when frame 2 is high",
+              rb["accepted"], False)
+        check("  names confidence drum 0",
+              (rb["reason"] or "").startswith("confidence: drum 0 at 0.30"), True)
+    finally:
+        reader.read_once = real_read_once
+
+    # --- app.py temporal debounce, ha_publish ordering, elapsed_s guard ----
+    import json
+    import tempfile
+    from service import app as A
+
+    saved = (A.CONFIG_PATH, A.IMAGE_DIR, A.FIRMWARE_DIR, A.TOKEN, A.HA_TOKEN)
+    saved_ha_call = A.ha_call
+    saved_read = reader.read
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / "config.json").write_text(json.dumps({"meters": {"water": {
+            "decimals": 0, "report_decimals": 0, "rois": [{}] * 4,
+            "confirm": {"samples": 2, "max_last_digit_step": 0, "wakes": 2, "pending_max_age_s": 10800},
+            "home_assistant": {
+                "url": "http://ha:8123", "token": "t",
+                "prevalue_entity": "input_number.w",
+                "write_entity": "input_number.w",
+                "write": True,
+                "prevalue_fallback": "last_accepted",
+            },
+        }}}), encoding="utf-8")
+        (root / "firmware").mkdir()
+        A.CONFIG_PATH, A.IMAGE_DIR, A.FIRMWARE_DIR = str(root / "config.json"), root / "images", root / "firmware"
+        A.TOKEN, A.HA_TOKEN = None, None
+        client = A.APP.test_client()
+        ha_state = {"val": 2897.0, "fail_write": False}
+        next_read = {"val": 2898.0}
+        seen_elapsed = []
+
+        def _ha(ha, path, payload=None):
+            if path.startswith("/api/states/"):
+                return {"state": str(ha_state["val"])}
+            if ha_state["fail_write"]:
+                raise OSError("ha down")
+            ha_state["val"] = float(payload["value"])
+            return {}
+
+        def _rd(m, mc, frames, prevalue=None, elapsed_s=None):
+            seen_elapsed.append(elapsed_s)
+            return {
+                "value": next_read["val"], "digits": [2, 8, 9, 8],
+                "accepted": True, "reason": None, "_jpeg": blob, "_frame": None,
+            }
+
+        A.ha_call = _ha
+        reader.read = _rd
+        try:
+            # Seed stale last_accepted with a different value (2890) -> elapsed_s must be None.
+            la_dir = A.IMAGE_DIR / "water"
+            la_dir.mkdir(parents=True, exist_ok=True)
+            (la_dir / "last_accepted.json").write_text(
+                json.dumps({"value": 2890.0, "at_epoch": 1.0}), encoding="utf-8")
+
+            r1 = client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg").get_json()
+            check("elapsed_s is None when HA prevalue != last_accepted", seen_elapsed[-1], None)
+            check("debounce wake 1/2 -> pending (not accepted)", r1["accepted"], False)
+            check("  reason pending 1/2", r1["reason"], "pending: 2898.0 confirmed 1/2 wakes")
+            check("  last_accepted unchanged on pending", A.last_accepted("water"), 2890.0)
+
+            # A steady wake (value == prevalue) clears pending.json immediately.
+            next_read["val"] = 2897.0
+            r_eq = client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg").get_json()
+            check("steady wake accepted and clears pending",
+                  (r_eq["accepted"], A.pending_record("water")), (True, None))
+
+            # Now test HA write failure keeps last_accepted at 2897.0 (does not advance to 2898.0).
+            next_read["val"] = 2898.0
+            r_p1 = client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg").get_json()
+            check("re-start debounce 1/2", r_p1["accepted"], False)
+            ha_state["fail_write"] = True
+            r_p2 = client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg").get_json()
+            check("wake 2/2 passed debounce but HA write failed", bool(r_p2.get("publish_error")), True)
+            check("  last_accepted did NOT advance ahead of HA", A.last_accepted("water"), 2897.0)
+
+            # Now let HA write succeed on fresh 1/2 -> 2/2.
+            ha_state["fail_write"] = False
+            client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg")
+            r_ok2 = client.post("/read?meter=water&fw=water-cam-1", data=blob, content_type="image/jpeg").get_json()
+            check("wake 2/2 accepted and published",
+                  (r_ok2["accepted"], r_ok2["published_to"], A.last_accepted("water")),
+                  (True, "input_number.w", 2898.0))
+        finally:
+            A.ha_call = saved_ha_call
+            reader.read = saved_read
+            A.CONFIG_PATH, A.IMAGE_DIR, A.FIRMWARE_DIR, A.TOKEN, A.HA_TOKEN = saved
+    done()
+
+
+def test_hardening_arithmetic():
+    """Pure-stdlib tests for water hardening helpers (runs without cv2/Flask)."""
+    section("10. hardening arithmetic: circular_diff, phase, align_gate, pending")
+    from service.digits import (
+        align_gate, assemble, check_upper_phase, circular_diff, confirm_pending,
+    )
+
+    check("circular_diff linear", round(circular_diff(7.8, 7.95), 4), 0.15)
+    check("circular_diff wrap 9.9 vs 0.1", round(circular_diff(9.9, 0.1), 4), 0.2)
+    check("circular_diff opposite", round(circular_diff(0.0, 5.0), 4), 5.0)
+
+    check("last_down_margin=0.25 floors 7.74 -> 7",
+          assemble([2.0, 8.0, 9.0, 7.74], 0, "jump", last_down=True, last_down_margin=0.25)[0], 2897.0)
+    check("last_down_margin=0.25 rolls 7.76 -> 8",
+          assemble([2.0, 8.0, 9.0, 7.76], 0, "jump", last_down=True, last_down_margin=0.25)[0], 2898.0)
+    check("last_down_margin=0.25 rolls 7.80 -> 8",
+          assemble([2.0, 8.0, 9.0, 7.80], 0, "jump", last_down=True, last_down_margin=0.25)[0], 2898.0)
+    check("default margin 0.30 still rolls 7.74 -> 8",
+          assemble([2.0, 8.0, 9.0, 7.74], 0, "jump", last_down=True)[0], 2898.0)
+
+    check("upper phase steady passes", check_upper_phase([2.0, 8.0, 8.9, 7.8], 0.30), (True, None))
+    check("upper phase ignores last drum", check_upper_phase([2.0, 8.0, 9.0, 7.5], 0.30), (True, None))
+    check("upper phase mid-transition fails", check_upper_phase([2.0, 8.5, 9.0, 7.8], 0.30)[0], False)
+    check("upper phase rollover fails", check_upper_phase([2.0, 8.55, 9.5, 9.6], 0.30)[0], False)
+    check("upper phase None disabled", check_upper_phase([2.0, 8.5, 9.0, 7.8], None), (True, None))
+
+    base = {"ok": True, "inliers": 200, "matches": 300, "dx": 5.0, "dy": -5.0, "rotation_deg": 0.5}
+    check("align_gate empty cfg ignores new optional keys", align_gate(base, {}), (True, None))
+    rich = dict(base, scale=1.01, reproj_rmse=1.2, inlier_span=[500, 400], roi_oob_px=8.0, refine_score=0.96)
+    rcfg = {"min_scale": 0.95, "max_scale": 1.05, "max_reproj_rmse": 2.5,
+            "min_inlier_span_px": 200, "max_roi_oob_px": 35, "refine": {"min_score": 0.85}}
+    check("align_gate rich passes", align_gate(rich, rcfg), (True, None))
+    check("align_gate scale low fails", align_gate(dict(rich, scale=0.90), rcfg)[0], False)
+    check("align_gate scale high fails", align_gate(dict(rich, scale=1.10), rcfg)[0], False)
+    check("align_gate reproj_rmse fails", align_gate(dict(rich, reproj_rmse=3.1), rcfg)[0], False)
+    check("align_gate inlier_span fails", align_gate(dict(rich, inlier_span=[180, 400]), rcfg)[0], False)
+    check("align_gate roi_oob_px fails", align_gate(dict(rich, roi_oob_px=40.0), rcfg)[0], False)
+    check("align_gate refine_score fails", align_gate(dict(rich, refine_score=0.70), rcfg)[0], False)
+
+    check("pending wakes=1 accepts immediately",
+          confirm_pending(2898.0, 2897.0, None, 1, now=100), ("accept", None, None))
+    check("pending value<=prevalue accepts and clears",
+          confirm_pending(2897.0, 2897.0, {"value": 2898.0, "count": 1, "updated_epoch": 90}, 2, now=100),
+          ("accept", None, None))
+    st, why, p1 = confirm_pending(2898.0, 2897.0, None, 2, max_age_s=3600, now=1000)
+    check("pending wake 1/2", (st, p1["count"], p1["value"]), ("pending", 1, 2898.0))
+    check("pending wake 2/2 same value accepts",
+          confirm_pending(2898.0, 2897.0, p1, 2, max_age_s=3600, now=2000), ("accept", None, None))
+    st_diff, _, pd = confirm_pending(2899.0, 2897.0, p1, 2, max_age_s=3600, now=2000)
+    check("pending changed value resets to 1", (st_diff, pd["value"], pd["count"]), ("pending", 2899.0, 1))
+    st_exp, _, pe = confirm_pending(2898.0, 2897.0, p1, 2, max_age_s=600, now=2000)
+    check("pending expired resets to 1", (st_exp, pe["count"]), ("pending", 1))
+    done()
+
+
 # ---------------------------------------------------------------------------
 
 def main():
+    test_hardening_arithmetic()
     test_resolve()
     test_assemble()
     test_jump_counter()
@@ -1166,6 +1589,10 @@ def main():
         print("  SKIPPED - %s" % exc)
     try:
         test_firmware_offer()
+    except ImportError as exc:
+        print("  SKIPPED - %s" % exc)
+    try:
+        test_water_hardening()
     except ImportError as exc:
         print("  SKIPPED - %s" % exc)
 

@@ -23,7 +23,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/_lxc_env.sh"
 
-pve() { sh "$here/../../Proxmox/tools/pve_ssh.sh" "$@"; }
+pve() { sh "${PVE_SSH_SH:-$here/../../Proxmox/tools/pve_ssh.sh}" "$@"; }
 
 [ $# -eq 0 ] || { echo "usage: sh MeterCam/deploy/deploy.sh" >&2; exit 1; }
 

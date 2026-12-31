@@ -1,85 +1,112 @@
-# WaterMeter: a camera on the cold-water meter
+# WaterMeter: камера для счётчика холодной воды (`КВ-1,5`)
 
-An ESP32-CAM reads the bathroom's **cold-water meter** the same way [`MeterCam`](../MeterCam/README.md) reads the gas
-meter: the board wakes, photographs the dial and posts the frames to the MeterCam service. The service then reads
-the digits and hands Home Assistant a reading. Today the cold-water reading is typed in by hand
-([`HomeAssistant/docs/gas-and-water-meters.md`](../HomeAssistant/docs/gas-and-water-meters.md)).
+Автономная камера на **AI-Thinker ESP32-CAM + TY-OV3660-21MM-V3.0**, постоянно установленная и герметично заклеенная нейтральным силиконом под счётчиком холодной воды (`КВ-1,5`, крышка `Ø64,42 мм`) в ванной комнате. Работает на общем сервисе [`MeterCam`](../MeterCam/README.md) (LXC 104) параллельно с газовым счётчиком и передаёт проверенные показания в Home Assistant.
 
-**Status:** parts chosen 2026-10-12, not yet bought. The software is ready on the gas meter's
-code (below); the board, its aim and its ROIs come once the parts arrive.
+> **Статус:** **В бою (production)** — камера смонтирована, проводка проложена через угловой 45° кабель-канал, эталон `ref/water.jpg` и ROI откалиброваны под финальный монтаж, запись в `input_number.water_meter_cold_camera_reading` включена (`write: true`), прошивка `water-cam-2` (сон 30 мин).
 
-## Software: the gas camera's, reused
+---
 
-Nothing new runs anywhere. Each piece is the gas meter's, with a water entry beside it:
+## Архитектура системы
 
-| Piece | Where | For water |
+| Компонент | Где живёт | Конфигурация |
 |---|---|---|
-| Firmware | [`MeterCam/firmware/gas-cam/`](../MeterCam/firmware/gas-cam) | env `water-cam`: same source, posts `?meter=water`, versions `water-cam-<n>`, fetches `water-cam.bin` ([`firmware.md`](../MeterCam/docs/firmware.md)) |
-| Reading service | MeterCam, LXC 104 | a `water` block in the box's `config.json` (template in [`config.example.json`](../MeterCam/service/config.example.json)): 8 drums, 3 decimals read, 2 published, continuous gearing |
-| Firmware updates | MeterCam, LXC 104 | its own channel, `data/firmware/version-water.txt`. It is never offered the gas build |
-| Home Assistant | [`water_meter.yaml`](../HomeAssistant/config/packages/water_meter.yaml) | `input_number.water_meter_cold_camera_reading`. `sensor.cold_water_meter_reading` takes the higher of it and the typed reading, so the Energy history stays one series |
-| Stale alert | [`metercam_watch.yaml`](../HomeAssistant/config/packages/metercam_watch.yaml) | `sensor.water_camera_last_accepted`, and an alert after 6 h without an accepted reading. Quiet until the camera's first accepted reading |
-| Monthly submission | MeterBots, LXC 105 | `/water/web/*`: the dneprvoda.com.ua web cabinet, whole m³ ([`water-web.md`](../MeterBots/docs/water-web.md)). The utility's Telegram bot answers only that it is blocked. The Home Assistant side (ask on the 1st, a Submit button) is still to come |
+| Камера и оптика | Ванная, под `КВ-1,5` | `AI-Thinker ESP32-CAM` + `TY-OV3660-21MM-V3.0` (UXGA `1600×1200`, `vflip=0, hmirror=1, brightness=0, contrast=1, saturation=-2`), `2 × 5 мм` белых LED на `IO14`/`IO13` (без резисторов, PWM **20 кГц**, яркость `120/255`) |
+| Корпус и оснастка | [`enclosure/`](./enclosure/README.md) | 4-стольный `.3mf` для Bambu Lab P2S, **100% Generic PLA**, герметизация нейтральным силиконом, нижняя косая подсветка `38°`, `6` печатных гнёзд «мама» под нерезаные пины `7,8 мм` |
+| Кабель-канал | [`cable-channel/`](./cable-channel/README.md) | 3-стольный `.3mf` для Bambu Lab P2S, **Generic PETG**, пролёт `500 мм` (`2 × 250 мм`), профиль 45° под спайку до `Ø6,5 мм`, скрытый замок «двойная бабочка» |
+| Прошивка и OTA | [`MeterCam/firmware/gas-cam/`](../MeterCam/firmware/gas-cam) | env `water-cam`, версия **`water-cam-2`**, канал `data/firmware/version-water.txt`, бинарник `water-cam.bin`, сон **`SLEEP_SECONDS=1800`** (30 мин), буст-отладка через `water-cam-setup` (15 с, `water-cam-0`) |
+| Распознавание и защита | MeterCam, LXC 104 (`192.168.0.8:8770`) | Блок `meters.water` (шаблон в [`config.example.json`](../MeterCam/service/config.example.json)), `4` целых барабана (`decimals=0, report_decimals=0`, `counter_type: "jump"`, `last_down_margin: 0.25`) |
+| Home Assistant | [`water_meter.yaml`](../HomeAssistant/config/packages/water_meter.yaml) | `input_number.water_meter_cold_camera_reading` → `sensor.cold_water_meter_reading` (берёт `max` между ручным и камерным значением, статистика Energy непрерывна) |
+| Мониторинг (Watchdog) | [`metercam_watch.yaml`](../HomeAssistant/config/packages/metercam_watch.yaml) | `sensor.water_camera_last_accepted`, `sensor.water_camera_last_refusal`, алерт `metercam_water_stale` через `6 ч` и повторный через `24 ч` с причиной отказа |
+| Ежемесячная подача | [`water_submit.yaml`](../HomeAssistant/config/packages/water_submit.yaml) + MeterBots (LXC 105) | Окно **25–28** число, автоматический camera-режим через `/last_accepted.jpg?meter=water` (отправка целых м³ в `dneprvoda.com.ua`) |
 
-Tests: `MeterCam/tests/test_routes.py` (firmware channels), `test_reader.py` sections 2g, 2h and 9
-(the config template, a water reading through the gate, the channels through the real app),
-`test_firmware_config.py` (the two builds), and `HomeAssistant/tools/check_automations.py`
-sections 12 and 13 (both reading sensors, the water alert).
+---
 
-## Install checklist
+## Оптическая схема и финальная калибровка
 
-1. Flash once over the MB base: `pio run -e water-cam -t upload` (PowerShell, from
-   `MeterCam/firmware/gas-cam`), with `config.h` already filled in for the gas board.
-2. Wire the spliced cable to 5V/GND, lay the board under the meter, and focus the lens.
-3. Press RST for a wake, look at `/last.jpg?meter=water`, and redo the `water` block's ROIs and
-   `/data/ref/water.jpg` from that frame. Check the gearing (continuous or jump) on the photo.
-4. Deploy the service and the HA packages (they are backward compatible), and restart HA so the new
-   helper exists.
-5. Publish later builds as `water-cam-<n>.bin` → `water-cam.bin`, then `version-water.txt`.
+- **Кадр:** `1600×1200` (UXGA JPEG), видны 4 активных целых барабана (`2 8 9 x`); крайний левый `0` и красные литровые барабаны физически выходят за пределы кадра.
+- **Смещение и наводка корпуса (`camera_box.scad`):**
+  - Крышка счётчика по штангенциркулю: `Ø64,42 мм` (внутренний диаметр кольца `Ø65,2 мм` под стяжку).
+  - Смещение линзы: `X = −6,0 мм` (к 12 часам), `Y = +6,5 мм` (влево, к горячему счётчику), разворот оси `+2,0°` вправо (`~1,8 мм` на плоскости цифр).
+  - Дистанция от передней линзы до крышки: `27,6 мм` (зазор `1,4 мм` перед стеклом `18×20×2,0 мм`).
+  - Габарит от губки кольца до дальней правой кромки: `46,35 мм` (предел замера `44,37 + 2,0 = 46,37 мм`).
+- **Освещение:** `2 × 5 мм` белых LED в нижней части крышки (`X = +28 мм, Y = ±10 мм`, наклон `38°` вверх). Зеркальный блик от плоского стекла уходит вниз за границу кадра OV3660; сплошная перегородка PLA до стекла — `14,55 мм`.
+- **Финальные координаты (`config.json`, эталон `/data/ref/water.jpg` от `2026-12-31-02-02-2898.jpg`):**
+  - `rois`: `D0 {305, 83, 230×340}`, `D1 {666, 62, 230×340}`, `D2 {1032, 75, 230×340}`, `D3 {1365, 74, 235×340}`
+  - `align.mask_regions`: `[{x: 786, y: 482, w: 814, h: 718}]` (маскирует вращающуюся звёздочку)
+  - `align.refine`: `{x: 248, y: 429, w: 520, h: 120, search_px: 20, min_score: 0.85}` (статичная нижняя рамка окна барабанов)
 
-## The site
+---
 
-- Two meters side by side under the bath panel: hot (red, left) and cold (blue, right). Only **cold** is read.
-  One camera covers one meter face at this distance, so hot would need a second board.
-- The meters face **down**, with about **40 mm** between the meter glass and the decorative panel.
-- So the board lies flat under the meter, lens about 20–25 mm from the glass. The stock OV2640 lens has to be
-  screwed out a little to focus that close (once, by hand).
-- The ESP32-CAM-MB programmer base adds about 15 mm and does not fit there. It is used only for the first USB
-  flash; later updates come over Wi-Fi, as with the gas camera.
-- A phone charger in a socket feeds the board. No 230 V cable runs to the meter: only 5 V.
-- **Glare off the meter glass.** At 20–25 mm the LEDs bounce off the glass straight into the lens. Keep them off the
-  lens axis, angled at the dial, as on the gas camera, and put a short black foam or tape tube around the lens.
-- **Open question:** whether the meter's own glass fogs. The cold pipe sweats, and nothing on the board's side helps
-  with fog behind the glass.
+## Конвейер распознавания и 5 слоёв защиты (`decimals=0`)
 
-## Parts to buy: 658 UAH
+Так как при `report_decimals=0` одна ошибка равна **`1 m³`**, в `MeterCam` внедрён полный 5-блочный комплекс защиты:
 
-One order from one prom.ua seller, СЦ Екран, both items with Smart. Prom's Smart delivery is free only when one
-seller's subtotal is at least 200 UAH, and this seller's own minimum is 400 UAH. The order clears both. Prices were
-checked on 2026-10-12. Every charger this seller sells comes with a cable. The only cheaper one, at 159 UAH,
-has a Lightning cable, which is no use here.
+1. **Двухэтапное выравнивание и геометрия (`reader.align` + `digits.align_gate`):**
+   - ORB с маской барабанов и звёздочки как на эталоне, так и на входящем кадре (`mask_rois: true`, `mask_query: true`, `mask_regions`).
+   - 2-й этап точной доводки сдвига по неподвижной нижней рамке окна (`matchTemplate`, **единый** финальный warp без двойного размытия).
+   - Контроль: `min_inliers: 80`, `min_inlier_ratio: 0.45`, `max_shift_px: 80`, `max_rotation_deg: 5.0`, `min_scale/max_scale: 0.95..1.05`, `max_reproj_rmse: 2.5`, `min_inlier_span_px: 200`, `max_roi_oob_px: 35`, `refine.min_score: 0.85`.
+2. **Контроль качества и нормализация тени (`check_roi_quality` + `row_normalize`):**
+   - По сырым кропам до нормализации: `min_laplacian_var: 3.5`, `min_mean: 30`, `max_mean: 215`, `max_clip_high: 0.15`, `max_clip_low: 0.40`.
+   - Построчная нормализация `row_normalize` (`p15`/`p97`, вертикальный `GaussianBlur`, нижний пол контраста `span >= 35.0`) убирает тень нижней рамки без раздувания шума на запотевших или тёмных кадрах.
+3. **Кворум 3 моделей и TTA:**
+   - Основная `dig-class100-0182-s2_q.tflite` + подтверждающие `dig-class100-0180-s2-q.tflite` и `dig-cont_0900_s3_q.tflite`.
+   - Требуется совпадение итогового значения 3/3, побарабанное круговое расхождение `<= 0.35`, `confirm_model_min_confidence >= 0.5`.
+   - TTA-проверка стабильности на сдвигах `±4 px` (`max_spread <= 0.30`).
+4. **Механика барабанов и проверка серии:**
+   - `counter_type: "jump"`, `round_last_drum_down: true`, `last_down_margin: 0.25` (переход на следующий куб около `.75`).
+   - `max_upper_phase_offset: 0.30` — отклоняет кадры, где старшие барабаны `D0..D2` застигнуты в середине переноса.
+   - `confirm.samples: 2`, `max_last_digit_step: 0`; `gate()` проверяет `min_confidence` (`0.8` для `D0..D2`, `0.5` для `D3`) по **каждому** кадру пачки.
+5. **Ворота, межпробужденческое подтверждение и целостность состояния:**
+   - `gate`: `max_delta: 1.0`, `max_rate_per_hour: 0.5`, `max_delta_cap: 5.0`, `tolerance_down: 0.0`, `require_prevalue: true`.
+   - `confirm.wakes: 2` (`pending_max_age_s: 10800`): рост принимается только после **2 последовательных** согласных пробуждений (`pending.json`).
+   - `elapsed_s` учитывается только при совпадении `last_accepted.json.value == prevalue`; `last_accepted.json` обновляется только **после** успешного `ha_publish()`.
 
-| # | Part | Price, UAH |
-|---|---|---|
-| 1 | [**ESP32-CAM with OV2640 and the programmer base**](https://prom.ua/ua/p3034708996-plata-razrabotki-esp32.html), kit (ESP32-CAM-MB for the first USB flash) | 489 |
-| 2 | [**Charger LDNIO A2219**](https://prom.ua/ua/p1824668257-zaryadnoe-ustrojstvo-ldnio.html), 2 × USB-A, 5 V 2.4 A, with a USB-A → micro-USB cable | 169 |
-| | **Total, one seller, Smart** | **658** |
+---
 
-Alternatives checked on 2026-10-12 cost more, or come without a Smart charger. 1Дюйм has the board at 351 UAH and a
-CH341A at 155 UAH, but no mains charger and no in-stock CH340. ФОП Корнієнко has the board and base at 634.80 UAH,
-but no charger. Rozetka had no cheaper ESP32-CAM in stock.
+## Цифровые чертежи и 3D-документация (без фотографий)
 
-**Also needed, outside this order:** two **white 5 mm LEDs**. The water build shares the gas board's lighting: left
-LED on IO14, right on IO13, no resistors, white only ([`firmware.md`](../MeterCam/docs/firmware.md)). It is dark under
-the bath panel, so without them there is nothing to read. Any radio shop, a few hryvnias.
+### Корпус, скелет и ключи фокусировки ([`enclosure/README.md`](./enclosure/README.md))
+- CAD-исходники: [`camera_box.scad`](./enclosure/camera_box.scad), [`focus_tools.scad`](./enclosure/focus_tools.scad), [`skeleton.scad`](./enclosure/skeleton.scad)
+- Проект Bambu Studio (4 стола, PLA): [`WaterMeter-Enclosure-P2S.3mf`](./enclosure/WaterMeter-Enclosure-P2S.3mf), [`bambu.json`](./enclosure/bambu.json)
+- Векторные чертежи:
+  - [`enclosure-blueprint.svg`](./enclosure/drawings/enclosure-blueprint.svg) — оптическое сечение, крышка и таблица параметров
+  - [`wiring-pinout.svg`](./enclosure/drawings/wiring-pinout.svg) — распиновка ESP32-CAM, 6 печатных гнёзд «мама» и порядок сборки
+  - [`focus-tools-blueprint.svg`](./enclosure/drawings/focus-tools-blueprint.svg) — `counter_wrench` и 4-зубый `focus_key` под `Ø7,0 мм`
 
-**Not bought:**
-- **Cable:** two broken 2 m USB cables are spliced into one longer one. Only power is needed, so only the red
-  (+5 V) and black (GND) wires are joined. The USB-A plug goes into the charger, and the other end is soldered
-  straight to the board's **5V** and **GND** pins. At the board's 0.2–0.3 A, about 4 m of cable loses almost nothing.
-- **Box:** left out for now. If it is needed later, only the lens needs a clear window: a flat box with a hole
-  over the lens and a piece of microscope slide glued over it. Plastic lids are too cloudy for a photo this close.
+![Чертёж корпуса](./enclosure/drawings/enclosure-blueprint.svg)
+![Схема проводки](./enclosure/drawings/wiring-pinout.svg)
 
-**Before paying:** check that the listing still shows the Smart badge, that the photo shows the MB base in the kit,
-and that the camera is the stock OV2640, not a 120° or 160° wide-angle module: their distortion bends the digits.
-Test the board on the base as soon as it arrives. The seller lists 14 days for exchange and return.
+### Угловой кабель-канал 45° ([`cable-channel/README.md`](./cable-channel/README.md))
+- CAD-исходник: [`cable_channel.scad`](./cable-channel/cable_channel.scad)
+- Проект Bambu Studio (3 стола, PETG): [`WaterMeter-CableChannel-P2S.3mf`](./cable-channel/WaterMeter-CableChannel-P2S.3mf), [`bambu.json`](./cable-channel/bambu.json)
+- Векторный чертёж: [`cable-channel-blueprint.svg`](./cable-channel/drawings/cable-channel-blueprint.svg)
+
+![Чертёж кабель-канала](./cable-channel/drawings/cable-channel-blueprint.svg)
+
+---
+
+## Материалы (BOM)
+
+| Позиция | Спецификация |
+|---|---|
+| Контроллер + камера | `AI-Thinker ESP32-CAM` + `TY-OV3660-21MM-V3.0` (`Ø7,0 мм`, в комплекте с `ESP32-CAM-MB` для первой USB-прошивки) |
+| Питание | Блок `LDNIO A2219` (`5 В, 2,4 А`) + 2-жильный кабель (`+5 V` / `GND`) |
+| Подсветка | `2 × 5 мм` белых светодиода (без резисторов, `IO14` левый `+`, `IO13` правый `+`, общий `GND`) |
+| Защитное стекло | `18 × 20 × 2,0 мм` прозрачное стекло / акрил |
+| Крепёж и герметизация | `4 × M2×10..12 мм` винта + `4 × M2` гайки, стяжка на кольцо `Ø64,4 мм`, мини-стяжка `≤ 2,6 × 2,0 мм`, нейтральный санитарный силикон |
+| Филамент | `Generic PLA` (корпус `57,57 г`, ключи `9,53 г`, скелет `9,77 г`, крышка `8,38 г`) + `Generic PETG` (кабель-канал `500 мм` — `30,88 г`) |
+
+---
+
+## Проверка и эксплуатация
+
+- **MeterCam (тесты):**
+  - `python MeterCam/tests/test_reader.py` (арифметика + в контейнере OpenCV/TFLite/Flask)
+  - `python MeterCam/tests/test_routes.py`
+  - `python MeterCam/tests/test_firmware_config.py`
+  - `docker exec metercam python tests/test_panel.py`
+- **Home Assistant (тесты):**
+  - `python HomeAssistant/tools/check_automations.py`
+  - `python HomeAssistant/tools/test_water_submit.py`
+- **Прошивка:** сборка строго из PowerShell (`Set-Location MeterCam\firmware\gas-cam; pio run -e water-cam`), выкладка по OTA — сначала `water-cam-<n>.bin` → `water-cam.bin`, затем `version-water.txt`.
+- **Веб-панель:** `http://192.168.0.8:8770/` (вкладка `water`) — живой кадр, статус `pending`, `align`, `quality`, `tta`, `confirm_models` и `Replay`.
