@@ -1,7 +1,5 @@
 # DTEK monitor
 
-Українською: **INSTRUKTSIIA.md** у цій самій папці (detailed guide in Ukrainian).
-
 This bundle adds one dashboard, **Shutdowns**, to your Home Assistant. It shows
 the outage situation and schedule without needing an inverter or an electricity
 meter:

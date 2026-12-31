@@ -261,7 +261,9 @@ def build(target, address, password, out):
             data = (SRC / name).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             z.writestr(FOLDER + "/" + name, data)
         for name in ("README.md", "INSTRUKTSIIA.md"):
-            z.writestr(FOLDER + "/" + name, fill((SRC / name).read_text(encoding="utf-8"), values).encode("utf-8"))
+            doc_path = SRC / name
+            if name == "README.md" or doc_path.is_file():
+                z.writestr(FOLDER + "/" + name, fill(doc_path.read_text(encoding="utf-8"), values).encode("utf-8"))
         z.writestr(FOLDER + "/payload.tgz", tgz.getvalue())
     return manifest
 

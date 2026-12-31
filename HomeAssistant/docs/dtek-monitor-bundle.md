@@ -19,7 +19,7 @@ dtek-monitor/
 ├── install.ps1                   Windows side: copies payload.tgz over the SSH
 │                                 add-on, runs install.sh there, logs everything
 ├── target.json                   the box, the SSH user, and optionally the add-on's password
-├── README.md / INSTRUKTSIIA.md   English and Ukrainian guides, host and user filled in
+├── README.md                     English guide, host and user filled in (plus optional local git-ignored Ukrainian guide if present)
 └── payload.tgz
     ├── install.sh                box side: backup, clean old install, copy, register, restart
     ├── bundle.json               card version, commit, sha256 of every file

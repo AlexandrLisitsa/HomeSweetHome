@@ -46,7 +46,7 @@ same stick as below, with compound filling and soft start, but its size and case
 |---|---|---|---|---|
 | Diasha PPF-SL-C-24V-120W "pencil" | [prom.ua (EcoLed, 98 %)](https://prom.ua/ua/p2638245727-ultratonkij-blok-pitaniya.html), Smart | 320 | 340×17×18 | Previous 28-stripe pick before full-pan upgrade and ceiling-mount move |
 | Diasha PPF-SL-C-24V-100W "pencil" | [prom.ua (Art-Studio, 97 %)](https://prom.ua/ua/p2608848531-ultratonkij-blok-zhivlennya.html) · [prom.ua (EcoLed)](https://prom.ua/ua/p2638245725-ultratonkij-blok-pitaniya.html), Smart | 240 | 340×17×18 | Same stick at 100 W, 1-year warranty (Art-Studio); 76–83 % load, too tight with a stripe heating it |
-| PROLUM Series-UTF 100W 24V 4.17 A | [Epicentr](https://epicentrk.ua/shop/mplc-blok-zivlenna-prolum-series-utf-100w-24v-4-17a-28542068-1f0868ae-9ece-6d06-8086-1948ee52c82a.html) (free to Epicentr lockers) · [prom.ua (ІНФОЛАЙТ), 564](https://prom.ua/ua/p2722187405-blok-pitaniya-ultratonkij.html) | 512 | 264×21.5×20 | **Swap**: sealed aluminium, IP67, short-circuit/overload/overheat/overvoltage, 24 months. No Smart |
+| PROLUM Series-UTF 100W 24V 4.17 A | [Epicentr](https://epicentrk.ua/shop/mplc-blok-zivlenna-prolum-series-utf-100w-24v-4-17a-28542068-1f0868ae-9ece-6d06-8086-1948ee52c82a.html) (free to Epicentr lockers) · [prom.ua (Infolight), 564](https://prom.ua/ua/p2722187405-blok-pitaniya-ultratonkij.html) | 512 | 264×21.5×20 | **Swap**: sealed aluminium, IP67, short-circuit/overload/overheat/overvoltage, 24 months. No Smart |
 | LED STORY Profi 24V 4.1A 100W | [led-story.ua](https://led-story.ua/blok-zhivlennja-24v-41a-100w-ip20-ultratonkij-dovgij-korpus-led-story-profi/) | 390 | 317×17×17 | Metal, overload/short-circuit/overheat, 2 years; not on prom.ua or Epicentr; stock unclear |
 | LED STORY Profi 100W IP67 | [led-story.ua](https://led-story.ua/blok-zhivlennja-100vt-24v-41a-ip67-tonkij-metalevij-germetichnij-led-story-profi/) | 509 | 317×20×20 | Metal, sealed; reaches 60–70 °C at full load per the shop |
 | BIOM STICK BPBLS-72-24 | [prom.ua (LedDiod, 98 %)](https://prom.ua/p2930574859-blok-pitaniya-biom.html) | 402 | 313×15×18 | BIOM's largest 24 V stick: 72 W covers only ~24 stripes. Two of them (0 V joined, +24 V never joined) would do |
@@ -63,11 +63,11 @@ outside the strip band.
 
 | Product | Shop | UAH | Size, mm | Notes |
 |---|---|---|---|---|
-| BIOM BPTH-24-150, 24 V 6.25 A | [prom.ua (Електра&Еко, 99 %)](https://prom.ua/ua/p3036358367-blok-pitaniya-biom.html) | 557 | 154×34×13 | Not a stick (picked briefly on 2026-10-11): IP44, short-circuit and overload protection, 24-month warranty; ~55 % load. There is no 100 W BIOM slim |
+| BIOM BPTH-24-150, 24 V 6.25 A | [prom.ua (Elektra&Eko, 99 %)](https://prom.ua/ua/p3036358367-blok-pitaniya-biom.html) | 557 | 154×34×13 | Not a stick (picked briefly on 2026-10-11): IP44, short-circuit and overload protection, 24-month warranty; ~55 % load. There is no 100 W BIOM slim |
 | Mi-light SSGL-100-24, 24 V 100 W | [prom.ua (OPTSVET, 96 %)](https://prom.ua/p2456680778-blok-pitaniya-light.html) | 771 | 145×48×24 | Best true 100 W: metal, IP20, 36-month warranty. Title says 4.2 A, spec table says 2.5 A, so ask the seller |
 | BIOM LED-24-100, 24 V 4.2 A | [prom.ua (OPTSVET)](https://prom.ua/p2119697587-blok-pitaniya-biom.html) | 201 | 138×50×23 | Budget fallback: BIOM's cheap line, not Professional; protections not listed; 83 % load |
-| Mean Well LPV-100-24, 24 V 4.2 A | [prom.ua (База Електрики, 99 %)](https://prom.ua/p2577344719-blok-pitaniya-mean.html) | 1035 | 190×37×52 | Best documented (88 %, short/overload/OVP), but 52 mm tall, so it lies on its side; heavy and pricey |
-| Mean Well LRS-100-24 | [prom.ua (База Електрики)](https://prom.ua/p2577344712-blok-pitaniya-mean.html) | 675 | 129×97×30 | **Rejected**: 97 mm too wide for a rim segment |
+| Mean Well LPV-100-24, 24 V 4.2 A | [prom.ua (Baza Elektryky, 99 %)](https://prom.ua/p2577344719-blok-pitaniya-mean.html) | 1035 | 190×37×52 | Best documented (88 %, short/overload/OVP), but 52 mm tall, so it lies on its side; heavy and pricey |
+| Mean Well LRS-100-24 | [prom.ua (Baza Elektryky)](https://prom.ua/p2577344712-blok-pitaniya-mean.html) | 675 | 129×97×30 | **Rejected**: 97 mm too wide for a rim segment |
 
 ## Slim 24 V power supplies, 60 W (the old 16-stripe layout)
 

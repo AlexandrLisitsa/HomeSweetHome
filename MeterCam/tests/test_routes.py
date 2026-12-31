@@ -82,7 +82,7 @@ check("right ?token= (the board's firmware download): let in", authorised("s3cre
 check("wrong token: refused", not authorised("s3cret", header="s3cres"))
 check("a prefix of the token: refused", not authorised("s3cret", header="s3c"))
 check("empty header: refused", not authorised("s3cret", header=""))
-check("non-ASCII token compares without raising", not authorised("s3cret", header="тест"))
+check("non-ASCII token compares without raising", not authorised("s3cret", header="tést"))
 
 print("panel: open on the LAN, the camera's API is not")
 # The panel is open by design (it is the house's dashboard, like home.lan);

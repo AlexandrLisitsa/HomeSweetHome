@@ -37,6 +37,8 @@ HomeAssistant/config/dtek/captures/
 # Local recipient profiles for Build-DtekBundle.ps1 (contain IP, address, SSH password).
 HomeAssistant/tools/dtek_bundle/profiles/*.json
 !HomeAssistant/tools/dtek_bundle/profiles/*.example.json
+# Local Ukrainian install guide for the friend's dtek-monitor bundle (kept local-only).
+HomeAssistant/tools/dtek_bundle/INSTRUKTSIIA.md
 
 # gas_submit.py: the months already sent, and the meter photos
 # it puts under /local for the monthly notification.

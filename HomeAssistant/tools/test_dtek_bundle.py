@@ -57,9 +57,10 @@ with tempfile.TemporaryDirectory() as tmp:
     ])
     z = zipfile.ZipFile(out)
     names = sorted(z.namelist())
+    expected_docs = ("README.md", "INSTRUKTSIIA.md") if (B.SRC / "INSTRUKTSIIA.md").is_file() else ("README.md",)
     print("the zip")
     ok("the folder and its files", names == sorted("dtek-monitor/" + n for n in (
-        "target.json", "Install.cmd", "Uninstall.cmd", "install.ps1", "README.md", "INSTRUKTSIIA.md",
+        "target.json", "Install.cmd", "Uninstall.cmd", "install.ps1", *expected_docs,
         "payload.tgz")), names)
     target = json.loads(z.read("dtek-monitor/target.json"))
     ok("target.json carries host, port, user and the password",
@@ -72,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("Install.cmd", "Uninstall.cmd", "install.ps1"):
         data = z.read("dtek-monitor/" + name)
         ok(name + " has CRLF endings", data.count(b"\n") == data.count(b"\r\n") > 0)
-    for doc in ("README.md", "INSTRUKTSIIA.md"):
+    for doc in expected_docs:
         text = z.read("dtek-monitor/" + doc).decode("utf-8")
         ok(doc + ": placeholders filled", not re.search(r"\{\{[A-Z]+\}\}", text))
         ok(doc + ": names the host", "192.0.2.50" in text)

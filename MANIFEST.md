@@ -69,10 +69,12 @@ HomeSweetHome/
   committed configuration.
 - **No transliterated identifiers.** Entity ids, area ids, file names and
   dashboard paths use English words (`kitchen_relay`, not `kukhnia_rele`).
-- The only exceptions are strings that must match an external API byte for byte
-  (the DTEK outage schedule), and configuration that must be in the household's
-  language, such as the names Google Home speaks. The latter lives in a
-  git-ignored file with an English template in `examples/`.
+- The only exceptions are strings that must match an external API, bot, or web
+  portal byte for byte (DTEK/YASNO outage schedules, banners, and map names;
+  `MeterBots` utility bots and web portals) together with their test fixtures,
+  tests, and short verbatim quotes in docs, and configuration that must be in
+  the household's language, such as the names Google Home speaks. The latter
+  lives in a git-ignored file with an English template in `examples/`.
 
 ## 4. Secrets and private data
 
