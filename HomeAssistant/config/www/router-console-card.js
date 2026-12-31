@@ -37,8 +37,8 @@
  */
 
 const CARD = "router-console-card";
-const VERSION = "1.0.1";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+const VERSION = "1.0.6";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 
 const DEFAULTS = {
   download: "sensor.archer_c80_ac1900_mu_mimo_wi_fi_router_download_speed",
@@ -250,7 +250,7 @@ ha-card {
   border: 1px solid ${EDGE}; border-radius: 14px; box-shadow: none;
 }
 .root { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
-.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 44px; }
+.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .eyebrow { font: 500 11px 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; color: ${DIM};
   text-transform: uppercase; }
 h1 { margin: 2px 0 0; font: 600 26px/1.15 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: -.01em; }
@@ -394,14 +394,19 @@ class RouterConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._range = "24h";
     this._raw = null;      // { down: [[ms, mbps]], up: [...], from, to, note }
     this._stats = {};      // range -> { down, up, downMax, upMax, from, to, note }
     this._busy = new Set();
     this._timer = null;
     this._built = false;
-    this._onVisible = () => { if (!document.hidden) this._refresh(false); };
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisible = () => this._pause();
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
       if ((ev.key === "Enter" || ev.key === " ") && this._onClick(ev)) ev.preventDefault();
@@ -423,32 +428,110 @@ class RouterConsoleCard extends HTMLElement {
     this._raw = null;
     this._stats = {};
     this._built = false;
+    this._lastHassKey = null;
     if (this._hass) this._render();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    const ids = [c.download, c.upload, c.external_ip];
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i++) {
+        const st = this._st(ids[i]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    this._lastRefs = ids.map((id) => {
+      const st = this._st(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+    return JSON.stringify(ids.map((id) => {
+      const st = this._st(id);
+      return st ? [st.state, st.last_updated, st.last_changed, st.attributes && st.attributes.unit_of_measurement] : null;
+    }));
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      if (!this._timer) this._timer = window.setInterval(() => this._refresh(false), REFRESH_MS);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          this._render();
+        }
+      }
+      this._refresh(false);
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     if (!this._config) return;
-    this._render();
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    const key = this._hassKey();
+    if (!this._built || key !== this._lastHassKey) {
+      this._lastHassKey = key;
+      this._render();
+    }
     if (first && this.isConnected) this._refresh(false);
   }
 
   connectedCallback() {
     installFonts();
-    if (!this._timer) this._timer = window.setInterval(() => this._refresh(false), REFRESH_MS);
-    if (typeof document.addEventListener === "function") {
+    if (this._tipCtl) this._tipCtl.connect();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", this._onVisible);
     }
-    if (this._hass && this._config) this._refresh(false);
+    this._pause();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
-    if (typeof document.removeEventListener === "function") {
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", this._onVisible);
     }
+    if (this._tipCtl) this._tipCtl.disconnect();
   }
 
   getCardSize() { return 9; }
@@ -484,8 +567,8 @@ class RouterConsoleCard extends HTMLElement {
 
   /** Fetch what the visible card needs: today's readings always, the range's statistics when it has them. */
   _refresh(force) {
+    if (this.isConnected === false || this._paused) return;
     if (!this._hass || !this._config || typeof this._hass.callWS !== "function") return;
-    if (typeof document !== "undefined" && document.hidden) return;
     const now = Date.now();
     if (force || !this._raw || now - this._raw.at > REFRESH_MS - 5000) this._fetchRaw(now);
     if (this._range !== "24h") {
@@ -497,6 +580,7 @@ class RouterConsoleCard extends HTMLElement {
   async _fetchRaw(now) {
     if (this._busy.has("raw")) return;
     this._busy.add("raw");
+    const gen = this._gen;
     const c = this._config;
     const from = now - RANGES["24h"].ms;
     const rec = { at: now, from: from, to: now, down: [], up: [], note: null };
@@ -517,6 +601,7 @@ class RouterConsoleCard extends HTMLElement {
       rec.note = "history unavailable" + (err && (err.message || err.code) ? " — " + (err.message || err.code) : "");
     }
     this._busy.delete("raw");
+    if (gen !== this._gen || this.isConnected === false) return;
     this._raw = rec;
     if (this._built) this._paint();
   }
@@ -525,6 +610,7 @@ class RouterConsoleCard extends HTMLElement {
     const key = "stats:" + range;
     if (this._busy.has(key)) return;
     this._busy.add(key);
+    const gen = this._gen;
     const c = this._config;
     const from = now - RANGES[range].ms;
     const rec = { at: now, from: from, to: now, down: [], up: [], downMax: [], upMax: [], note: null };
@@ -553,6 +639,7 @@ class RouterConsoleCard extends HTMLElement {
       rec.note = "statistics unavailable" + (err && (err.message || err.code) ? " — " + (err.message || err.code) : "");
     }
     this._busy.delete(key);
+    if (gen !== this._gen || this.isConnected === false) return;
     this._stats[range] = rec;
     if (this._built) this._paint();
   }

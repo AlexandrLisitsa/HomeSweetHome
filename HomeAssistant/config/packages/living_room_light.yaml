@@ -1,0 +1,319 @@
+# ---------------------------------------------------------------------------
+# Living room ceiling lamp (light.living_room_ceiling_light, Moes ZLD-RCW)
+# and wall button (Living room light button, Aqara D1 WXKG07LM)
+#
+# Physical wiring: ONLY WW + CW CCT channels are connected to COB LED strips;
+# R/G/B are unwired (sending RGB/XY leaves the strips dark).
+# Thermal cap: 60% default ceiling keeps the LED strip <= 42 C; toggling
+# input_boolean.living_room_light_boost temporarily unlocks up to 100% and
+# auto-resets when the lamp turns off.
+# Wall button: any single/double/hold press toggles Off <-> Night (1% · 2700 K)
+# with a non-extending 10 s lockout after each successful press (dementia-safe).
+# Docs: HomeAssistant/docs/living-room-light.md
+# ---------------------------------------------------------------------------
+
+input_boolean:
+  living_room_light_boost:
+    name: "Living room light boost (100%)"
+    icon: mdi:brightness-7
+
+timer:
+  living_room_light_button_cooldown:
+    name: "Living room light button cooldown"
+    duration: "00:00:10"
+    icon: mdi:timer-lock-outline
+
+input_select:
+  living_room_light_preset:
+    name: "Living room light preset"
+    icon: mdi:lightbulb-auto
+    options:
+      - Night
+      - Relax
+      - Normal
+      - Work
+      - Max
+      - Custom
+
+script:
+  living_room_light_apply_preset:
+    alias: "Living room light: apply preset"
+    mode: restart
+    fields:
+      preset:
+        description: "Preset name: Night, Relax, Normal, Work, or Max"
+        example: Normal
+        selector:
+          select:
+            options:
+              - Night
+              - Relax
+              - Normal
+              - Work
+              - Max
+    sequence:
+      - variables:
+          presets:
+            Night:
+              pct: 1
+              kelvin: 2700
+              boost: false
+            Relax:
+              pct: 30
+              kelvin: 2700
+              boost: false
+            Normal:
+              pct: 60
+              kelvin: 3200
+              boost: false
+            Work:
+              pct: 60
+              kelvin: 5000
+              boost: false
+            Max:
+              pct: 100
+              kelvin: 4000
+              boost: true
+          spec: "{{ presets.get(preset | default(''), none) }}"
+      - condition: template
+        value_template: "{{ spec is mapping }}"
+      - if:
+          - condition: template
+            value_template: "{{ spec.boost }}"
+        then:
+          - if:
+              - condition: state
+                entity_id: input_boolean.living_room_light_boost
+                state: "off"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.living_room_light_boost
+              - wait_template: "{{ is_state('input_boolean.living_room_light_boost', 'on') }}"
+                timeout: "00:00:02"
+                continue_on_timeout: true
+          - action: light.turn_on
+            target:
+              entity_id: light.living_room_ceiling_light
+            data:
+              brightness_pct: "{{ spec.pct }}"
+              color_temp_kelvin: "{{ spec.kelvin }}"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.living_room_light_preset
+            data:
+              option: "{{ preset }}"
+        else:
+          - action: light.turn_on
+            target:
+              entity_id: light.living_room_ceiling_light
+            data:
+              brightness_pct: "{{ spec.pct }}"
+              color_temp_kelvin: "{{ spec.kelvin }}"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.living_room_light_preset
+            data:
+              option: "{{ preset }}"
+          - if:
+              - condition: state
+                entity_id: input_boolean.living_room_light_boost
+                state: "on"
+            then:
+              - wait_template: "{{ state_attr('light.living_room_ceiling_light', 'brightness') | int(0) <= 155 }}"
+                timeout: "00:00:02"
+                continue_on_timeout: true
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.living_room_light_boost
+
+automation:
+  - id: living_room_light_brightness_cap
+    alias: "Living room light: enforce 60% thermal cap"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        attribute: brightness
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        to: "on"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.living_room_light_boost
+        state: "off"
+      - condition: template
+        value_template: >-
+          {% set b = state_attr('light.living_room_ceiling_light', 'brightness') %}
+          {{ (b | is_number) and (b | int > 155) }}
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.living_room_ceiling_light
+        data:
+          brightness_pct: 60
+
+  - id: living_room_light_boost_off_clamp
+    alias: "Living room light: clamp to 60% when boost turns off"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.living_room_light_boost
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state: "on"
+      - condition: template
+        value_template: >-
+          {% set b = state_attr('light.living_room_ceiling_light', 'brightness') %}
+          {{ (b | is_number) and (b | int > 155) }}
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.living_room_ceiling_light
+        data:
+          brightness_pct: 60
+
+  - id: living_room_light_boost_auto_reset
+    alias: "Living room light: auto-reset boost on turn off"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.living_room_light_boost
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.living_room_light_boost
+
+  - id: living_room_light_sync_preset
+    alias: "Living room light: sync active preset indicator"
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        attribute: brightness
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        attribute: color_temp_kelvin
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        to: "on"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state: "on"
+      - condition: template
+        value_template: >-
+          {% set b = state_attr('light.living_room_ceiling_light', 'brightness') %}
+          {% set k = state_attr('light.living_room_ceiling_light', 'color_temp_kelvin') %}
+          {{ (b | is_number) and (k | is_number) }}
+    actions:
+      - variables:
+          pct: "{{ ((state_attr('light.living_room_ceiling_light', 'brightness') | float(0) * 100 / 255) | round(0)) | int }}"
+          kelvin: "{{ state_attr('light.living_room_ceiling_light', 'color_temp_kelvin') | int(0) }}"
+          matched: >-
+            {% if pct <= 3 and (kelvin - 2700) | abs <= 150 %}Night
+            {% elif 27 <= pct <= 33 and (kelvin - 2700) | abs <= 150 %}Relax
+            {% elif 57 <= pct <= 63 and (kelvin - 3200) | abs <= 150 %}Normal
+            {% elif 57 <= pct <= 63 and (kelvin - 5000) | abs <= 150 %}Work
+            {% elif pct >= 97 and (kelvin - 4000) | abs <= 150 %}Max
+            {% else %}Custom{% endif %}
+      - condition: template
+        value_template: "{{ states('input_select.living_room_light_preset') != matched }}"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.living_room_light_preset
+        data:
+          option: "{{ matched }}"
+
+  - id: living_room_light_cct_only_guard
+    alias: "Living room light: keep Moes controller in CCT mode"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        attribute: color_mode
+        to: "xy"
+      - trigger: state
+        entity_id: light.living_room_ceiling_light
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state: "on"
+      - condition: template
+        value_template: "{{ is_state_attr('light.living_room_ceiling_light', 'color_mode', 'xy') }}"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.living_room_ceiling_light
+        data:
+          color_temp_kelvin: 3200
+
+  - id: living_room_light_button
+    alias: "Living room light: wall button toggle (Night preset, 10 s cooldown)"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: mqtt
+        topic: zigbee2mqtt/Living room light button
+        value_template: >-
+          {{ 'press' if (value_json is mapping
+             and value_json.get('action', '') in [
+               'single_left', 'single_right', 'single_both',
+               'double_left', 'double_right', 'double_both',
+               'hold_left', 'hold_right', 'hold_both'
+             ]) else '' }}
+        payload: "press"
+    conditions:
+      - condition: state
+        entity_id: timer.living_room_light_button_cooldown
+        state: "idle"
+      - condition: state
+        entity_id: light.living_room_ceiling_light
+        state:
+          - "on"
+          - "off"
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.living_room_light_button_cooldown
+        data:
+          duration: "00:00:10"
+      - if:
+          - condition: state
+            entity_id: light.living_room_ceiling_light
+            state: "on"
+        then:
+          - action: light.turn_off
+            target:
+              entity_id: light.living_room_ceiling_light
+        else:
+          - action: script.living_room_light_apply_preset
+            data:
+              preset: Night
+      - delay: "00:00:01"

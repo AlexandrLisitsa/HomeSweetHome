@@ -91,10 +91,10 @@
  */
 
 const CARD = "climate-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
-import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
+import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.4";
 
 const TABS = ["rooms", "hall", "bedroom", "purifier"];
 
@@ -1001,10 +1001,9 @@ function installFonts() {
  */
 const FX_STYLE = `
 .fx-ring { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity .4s; }
-:host([data-fx~="gradient_dial"]) .fx-ring.on { opacity: .55; animation: fxSpin 24s linear infinite; }
+:host([data-fx~="gradient_dial"]) .fx-ring.on { opacity: .55; will-change: transform; animation: fxSpin 24s linear infinite; }
 :host([data-fx~="tinted_rooms"]) .room {
-  background-image: linear-gradient(160deg, rgba(var(--fxt, 187,99,91), var(--fxa, 0)), transparent 70%);
-  transition: background-image .6s; }
+  background-image: linear-gradient(160deg, rgba(var(--fxt, 187,99,91), var(--fxa, 0)), transparent 70%); }
 @media (prefers-reduced-motion: reduce) { .fx-ring.on { animation: none !important; } }
 `;
 
@@ -1165,7 +1164,9 @@ ha-card {
   gap: clamp(20px, 3vw, 40px); padding: clamp(20px, 3vw, 32px); align-items: center; }
 .dial-col { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .dial { position: relative; width: clamp(250px, 38vw, 340px); aspect-ratio: 1; }
-.dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.dial::before { content: ""; position: absolute; inset: 10%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--dial-glow, transparent) 0%, transparent 68%); opacity: .24; }
+.dial svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; }
 .dial-arc { transition: stroke .35s ease, opacity .3s ease; }
 /*
  * Everything in here has to fit INSIDE the ring. The clear width across a
@@ -1356,13 +1357,15 @@ ha-card {
   .stats { grid-template-columns: minmax(80px, auto) repeat(4, minmax(44px, 1fr)); gap: 4px 6px; }
   .st-v { font-size: 12px; }
 }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 `;
 
 class ClimateConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._hass = null;
     this._config = null;
     this._built = false;
@@ -1430,6 +1433,11 @@ class ClimateConsoleCard extends HTMLElement {
     // press. See SENT_RETRY.
     this._missed = {};
     this._resend = {};
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._lastHassKey = null;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
   }
 
   setConfig(config) {
@@ -1456,6 +1464,7 @@ class ClimateConsoleCard extends HTMLElement {
     // A changed config means a changed DOM, so drop the built tree.
     this._built = false;
     this._optPrint = null;
+    this._lastHassKey = null;
     this._view = null;
     this._dom = null;
     this._hv = {};
@@ -1463,23 +1472,116 @@ class ClimateConsoleCard extends HTMLElement {
     if (this._hass) this._render();
   }
 
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _hassKey() {
+    const c = this._config;
+    if (!c || !this._hass) return "";
+    const keys = this._ccKeys || (this._ccKeys = Object.keys(DEFAULTS).filter((k) => k !== "tab" && k !== "fx"));
+    const prev = this._lastRefs;
+    if (this._built && this._lastHassKey && prev && prev.length === keys.length) {
+      let same = true;
+      for (let i = 0; i < keys.length; i++) {
+        const st = this._stateObj(c[keys[i]]);
+        const p = prev[i];
+        if (st !== p.ref || (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this._lastHassKey;
+    }
+    const parts = [];
+    const nextRefs = [];
+    for (let i = 0; i < keys.length; i++) {
+      const st = this._stateObj(c[keys[i]]);
+      nextRefs.push(st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null });
+      parts.push(st ? [st.state, st.last_updated, st.last_changed, st.attributes] : null);
+    }
+    this._lastRefs = nextRefs;
+    return JSON.stringify(parts);
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      if (!this._timer) this._timer = window.setInterval(() => this._tick(), 30000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        const key = this._hassKey();
+        if (!this._built || key !== this._lastHassKey) {
+          this._lastHassKey = key;
+          this._checkSwingGuard();
+          this._render();
+        }
+      }
+      this._tick();
+    }
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
+    if (!this._config) return;
+    const key = this._hassKey();
+    if (this._built && key === this._lastHassKey) return;
+    this._lastHassKey = key;
     this._checkSwingGuard();
-    if (this._config) this._render();
+    this._render();
   }
 
   connectedCallback() {
     // Cheap and idempotent. Done here as well as at module load because a
     // module can be evaluated before <head> exists.
     installFonts();
-    if (!this._timer) this._timer = window.setInterval(() => this._tick(), 30000);
+    if (this._tipCtl) this._tipCtl.connect();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
     this._fxWire();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewTimer) window.clearTimeout(this._viewTimer);
+    this._viewTimer = null;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
+    Object.keys(this._resend || {}).forEach((ent) => {
+      window.clearTimeout(this._resend[ent]);
+      delete this._resend[ent];
+    });
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
   }
@@ -2457,7 +2559,8 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _tick() {
-    if (!this._built) return;
+    if (!this._built || this.isConnected === false) return;
+    if (typeof document !== "undefined" && document.hidden) return;
     // The recorder backstop. `set hass` carries every live number already;
     // this only heals a window whose TTL has run out, and _inflight keeps a
     // slow reply from being asked for twice.
@@ -3180,8 +3283,8 @@ class ClimateConsoleCard extends HTMLElement {
     const a = this._arc(DIAL_CX, DIAL_CX, DIAL_R, frac);
     if (w.d !== a.d) { n.arc.setAttribute("d", a.d); w.d = a.d; }
     if (w.stroke !== acc.c) { n.arc.setAttribute("stroke", acc.c); w.stroke = acc.c; }
-    const glow = "drop-shadow(0 0 12px " + acc.glow + ")";
-    if (w.glow !== glow) { n.arc.style.filter = glow; w.glow = glow; }
+    const dial = n.dial || (n.dial = (n.arc && typeof n.arc.closest === "function" ? n.arc.closest(".dial") : null));
+    if (dial && w.glow !== acc.glow) { dial.style.setProperty("--dial-glow", acc.glow); w.glow = acc.glow; }
     const op = has ? "1" : "0";
     if (w.op !== op) {
       n.arc.style.opacity = op;
@@ -4587,7 +4690,7 @@ class ClimateConsoleCard extends HTMLElement {
   }
 
   _refreshCharts() {
-    if (!this._hass) return;
+    if (!this._hass || this.isConnected === false) return;
     const v = this._view;
     let start, now, cap, ttl, keyOf;
 
@@ -4678,7 +4781,9 @@ class ClimateConsoleCard extends HTMLElement {
       });
     }
 
+    const gen = this._gen;
     Promise.all(jobs).then(() => {
+      if (gen !== this._gen || this.isConnected === false) return;
       if (!this._built || this._token !== token) return;
       this._drawCharts();
       // The room cards' min/max reads the "today" windows fetched above.

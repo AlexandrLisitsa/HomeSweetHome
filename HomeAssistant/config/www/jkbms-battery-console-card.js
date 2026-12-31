@@ -87,11 +87,11 @@
  */
 
 const CARD = "jkbms-battery-console-card";
-import { cardTip } from "./card-tip.js?v=1.0.0";
+import { cardTip } from "./card-tip.js?v=1.0.3";
 import { ramp, rampCss } from "./card-ramp.js?v=1.0.0";
-import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.0";
+import { fxConfig, fxOn, fxSetup, FX_CSS } from "./card-fx.js?v=1.1.1";
 
-const VERSION = "1.9.0";
+const VERSION = "1.9.4";
 
 /*
  * The design's palette, literal. Names are what the design calls them: two
@@ -507,7 +507,7 @@ const FX_STYLE = `
 :host([data-fx~="liquid_soc"]) .meters > .meter:first-child .fill {
   background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%, rgba(0,0,0,.18)); }
 :host([data-fx~="liquid_soc"]) .meters > .meter:first-child .fill::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: -6px; width: 12px;
+  content: ""; position: absolute; top: -8px; bottom: 0; right: -6px; width: 12px;
   background: radial-gradient(circle at 0 50%, transparent 5px, currentcolor 5.5px) 0 0 / 12px 8px repeat-y;
   color: inherit; opacity: .55; animation: fxWave 1.6s linear infinite; }
 .fx-shim { position: absolute; top: 0; bottom: 0; overflow: hidden; pointer-events: none; display: none; }
@@ -520,12 +520,15 @@ const FX_STYLE = `
 :host([data-fx~="balance_pulse"]) .pcell.fx-bal i { animation: fxPulse 1.4s ease-in-out infinite; }
 /* chart_polish */
 .fx-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
-  background: var(--fxc, ${OK}); box-shadow: 0 0 0 0 var(--fxc, ${OK}); pointer-events: none;
+  background: var(--fxc, ${OK}); pointer-events: none; }
+.fx-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--fxc, ${OK}); pointer-events: none;
   animation: fxRing 1.8s ease-out infinite; }
-@keyframes fxRing { 0% { box-shadow: 0 0 0 0 var(--fxc, ${OK}); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes fxRing { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .fx-dot, .fx-shim.on::before, .pcell.fx-bal i,
+  .fx-dot::after, .fx-shim.on::before, .pcell.fx-bal i,
   .meters > .meter:first-child .fill::after { animation: none !important; }
+  .fx-dot::after { opacity: 0; }
 }
 `;
 
@@ -663,17 +666,18 @@ ha-card {
  * design is trying to avoid. Discharge reverses it, so the dashes run back
  * toward the inverter.
  */
-.rail { height: 3px;
+.rail { position: relative; overflow: hidden; height: 3px;
+  opacity: var(--op, 1);
+  transition: opacity .35s; }
+.rail::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% + ${RAIL}px);
   background-image: repeating-linear-gradient(90deg, var(--c, ${OK}) 0 7px, transparent 7px ${RAIL}px);
   animation-name: railShift;
   animation-duration: var(--dur, 1.2s);
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   animation-direction: var(--dir, normal);
-  animation-play-state: var(--play, running);
-  opacity: var(--op, 1);
-  transition: opacity .35s; }
-@keyframes railShift { from { background-position: 0 0 } to { background-position: ${RAIL}px 0 } }
+  animation-play-state: var(--play, running); }
+@keyframes railShift { from { transform: translate3d(-${RAIL}px, 0, 0); } to { transform: translate3d(0, 0, 0); } }
 .f-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-family: var(--mono);
   font-size: calc(10px * var(--s)); letter-spacing: .16em; color: ${MUTED}; padding: 14px 16px 0;
   text-transform: uppercase; }
@@ -758,6 +762,7 @@ ha-card {
 .ttile small { display: block; font-family: var(--mono); font-size: calc(13px * var(--s));
   color: ${MUTED}; margin-top: 6px; }
 .ttile small:empty { display: none; }
+:host([paused]) *, :host([paused]) *::before, :host([paused]) *::after { animation-play-state: paused !important; }
 
 /* --- temperatures ------------------------------------------------------- */
 .trows { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
@@ -855,7 +860,7 @@ svg.ch { width: 100%; height: ${CH_H}px; display: block;
  * direction and the dimming, and every value is on screen as a number anyway.
  */
 @media (prefers-reduced-motion: reduce) {
-  .rail { animation-play-state: paused; }
+  .rail, .rail::before { animation-play-state: paused; }
   /*
    * Stopped outright rather than paused, unlike the rail. A paused blink
    * settles wherever the phase happened to be, and a dot left at .35 opacity
@@ -871,7 +876,8 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    cardTip(this, this.shadowRoot);
+    this._gen = 0;
+    this._tipCtl = cardTip(this, this.shadowRoot);
     this._hass = null;
     this._config = null;
     this._built = false;
@@ -903,6 +909,10 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     this._dragging = false;
     this._viewTimer = null;
     this._drawnKey = null;
+    this._offscreen = false;
+    this._deferredRender = false;
+    this._seen = null;
+    this._onVisibility = () => this._pause();
   }
 
   setConfig(config) {
@@ -950,11 +960,45 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     // chart at all now. Dropping the token makes it land on the floor.
     this._token = null;
     this._drawnKey = null;
+    this._lastRefs = null;
+    this._lastPatchSig = null;
     if (this._hass) this._render();
+  }
+
+  get _paused() {
+    return this._offscreen || !!(typeof document !== "undefined" && document.hidden);
+  }
+
+  _syncTimer() {
+    const want = this.isConnected !== false && !this._paused;
+    if (want) {
+      // The clock is the only thing that moves without a state change.
+      if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    } else if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  _pause() {
+    const paused = this._paused;
+    this.toggleAttribute("paused", paused);
+    this._syncTimer();
+    if (!paused && this.isConnected !== false) {
+      if (this._deferredRender && this._config && this._hass) {
+        this._deferredRender = false;
+        this._render();
+      }
+      this._tick();
+    }
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (this._paused) {
+      this._deferredRender = true;
+      return;
+    }
     if (this._config) this._render();
   }
 
@@ -971,14 +1015,32 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     // module can be evaluated before <head> exists, and because this is the
     // first moment the card is certain to be in a document.
     installFonts();
-    // The clock is the only thing that moves without a state change.
-    if (!this._timer) this._timer = window.setInterval(() => this._tick(), 1000);
+    if (this._tipCtl) this._tipCtl.connect();
+    if (!this._seen && typeof window !== "undefined" && window.IntersectionObserver) {
+      this._seen = new window.IntersectionObserver((entries) => {
+        this._offscreen = !entries[entries.length - 1].isIntersecting;
+        this._pause();
+      });
+    }
+    if (this._seen) this._seen.observe(this);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", this._onVisibility);
+    }
+    this._pause();
     this._fxWire();
   }
 
   disconnectedCallback() {
+    this._gen += 1;
     if (this._timer) window.clearInterval(this._timer);
     this._timer = null;
+    if (this._viewTimer) window.clearTimeout(this._viewTimer);
+    this._viewTimer = null;
+    if (this._seen) this._seen.disconnect();
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
+    if (this._tipCtl) this._tipCtl.disconnect();
     if (this._fxOff) this._fxOff();
     this._fxOff = null;
   }
@@ -1260,10 +1322,16 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     const r = Math.max(0, Math.min(1, w / max));
     const dur = (2.4 - 2.1 * Math.pow(r, 0.55)).toFixed(2);
     const idle = w < 5;
+    const op = idle ? ".2" : "1";
+    const play = idle ? "paused" : "running";
+    const dir = (watts || 0) < 0 ? "reverse" : "normal";
+    const key = dur + "|" + op + "|" + play + "|" + dir;
+    if (el._railKey === key) return;
+    el._railKey = key;
     el.style.setProperty("--dur", dur + "s");
-    el.style.setProperty("--op", idle ? ".2" : "1");
-    el.style.setProperty("--play", idle ? "paused" : "running");
-    el.style.setProperty("--dir", (watts || 0) < 0 ? "reverse" : "normal");
+    el.style.setProperty("--op", op);
+    el.style.setProperty("--play", play);
+    el.style.setProperty("--dir", dir);
   }
 
   // --- interaction ---------------------------------------------------------
@@ -1326,7 +1394,7 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
   }
 
   _tick() {
-    if (!this._built) return;
+    if (!this._built || this._paused) return;
     const el = this._el;
     if (el.clock) {
       const d = new Date();
@@ -1345,7 +1413,10 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
      * _stale() is false for all but one second in sixty, and _inflight keeps a
      * slow reply from being asked for again on the next tick.
      */
-    if (el.chLine && !this._inflight.size && this._stale()) this._refreshChart();
+    if (el.chLine && !this._inflight.size && this._stale()
+        && this.isConnected !== false && (typeof document === "undefined" || !document.hidden)) {
+      this._refreshChart();
+    }
   }
 
   /** The three meters, built from config so their tracks and ticks agree. */
@@ -1771,16 +1842,53 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
       + "|" + this._range + "|" + this._sel;
   }
 
+  _watchedIds() {
+    const c = this._config;
+    return [
+      c.soc, c.capacity_remaining, c.pack_voltage, c.pack_current, c.pack_power,
+      c.cell_min, c.cell_max, c.cell_delta, c.temp_1, c.temp_2,
+      c.time_to_full, c.runtime_left,
+      c.charge_current, c.discharge_current, c.inverter_voltage,
+      c.power_priority,
+    ].concat(c.cells).concat(SWITCHES.map((s) => c[s.cfg]));
+  }
+
+  _patchRefsUnchanged(ids, sig) {
+    const prev = this._lastRefs;
+    if (!prev || this._lastPatchSig !== sig || prev.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) {
+      const st = this._stateObj(ids[i]);
+      const p = prev[i];
+      if (st !== p.ref) return false;
+      if (st && (st.state !== p.state || st.last_updated !== p.upd || st.attributes !== p.attr)) return false;
+    }
+    return true;
+  }
+
+  _capturePatchRefs(ids, sig) {
+    this._lastPatchSig = sig;
+    this._lastRefs = ids.map((id) => {
+      const st = this._stateObj(id);
+      return st
+        ? { ref: st, state: st.state, upd: st.last_updated, attr: st.attributes }
+        : { ref: null, state: null, upd: null, attr: null };
+    });
+  }
+
   _patch() {
     const c = this._config;
     const el = this._el;
+    const wIds = this._watchedIds();
+    const pSig = this._range + "|" + this._sel;
+    if (this._print !== null && this._patchRefsUnchanged(wIds, pSig)) return;
 
-    // --- the rails, every time ---------------------------------------------
+    // --- the rails, every time (cached to skip redundant style writes) -----
     const watts = this._num(c.pack_power);
     this._setRail(el.railBus, watts, c.max_power_w);
     this._setRail(el.railPack, watts, c.max_power_w);
 
     const print = this._fingerprint();
+    this._capturePatchRefs(wIds, pSig);
     if (print === this._print) return;
     const first = this._print === null;
     this._print = print;
@@ -2841,7 +2949,7 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
 
   _refreshChart() {
     const el = this._el;
-    if (!el.chLine || !this._hass) return;
+    if (!el.chLine || !this._hass || this.isConnected === false) return;
     const spec = this._spec(this._sel);
     const v = this._view;
 
@@ -2886,9 +2994,10 @@ class JkbmsBatteryConsoleCard extends HTMLElement {
     // Clicking the chart's title opens the entity the chart is drawing.
     el.chName.setAttribute("data-more", this._config[spec.cfg]);
 
+    const gen = this._gen;
     Promise.resolve(pending).then((rec) => {
       // A slower fetch for a window the user has already left must not paint.
-      if (this._token !== key) return;
+      if (gen !== this._gen || this.isConnected === false || this._token !== key) return;
       this._drawChart(spec, rec);
     });
   }

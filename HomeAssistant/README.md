@@ -75,6 +75,11 @@ read before it goes live, and a `git revert` if it was wrong.
 - **Kitchen light button**: an Aqara double rocker. Left toggles the kitchen
   light, right toggles the LED strip, clicking both switches both, and holding
   a rocker glides the strip dimmer or brighter ([`docs/kitchen-button.md`](docs/kitchen-button.md)).
+- **Living room ceiling light & button**: Moes CCT ceiling lamp (5 presets,
+  60% thermal cap with temporary 100% Boost, dynamic warm/cool floor plan +
+  2D palette modal) controlled by an Aqara D1 double rocker that toggles
+  Off ↔ Night (`1% · 2700 K`) on any press with a 10 s dementia-safe lockout
+  ([`docs/living-room-light.md`](docs/living-room-light.md)).
 - **TV power-on**: the Samsung TV can't be woken over its own API, so
   `packages/tv_wake.yaml` turns it on with a wake-on-LAN packet. That is what
   lets a tap on the floor plan, or Google, switch it on.
